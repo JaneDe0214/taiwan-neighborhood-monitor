@@ -5930,3 +5930,56 @@ html[data-theme="light"] .fp-rail-closed-tag {
   color: #3730a3;
   border-color: #a5b4fc;
 }
+
+/* ============================================================================
+ * 十七、V8 挑剔測試者回饋修補（彈窗地圖層級隔離、手機膠囊條嚴格防溢出、亮色對比微調）
+ * ============================================================================ */
+
+/* 防止彈窗內 Leaflet 地圖層級 (z-index: 400) 在捲動時蓋過上方摘要與分數卡 */
+.fp-author-map-box,
+.fp-map-wrapper,
+.fp-north-map-wrapper {
+  isolation: isolate;
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+}
+
+/* 確保所有篩選列與膠囊橫向條嚴格限制在視口內捲動，絕不撐破 390px 手機版 */
+.fp-filter-row {
+  min-width: 0;
+  max-width: 100%;
+}
+.fp-pill-strip {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 768px) {
+  .fp-filter-row {
+    overflow: hidden;
+  }
+  .fp-pill-strip {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .fp-pill-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .fp-pill-strip .fp-pill {
+    flex-shrink: 0;
+    min-height: 40px;
+  }
+}
+
+/* 亮色模式殘餘對比微調 */
+html[data-theme="light"] .fp-stars {
+  color: #d97706;
+}
+html[data-theme="light"] .fp-connect-dismiss:hover {
+  color: #be123c;
+  background: #ffe4e6;
+}

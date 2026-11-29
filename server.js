@@ -4774,7 +4774,7 @@ const crypto = require('crypto');
 function handleWallSyncApi(req, res, parsedUrl) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Google-Places-Key, X-YouTube-Api-Key');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
 
@@ -5159,7 +5159,7 @@ const server = http.createServer((req, res) => {
   if (pathname.startsWith('/api/')) {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, HEAD, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Cache-Control, Range, Authorization, X-Requested-With');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Cache-Control, Range, Authorization, X-Requested-With, X-Google-Places-Key, X-YouTube-Api-Key');
     res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Content-Type');
     if (req.method === 'OPTIONS') {
       res.writeHead(204);

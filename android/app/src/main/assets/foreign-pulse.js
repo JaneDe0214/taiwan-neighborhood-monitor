@@ -443,7 +443,7 @@
     { id: '12-15', label: '🍜 12–15 午間美食與Check-in', short: '12–15', desc: '永康街/西門午宴、機場班機首波入城辦理入住' },
     { id: '15-18', label: '🌇 15–18 夕照山城與進城', short: '15–18',   desc: '淡水/大稻埕夕陽、九份點燈與午班機潮湧入北車' },
     { id: '18-22', label: '🏮 18–22 夜市晚餐尖峰',   short: '18–22',   desc: '饒河/士林/寧夏/西門/101 夜景與晚餐人流最高峰' },
-    { id: '22-02', label: '🌙 22–02 紅眼班機與消夜', short: '22–02',   desc: '紅眼班機報到/落地、西門與信義區夜生活散場' }
+    { id: '22-02', label: '🌙 22–06 深夜與紅眼', short: '22–06',   desc: '深夜軌道收班休眠、24H 國光 1819 紅眼接駁與西門夜購' }
   ];
 
   const COUNTRY_FILTER_META = [
@@ -1397,7 +1397,7 @@
             handle: acc.acct || acc.username || '',
             displayName: acc.display_name || acc.username || 'Mastodon 旅人',
             avatar: acc.avatar_static || acc.avatar || '',
-            profileUrl: acc.url || '',
+            profileUrl: sanitizeHttpUrl(acc.url || ''),
             instance,
             trackable: Boolean(acc.id)
           },
@@ -3035,8 +3035,25 @@
       }
     });
 
+    const FRONTEND_TO_BACKEND_STATION_ID = {
+      'taipei-main': 'st-a1',
+      'ximen': 'st-ximen',
+      'airport-t1t2': 'st-a12',
+      'taipei-101-mrt': 'st-101',
+      'zhongshan': 'st-zhongshan',
+      'dongmen': 'st-dongmen',
+      'songshan': 'st-songshan',
+      'ruifang': 'st-ruifang',
+      'jiantan': 'st-jiantan',
+      'longshan-mrt': 'st-longshan',
+      'beimen': 'st-beimen',
+      'tamsui-mrt': 'st-tamsui',
+      'xinbeitou': 'st-xinbeitou',
+      'taoyuan-hsr': 'st-a18'
+    };
     const stations = NORTH_STATIONS_CATALOG.map((base) => {
-      const bs = backendStationMap.get(base.id) || backendStations.find((x) => x && x.name && (x.name.includes(base.shortName) || base.name.includes(x.name))) || null;
+      const mappedBackendId = FRONTEND_TO_BACKEND_STATION_ID[base.id] || '';
+      const bs = backendStationMap.get(mappedBackendId) || backendStationMap.get(base.id) || backendStations.find((x) => x && x.name && (x.name.includes(base.shortName) || base.name.includes(x.name))) || null;
       const bySlot = Object.assign({}, base.bySlot);
       if (bs) {
         const rawSlots = bs.bySlot || bs.slotScores || bs.slots || bs.timeSlots;
@@ -4058,6 +4075,11 @@
     }
 
     _onGlobalKeydown(e) {
+      // 獨立支援 Escape 關閉站內彈窗（不完全仰賴外層頁面綁定）
+      if (e.key === 'Escape' && this.closeActiveModal()) {
+        e.preventDefault();
+        return;
+      }
       // 照片燈箱左右鍵切換
       const photoModal = document.getElementById('fpPhotoModal');
       if (photoModal && photoModal.classList.contains('active')) {
@@ -4160,10 +4182,22 @@
         case 'jump-north-station': {
           const rawTarget = String(el.getAttribute('data-station-hint') || '').trim();
           const stations = (this.intel && this.intel.northernHub && this.intel.northernHub.stations) || [];
-          const hit = stations.find((s) =>
-            rawTarget.includes(s.shortName) || s.shortName.includes(rawTarget) ||
-            rawTarget.includes(s.name) || (s.keywords || []).some((k) => rawTarget.toLowerCase().includes(String(k).toLowerCase()))
-          );
+          let hit = null;
+          if (/桃園機場|A12|A13|客運／計程車|T1\/T2/.test(rawTarget)) {
+            hit = stations.find((s) => s.id === 'airport-t1t2');
+          } else if (/台北車站|北車|A1|1819/.test(rawTarget)) {
+            hit = stations.find((s) => s.id === 'taipei-main');
+          } else if (/西門/.test(rawTarget)) {
+            hit = stations.find((s) => s.id === 'ximen');
+          } else if (/高鐵桃園|A18|青埔/.test(rawTarget)) {
+            hit = stations.find((s) => s.id === 'taoyuan-hsr');
+          }
+          if (!hit) {
+            hit = stations.find((s) =>
+              rawTarget.includes(s.shortName) || s.shortName.includes(rawTarget) ||
+              rawTarget.includes(s.name) || (s.keywords || []).some((k) => rawTarget.toLowerCase().includes(String(k).toLowerCase()))
+            );
+          }
           if (hit) this.selectedStationId = hit.id;
           this.switchSubView('north');
           setTimeout(() => {
@@ -4214,23 +4248,39 @@
           break;
         case 'flight-jump-north': {
           const fc = this.flightCountry;
-          const mapNorth = { JP: 'JP', KR: 'KR', HK: 'HK', US: 'US', TH: 'TH', VN: 'VN', SG: 'SGMY', MY: 'SGMY', PH: 'SGMY' };
+          const mapNorth = { JP: 'JP', KR: 'KR', HK: 'HK', US: 'US', TH: 'TH', VN: 'VN', SG: 'SGMY', MY: 'SGMY', PH: 'SGMY', ID: 'SGMY' };
           this.northCountry = mapNorth[fc] || 'all';
           this.northSlot = 'now';
           this.switchSubView('north');
+          if (fc === 'PH' || fc === 'ID') {
+            this._showToast('已切至北部 16 站「東南亞／新馬英語圈」綜合客源檢視');
+          }
           break;
         }
         case 'flight-jump-posts': {
           const fc = this.flightCountry;
-          const mapLang = { JP: 'ja', KR: 'ko', HK: 'zh', US: 'en', TH: 'th', VN: 'vi', SG: 'en', MY: 'en', PH: 'en' };
+          const mapLang = { JP: 'ja', KR: 'ko', HK: 'zh', US: 'en', TH: 'th', VN: 'vi', SG: 'en', MY: 'en', PH: 'en', ID: 'id' };
           this.filters.lang = mapLang[fc] || 'all';
           this.filters.platform = 'all';
           this.filters.forumCountry = 'all';
+          this.filters.region = 'all';
+          this.filters.category = 'all';
+          this.filters.spot = 'all';
+          this.filters.query = '';
+          this.filters.neighborhoodId = '';
+          this.filters.onlyWithSpots = false;
+          this.filters.onlyTrackable = false;
+          const inp = document.getElementById('fpSearchInput');
+          if (inp) inp.value = '';
+          const clr = document.getElementById('fpSearchClear');
+          if (clr) clr.hidden = true;
           this.activeScenario = '';
           this.visibleLimit = PAGE_SIZE;
           this.switchSubView('overview');
           this._renderScenarioBar();
           this._renderFilterBars();
+          this._renderMapOverlays();
+          this._renderSidePanel();
           this._renderFeed();
           setTimeout(() => {
             const fg = document.getElementById('fpFeedSection') || document.getElementById('fpFeedGrid');
@@ -4258,21 +4308,33 @@
           break;
         }
         case 'shop-jump-posts': {
-          const kw = el.getAttribute('data-kw') || '';
-          this.searchQuery = kw;
-          this.selectedSpotId = 'all';
-          this.selectedRegion = 'all';
-          this.selectedLang = 'all';
-          this.selectedCategory = 'all';
+          const kw = String(el.getAttribute('data-kw') || '').trim();
+          this.filters.query = kw;
+          this.filters.spot = 'all';
+          this.filters.region = 'all';
+          this.filters.lang = 'all';
+          this.filters.category = 'all';
+          this.filters.platform = 'all';
+          this.filters.forumCountry = 'all';
+          this.filters.neighborhoodId = '';
+          this.filters.onlyWithSpots = false;
+          this.filters.onlyTrackable = false;
+          this.activeScenario = '';
+          this.visibleLimit = PAGE_SIZE;
           const inp = document.getElementById('fpSearchInput');
           if (inp) inp.value = kw;
           const clr = document.getElementById('fpSearchClear');
           if (clr) clr.hidden = !kw;
           this.switchSubView('overview');
-          this._renderFilterBar();
+          this._renderScenarioBar();
+          this._renderFilterBars();
+          this._renderMapOverlays();
+          this._renderSidePanel();
           this._renderFeed();
-          const feedEl = document.getElementById('fpFeedGrid');
-          if (feedEl) feedEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          setTimeout(() => {
+            const feedEl = document.getElementById('fpFeedSection') || document.getElementById('fpFeedGrid');
+            if (feedEl) feedEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 100);
           break;
         }
         case 'jump-favorite-shops': {
@@ -6385,7 +6447,7 @@
       bodyEl.innerHTML = `
         <div class="fp-author-banner">
           <div style="flex:1;min-width:220px;">
-            <div style="font-weight:800;font-size:0.95rem;">${escapeHtml(a.name || '國際旅人')} ${a.profileUrl ? `<a href="${escapeHtml(a.profileUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--fp-accent);font-size:0.78rem;margin-left:6px;">↗ 原始個人頁面</a>` : ''}</div>
+            <div style="font-weight:800;font-size:0.95rem;">${escapeHtml(a.name || '國際旅人')} ${sanitizeHttpUrl(a.profileUrl) ? `<a href="${escapeHtml(sanitizeHttpUrl(a.profileUrl))}" target="_blank" rel="noopener noreferrer" style="color:var(--fp-accent);font-size:0.78rem;margin-left:6px;">↗ 原始個人頁面</a>` : ''}</div>
             ${a.bio ? `<div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;line-height:1.45;">${escapeHtml(a.bio.slice(0, 220))}</div>` : ''}
             <div class="fp-country-flags">${flagsHtml}</div>
           </div>
@@ -7579,6 +7641,7 @@
       const drawerEl = document.getElementById('fpNorthStationDrawer');
       if (drawerEl && selectedEntry) {
         const st = selectedEntry.st;
+        const showDrawerClosed = this.northSlot === 'now' && st.isRailOpenNow === false;
         const gMapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(st.googleQuery || st.name)}`;
         const igUrl = `https://www.instagram.com/explore/tags/${encodeURIComponent(st.igTag || st.shortName)}/`;
         const threadsUrl = `https://www.threads.net/search?q=${encodeURIComponent(st.shortName + ' 台灣')}&serp_type=default`;
@@ -7595,11 +7658,13 @@
             <div>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <h3 style="margin:0;font-size:1.05rem;font-weight:800;color:var(--text-main);">📍 ${escapeHtml(st.name)}</h3>
-                <span class="fp-heat-badge is-${selectedEntry.level}">${selectedEntry.score} 分 ‧ ${selectedEntry.levelLabel}</span>
-                ${this.northSlot === 'now' && st.flightBoost > 0 ? `<span class="fp-flight-boost-tag">✈️ 即時航班加成 +${st.flightBoost}</span>` : ''}
+                ${showDrawerClosed
+                  ? '<span class="fp-rail-closed-tag">🌙 軌道已收班 ‧ 休眠中</span>'
+                  : `<span class="fp-heat-badge is-${selectedEntry.level}">${selectedEntry.score} 分 ‧ ${selectedEntry.levelLabel}</span>`}
+                ${this.northSlot === 'now' && !showDrawerClosed && st.flightBoost > 0 ? `<span class="fp-flight-boost-tag">✈️ 即時航班加成 +${st.flightBoost}</span>` : ''}
               </div>
               <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">
-                ${escapeHtml(st.typicalReason || '北部核心外國人轉乘與觀光集散車站')} ‧ 觀察口徑：${escapeHtml(activeCountryObj.flag + ' ' + activeCountryObj.label)} × ${escapeHtml(activeSlotObj.label)}
+                ${escapeHtml(showDrawerClosed && st.railStatusLabel ? `${st.railStatusLabel} ‧ ` : '')}${escapeHtml(st.typicalReason || '北部核心外國人轉乘與觀光集散車站')} ‧ 觀察口徑：${escapeHtml(activeCountryObj.flag + ' ' + activeCountryObj.label)} × ${escapeHtml(activeSlotObj.label)}
               </div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -7905,7 +7970,7 @@
           <div class="fp-panel">
             <div class="fp-panel-header">
               <div>
-                <div class="fp-panel-title">🛬 即時入境進場班機（${filteredIn.length} 班）</div>
+                <div class="fp-panel-title">🛬 即時入境進場班機（顯示 ${filteredIn.length} 班${this.flightAirport === 'all' && this.flightCountry === 'all' && sum.arrivalsCount > filteredIn.length ? ` ／ 共追蹤 ${sum.arrivalsCount} 班` : ''}）</div>
                 <div class="fp-panel-sub">融合官方機場班表與空中雷達：表定／預估落地時刻、航廈登機門、機型、行李轉盤與精準出關鐘點</div>
               </div>
             </div>
@@ -7956,7 +8021,7 @@
           <div class="fp-panel">
             <div class="fp-panel-header">
               <div>
-                <div class="fp-panel-title">🛫 即時出境離場班機（${filteredOut.length} 班）</div>
+                <div class="fp-panel-title">🛫 即時出境離場班機（顯示 ${filteredOut.length} 班${this.flightAirport === 'all' && this.flightCountry === 'all' && sum.departuresCount > filteredOut.length ? ` ／ 共追蹤 ${sum.departuresCount} 班` : ''}）</div>
                 <div class="fp-panel-sub">顯示官方表定與實際／預估起飛時刻、航廈登機門、報到櫃檯與離台客源國分布</div>
               </div>
             </div>

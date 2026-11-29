@@ -1527,7 +1527,17 @@ function mapWmoWeatherCode(code) {
   return '多雲時晴';
 }
 
-function buildIndoorShiftHint(tempC, rainProb, isRainy) {
+function buildIndoorShiftHint(tempC, rainProb, isRainy, taiwanHour = null) {
+  const isLateNight = Number.isFinite(Number(taiwanHour)) && (Number(taiwanHour) >= 23 || Number(taiwanHour) < 6);
+  if (isLateNight) {
+    if (isRainy) {
+      return '深夜台北有雨且軌道陸續收班，外籍夜貓客集中於西門 24H 賣場／旅宿，往返桃園機場請搭 24H 國光 1819 或計程車';
+    }
+    if (Number.isFinite(tempC) && tempC <= 18) {
+      return '深夜台北微涼乾爽無雨，適合西門 24H 商圈消夜或餐酒館續攤（清晨 06:00 軌道復駛後戶外景點陸續迎客）';
+    }
+    return '深夜台北天氣穩定無雨，人潮集中於西門／信義夜間商圈與機場 24H 紅眼客運接駁';
+  }
   if (isRainy) {
     return '台北降雨機率偏高，外籍旅客傾向轉往台北101觀景商場、中山誠品、華山文創、國立故宮與西門商圈等室內動線，九份／淡水人流略受影響';
   }
@@ -1549,15 +1559,16 @@ const TAIWAN_WEATHER_REGIONS = [
   { id: 'islands', regionName: '離島海灣', city: '澎湖', lat: 23.5712, lon: 119.5793, spotsHint: '馬公老街／澎湖花火／七美跳島' }
 ];
 
-function mapWmoWeatherIcon(code) {
+function mapWmoWeatherIcon(code, taiwanHour = null) {
   const c = Number(code);
-  if (c === 0) return '☀️';
-  if (c === 1 || c === 2) return '⛅';
+  const isNight = Number.isFinite(Number(taiwanHour)) && (Number(taiwanHour) >= 18 || Number(taiwanHour) < 6);
+  if (c === 0) return isNight ? '🌙' : '☀️';
+  if (c === 1 || c === 2) return isNight ? '🌙' : '⛅';
   if (c === 3 || c === 45 || c === 48) return '☁️';
   if (c >= 51 && c <= 67) return '🌧️';
   if (c >= 80 && c <= 82) return '🌦️';
   if (c >= 95) return '⛈️';
-  return '🌤️';
+  return isNight ? '🌙' : '🌤️';
 }
 
 function classifyUsAqi(aqi) {
@@ -1642,7 +1653,7 @@ async function fetchTaipeiWeather(opts = {}) {
           rainProb = clamp(Math.round(Number(chosenProb)), 0, 100);
         }
         const conditionLabel = weatherCode !== null ? mapWmoWeatherCode(weatherCode) : '多雲時晴';
-        const icon = weatherCode !== null ? mapWmoWeatherIcon(weatherCode) : '🌤️';
+        const icon = weatherCode !== null ? mapWmoWeatherIcon(weatherCode, taiwanHour) : (taiwanHour >= 18 || taiwanHour < 6 ? '🌙' : '🌤️');
         const isRainy = (weatherCode !== null && weatherCode >= 51) || (rainProb !== null && rainProb >= 55);
 
         const dailyTimes = Array.isArray(json?.daily?.time) ? json.daily.time : [];
@@ -1705,7 +1716,7 @@ async function fetchTaipeiWeather(opts = {}) {
         parseCity(arr[idx] || arr[0], aqiArr[idx] || aqiArr[0] || null, meta)
       );
       const north = regionalWeather[0];
-      const indoorShiftHint = buildIndoorShiftHint(north.tempC, north.rainProb, north.isRainy);
+      const indoorShiftHint = buildIndoorShiftHint(north.tempC, north.rainProb, north.isRainy, taiwanHour);
 
       const result = {
         ok: true,
@@ -3590,7 +3601,7 @@ function buildNowAndNext({ taiwanHour, activeSlot, weather, flights, searchDeman
   // 2. 台北即時天氣與動線影響
   if (weather && weather.ok) {
     happeningNow.push({
-      icon: weather.isRainy ? '🌧️' : '☀️',
+      icon: weather.icon || (weather.isRainy ? '🌧️' : (taiwanHour >= 18 || taiwanHour < 6 ? '🌙' : '☀️')),
       tag: '台北即時天氣',
       title: `台北 ${weather.tempC !== null ? `${weather.tempC}°C` : '--'} · ${weather.conditionLabel}${weather.rainProb !== null ? `（降雨機率 ${weather.rainProb}%）` : ''}`,
       detail: weather.indoorShiftHint,
@@ -4447,7 +4458,7 @@ const FESTIVAL_CALENDAR = [
 
 // 12 大客源國免簽入境天數與 TWAC 線上入國登記表矩陣（透明標示為外交部領事事務局現行常規基準）
 const VISA_ENTRY_MATRIX = [
-  { code: 'JP', flag: '🇯🇵', country: '日本', days: '90 天免簽', rule: '護照效期需 3 個月以上即可（持回程機票）', badge: '免簽 90 日' },
+  { code: 'JP', flag: '🇯🇵', country: '日本', days: '90 天免簽', rule: '護照效期僅須長於擬停留期間即可（免滿 3 個月限制，持回程機票，行前填寫 TWAC）', badge: '免簽 90 日' },
   { code: 'KR', flag: '🇰🇷', country: '韓國', days: '90 天免簽', rule: '護照效期需 6 個月以上，行前 3 日內填寫 TWAC 線上入國登記表', badge: '免簽 90 日' },
   { code: 'US', flag: '🇺🇸', country: '美國／加拿大', days: '90 天免簽', rule: '美國護照效期涵蓋停留期即可，建議出發前線上填妥 TWAC', badge: '免簽 90 日' },
   { code: 'EU', flag: '🇪🇺', country: '歐盟／英國／申根', days: '90 天免簽', rule: '護照效期需 6 個月以上，入境免紙本直接刷護照核對 TWAC', badge: '免簽 90 日' },
@@ -4457,8 +4468,8 @@ const VISA_ENTRY_MATRIX = [
   { code: 'HK', flag: '🇭🇰', country: '香港／澳門', days: '30 天網簽／落地簽', rule: '港澳永久居民可於線上免費申請「入台證」列印或機場落地簽', badge: '免費網簽' },
   { code: 'TH', flag: '🇹🇭', country: '泰國', days: '14 天試辦免簽', rule: '護照效期需 6 個月以上、備妥回程機票與住宿證明（依外交部最新公告展延）', badge: '免簽 14 日' },
   { code: 'PH', flag: '🇵🇭', country: '菲律賓', days: '14 天試辦免簽', rule: '護照效期需 6 個月以上、備妥回程機票與財力／住宿證明', badge: '免簽 14 日' },
-  { code: 'VN', flag: '🇻🇳', country: '越南', days: '觀光簽／觀宏專案', rule: '持有效美加日韓歐澳等國簽證者可免費線上申請「東南亞有條件免簽」14 日', badge: '有條件免簽' },
-  { code: 'ID', flag: '🇮🇩', country: '印尼', days: '觀光簽／有條件免簽', rule: '持美加日韓歐澳有效簽證可網申 14 日免費入台許可，亦享穆斯林友善旅遊接待', badge: '有條件免簽' }
+  { code: 'VN', flag: '🇻🇳', country: '越南', days: '觀光簽／有條件免簽', rule: '持美、加、英、歐盟申根、紐、澳有效或十年內簽證／居留證可網申 14 日（註：越南籍不適用日、韓簽證）', badge: '有條件免簽' },
+  { code: 'ID', flag: '🇮🇩', country: '印尼', days: '觀光簽／有條件免簽', rule: '持美加英歐紐澳有效簽證可網申 14 日免費入台許可（持日韓簽證須附曾入境紀錄），享穆斯林友善接待', badge: '有條件免簽' }
 ];
 
 // 外國旅人與新到在台外僑 6 大必備生活生存錦囊
@@ -4538,8 +4549,8 @@ const EMBASSY_OFFICES = [
   { flag: '🇮🇩', country: '駐台北印尼經濟貿易代表處 (KDEI)', area: '台北市內湖區瑞光路 550 號 6 樓', station: '捷運西湖站', phone: '02-8752-6170', note: '全台最大外僑社群領務與 24H 保護專線窗口' },
   { flag: '🇵🇭', country: '馬尼拉經濟文化辦事處 (MECO)', area: '台北市內湖區洲子街 55 號', station: '捷運港墘站', phone: '02-2658-8825', note: '台北／台中／高雄三處據點，服務菲籍旅客與僑民' },
   { flag: '🇸🇬', country: '新加坡駐台北商務辦事處', area: '台北市仁愛路四段 85 號 9 樓', station: '捷運忠孝敦化站', phone: '02-2772-1940', note: '星籍旅客緊急文件與商務領務協助' },
-  { flag: '🇬🇧', country: '英國在台辦事處 (BOT)', area: '台北市松仁路 97 號 26 樓', station: '捷運象山站／市政府站', phone: '02-8758-2088', note: '英國公民緊急旅行文件 (ETD) 24 小時領事支援' },
-  { flag: '🇪🇺', country: '歐洲經貿辦事處 (EETO)', area: '台北市基隆路一段 333 號 16 樓', station: '捷運台北101／世貿站', phone: '02-2740-0236', note: '歐盟公民協調與各歐洲會員國駐台代表處轉介' }
+  { flag: '🇬🇧', country: '英國在台辦事處 (BOT)', area: '台北市信義區松高路 9-11 號 26 樓（統一國際大樓）', station: '捷運市政府站 2 號出口', phone: '02-8758-2088', note: '英國公民緊急旅行文件 (ETD) 24 小時領事支援' },
+  { flag: '🇪🇺', country: '歐洲經貿辦事處 (EETO)', area: '台北市信義區基隆路一段 333 號 16 樓 1603 室', station: '捷運台北101／世貿站', phone: '02-2757-7211', note: '歐盟公民協調與各歐洲會員國駐台代表處轉介' }
 ];
 
 // 外國人長住台灣與就業金卡實戰步驟卡
@@ -5133,26 +5144,26 @@ const FOREIGNER_FAVORITE_SHOPS = [
     tabelogQuery: '好丘 台北'
   },
   {
-    id: 'shop-vvg-something',
-    name: '好樣本事 VVG Something（東區全球最美 20 書店）',
-    enName: 'VVG Something',
+    id: 'shop-illumination-books',
+    name: '浮光書店 IlluminationBooks（赤峰街老宅獨立書店＆咖啡）',
+    enName: 'IlluminationBooks Taipei',
     category: 'select',
-    categoryLabel: '🛍️ 獨立書店＆古董選物',
+    categoryLabel: '🛍️ 獨立書店＆老宅咖啡',
     city: '台北市',
     region: 'north',
-    area: '大安區忠孝東路四段 181 巷 40 弄',
-    station: '捷運忠孝敦化站 1 號出口（步行 4 分）',
-    countries: ['JP', 'US', 'HK'],
-    flags: ['🇯🇵', '🇺🇸', '🇭🇰'],
-    signature: '歐日絕版設計書、復古生活器物、手工文具與咖啡選物',
-    priceHint: '免費參觀 ‧ 選物 NT$ 200 起',
-    peakHours: '13:00–19:00',
-    whyForeignersLove: '獲選美國 Flavorwire 全球最美 20 間書店之一，小巧復古的赤紅大門與藏書陳列吸引無數歐美與日本文青朝聖。',
-    keywords: ['好樣本事', 'vvg something', 'vvg'],
-    googleQuery: '好樣本事 VVG Something 台北',
-    igTag: 'vvgtaipei',
-    naverQuery: '타이베이 VVG 서점',
-    tabelogQuery: '好樣本事 台北'
+    area: '大同區赤峰街 47 巷 16 號 2 樓',
+    station: '捷運雙連站 1 號出口（步行 3 分）／中山站',
+    countries: ['JP', 'HK', 'US', 'KR'],
+    flags: ['🇯🇵', '🇭🇰', '🇺🇸', '🇰🇷'],
+    signature: '70 年老屋天井獨立書店、人文電影攝影選書、手沖咖啡與手作司康',
+    priceHint: '低消 1 杯飲品（約 NT$ 160–240）',
+    peakHours: '13:00–19:00（週末午後常滿座）',
+    whyForeignersLove: '由 70 年老打鐵街民宅改建的純白天井書店咖啡館，屢獲日港設計雜誌與歐美獨立旅遊誌專文推薦，是赤峰街最具靈魂的文化地標。',
+    keywords: ['浮光書店', 'illuminationbooks', '赤峰街書店'],
+    googleQuery: '浮光書店 赤峰街',
+    igTag: 'illuminationbooks',
+    naverQuery: '타이베이 치펑제 독립서점 카페',
+    tabelogQuery: '浮光書店 台北'
   },
   {
     id: 'shop-xiaoqi-chifeng',
@@ -5257,7 +5268,7 @@ const FOREIGNER_FAVORITE_SHOPS = [
     countries: ['KR', 'HK', 'JP', 'SEA'],
     flags: ['🇰🇷', '🇭🇰', '🇯🇵', '🇸🇬'],
     signature: '香蔥牛軋餅（手工現夾不黏牙，上午常開門即完售）',
-    priceHint: 'NT$ 200／盒（現場限購）',
+    priceHint: 'NT$ 220／盒（現場限購）',
     peakHours: '08:30–10:30（開門前即大排長龍）',
     whyForeignersLove: '韓國 Naver 與 YouTube 譽為「來台北一定要搶到的第一名牛軋餅」，每天早上店門口九成以上都是韓國與港澳旅客。',
     keywords: ['甜滿', 'atelier lotus', '拉提耶', '라뜰리에 루터스', '누가크래커'],
@@ -5279,7 +5290,7 @@ const FOREIGNER_FAVORITE_SHOPS = [
     countries: ['KR', 'HK', 'JP', 'SEA', 'US'],
     flags: ['🇰🇷', '🇭🇰', '🇯🇵', '🇸🇬'],
     signature: '原味鳳梨酥、蔓越莓鳳梨酥、蔥軋餅、太陽餅',
-    priceHint: 'NT$ 432–864／盒',
+    priceHint: 'NT$ 480–580／12入盒',
     peakHours: '09:30–18:00（全日排隊不斷）',
     whyForeignersLove: '台北鳳梨酥金賞始祖，外皮奶香酥鬆、內餡香甜不膩，是韓國、港澳與星馬旅客扛整箱回國的定番名店。',
     keywords: ['佳德鳳梨酥', '佳德', 'chia te', 'chiate', '치아더'],
@@ -5301,7 +5312,7 @@ const FOREIGNER_FAVORITE_SHOPS = [
     countries: ['JP', 'US', 'HK', 'SEA'],
     flags: ['🇯🇵', '🇺🇸', '🇭🇰', '🇸🇬'],
     signature: '免費招待一整顆土鳳梨酥＋現泡烏龍茶、蘋果酥',
-    priceHint: 'NT$ 500／10入禮盒',
+    priceHint: 'NT$ 550／10入禮盒',
     peakHours: '11:00–17:00',
     whyForeignersLove: '進店即免費奉上一整塊土鳳梨酥與熱烏龍茶的台灣待客款待體驗，讓日本與歐美旅人讚不絕口並順遊富錦街咖啡圈。',
     keywords: ['微熱山丘', 'sunnyhills', 'サニーヒルズ', '써니힐'],
