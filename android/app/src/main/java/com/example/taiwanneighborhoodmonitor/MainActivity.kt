@@ -3372,7 +3372,10 @@ internal object WebAssetRouting {
         "suggestqueries.google.com",
         "tiktok.com",
         "noembed.com",
-        "cdn.jsdelivr.net"
+        "cdn.jsdelivr.net",
+        "tw.forumosa.com",
+        "taipeitimes.com",
+        "taiwantrailsandtales.com"
     )
 
     fun isNativeInterceptHost(rawHost: String?): Boolean {

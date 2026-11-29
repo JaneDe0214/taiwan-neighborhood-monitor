@@ -20,11 +20,11 @@ const OUTPUT_PATH = path.join(DATA_DIR, 'foreign-pulse.json');
 const TMP_PATH = `${OUTPUT_PATH}.tmp`;
 
 const FRESH_WINDOW_MS = 45 * 60 * 1000; // 45 分鐘防抖門檻
-const MAX_POSTS_TARGET = 148;
+const MAX_POSTS_TARGET = 156;
 const MAX_TEXT_CHARS = 420;
 const MAX_TRANSLATED_CHARS = 480;
-const PRE_TRANSLATE_LIMIT = 100;
-const TARGET_MAX_BYTES = 560 * 1024; // 含完整 intel + deepTaiwan 深度情報（4 區 AQI/3日氣象/匯率趨勢/12國免簽/生活生存錦囊），維持精巧高速 (~380–560 KB)
+const PRE_TRANSLATE_LIMIT = 110;
+const TARGET_MAX_BYTES = 700 * 1024; // 含完整 V6 intel + deepTaiwan（4大機場、12國連假預警、8國熱搜、8語×14地標維基、6區AQI氣象、14國匯率、外僑深度熱議、口碑痛點、清真友善與10國駐台辦事處）
 
 function parseCliArgs(argv) {
   const args = new Set(argv.slice(2));
@@ -144,17 +144,18 @@ function slimIntel(intel) {
         source: String(intel.flights.source || ''),
         inboundCount: Number(intel.flights.inboundCount || 0),
         outboundCount: Number(intel.flights.outboundCount || 0),
-        byCountry: (Array.isArray(intel.flights.byCountry) ? intel.flights.byCountry : []).slice(0, 16),
-        inboundList: (Array.isArray(intel.flights.inboundList) ? intel.flights.inboundList : []).slice(0, 16),
-        outboundList: (Array.isArray(intel.flights.outboundList) ? intel.flights.outboundList : []).slice(0, 14),
-        airportTransitSurge: Array.isArray(intel.flights.airportTransitSurge) ? intel.flights.airportTransitSurge.slice(0, 4) : []
+        ...(intel.flights.byAirport ? { byAirport: intel.flights.byAirport } : {}),
+        byCountry: (Array.isArray(intel.flights.byCountry) ? intel.flights.byCountry : []).slice(0, 18),
+        inboundList: (Array.isArray(intel.flights.inboundList) ? intel.flights.inboundList : []).slice(0, 24),
+        outboundList: (Array.isArray(intel.flights.outboundList) ? intel.flights.outboundList : []).slice(0, 20),
+        airportTransitSurge: Array.isArray(intel.flights.airportTransitSurge) ? intel.flights.airportTransitSurge.slice(0, 5) : []
       }
     : null;
 
   const slimSearchDemand = intel.searchDemand
     ? {
         ok: Boolean(intel.searchDemand.ok),
-        googleSuggest: (Array.isArray(intel.searchDemand.googleSuggest) ? intel.searchDemand.googleSuggest : []).slice(0, 6).map((m) => ({
+        googleSuggest: (Array.isArray(intel.searchDemand.googleSuggest) ? intel.searchDemand.googleSuggest : []).slice(0, 10).map((m) => ({
           countryCode: m.countryCode,
           countryName: m.countryName,
           flag: m.flag,
@@ -165,7 +166,8 @@ function slimIntel(intel) {
             stay: (Array.isArray(m.categories?.stay) ? m.categories.stay : []).slice(0, 4)
           }
         })),
-        wikiTrends: (Array.isArray(intel.searchDemand.wikiTrends) ? intel.searchDemand.wikiTrends : []).slice(0, 10),
+        wikiTrends: (Array.isArray(intel.searchDemand.wikiTrends) ? intel.searchDemand.wikiTrends : []).slice(0, 14),
+        ...(Array.isArray(intel.searchDemand.upcomingHolidays) ? { upcomingHolidays: intel.searchDemand.upcomingHolidays.slice(0, 16) } : {}),
         basis: String(intel.searchDemand.basis || '')
       }
     : null;

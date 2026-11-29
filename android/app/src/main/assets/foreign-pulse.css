@@ -4685,11 +4685,13 @@ html[data-theme="light"] .fp-fx-reverse-val { color: #0369a1; }
 
 .fp-stack-eu { background: #a855f7; }
 .fp-stack-id { background: #ec4899; }
+.fp-stack-fr { background: #60a5fa; }
+.fp-stack-de { background: #eab308; }
 .fp-stack-zh { background: #14b8a6; }
 
 .fp-deep-weather-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 18px;
 }
@@ -4990,7 +4992,6 @@ html[data-theme="light"] .fp-fest-card.is-now {
 }
 
 @media (max-width: 1160px) {
-  .fp-deep-weather-grid,
   .fp-demo-roles-grid,
   .fp-shop-zones-grid,
   .fp-visa-grid {
@@ -4999,6 +5000,12 @@ html[data-theme="light"] .fp-fest-card.is-now {
   .fp-nb-grid,
   .fp-fest-grid,
   .fp-living-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .fp-deep-weather-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -5035,5 +5042,415 @@ html[data-theme="light"] .fp-fest-card.is-now {
   }
   .fp-anchor-pill {
     flex-shrink: 0;
+  }
+}
+
+/* ============================================================================
+ * 十五、V6 全維度升級元件樣式（4機場、12國連假雷達、外僑熱議、口碑痛點、長住、清真、駐台辦事處）
+ * ============================================================================ */
+
+/* 高雄小港 KHH / 台中清泉崗 RMQ 機場徽章 */
+.fp-airport-pill.is-khh {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.44);
+}
+.fp-airport-pill.is-rmq {
+  background: rgba(139, 92, 246, 0.18);
+  color: #c4b5fd;
+  border-color: rgba(167, 139, 250, 0.45);
+}
+html[data-theme="light"] .fp-airport-pill.is-khh {
+  background: #d1fae5;
+  color: #065f46;
+  border-color: #6ee7b7;
+}
+html[data-theme="light"] .fp-airport-pill.is-rmq {
+  background: #ede9fe;
+  color: #5b21b6;
+  border-color: #c4b5fd;
+}
+
+/* 4 大機場聯外車站湧入預警格線 */
+@media (min-width: 1024px) {
+  .fp-surge-grid.is-4col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1240px) {
+  .fp-surge-grid.is-4col {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* 14 國匯率桌機 4 欄更精簡緊湊 */
+@media (min-width: 1161px) {
+  .fp-fx-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* 12 國未來 60 天國定連假湧台預警雷達 */
+.fp-holiday-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.fp-holiday-card {
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: 13px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.fp-holiday-card.is-high {
+  border-color: rgba(244, 63, 94, 0.56);
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.11), var(--fp-card));
+}
+.fp-holiday-card.is-med {
+  border-color: rgba(251, 146, 60, 0.48);
+  background: linear-gradient(135deg, rgba(251, 146, 60, 0.08), var(--fp-card));
+}
+.fp-holiday-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.fp-holiday-country {
+  font-size: 0.81rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+.fp-holiday-country small {
+  font-weight: 600;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+.fp-holiday-name {
+  font-size: 0.83rem;
+  font-weight: 800;
+  color: var(--fp-accent);
+  line-height: 1.38;
+  word-break: break-word;
+}
+.fp-holiday-name small {
+  font-weight: 600;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+.fp-holiday-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+.fp-holiday-spots {
+  font-size: 0.71rem;
+  color: var(--text-muted);
+  line-height: 1.42;
+}
+
+/* 在台外僑即時熱議脈動（Forumosa 簽證 / 工作 / 生活租屋） */
+.fp-expat-life-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.fp-expat-life-card {
+  text-decoration: none;
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: 13px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  transition: transform 0.14s ease, border-color 0.16s ease;
+}
+.fp-expat-life-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(56, 189, 248, 0.58);
+}
+.fp-expat-life-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.fp-expat-life-time {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+.fp-expat-life-zh {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--text-main);
+  line-height: 1.42;
+  word-break: break-word;
+}
+.fp-expat-life-orig {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  line-height: 1.44;
+  word-break: break-word;
+}
+.fp-expat-life-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px dashed var(--fp-hairline);
+  font-size: 0.71rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+.fp-expat-life-ext {
+  margin-left: auto;
+  font-family: inherit;
+  font-weight: 800;
+  color: var(--fp-accent);
+}
+
+/* 外國人來台即時口碑亮點 vs 求助痛點分析 */
+.fp-sentiment-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.fp-sentiment-col {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.fp-sentiment-col.is-praise {
+  border-color: rgba(52, 211, 153, 0.36);
+}
+.fp-sentiment-col.is-pain {
+  border-color: rgba(251, 146, 60, 0.38);
+}
+.fp-sentiment-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.88rem;
+  color: var(--text-main);
+}
+.fp-sentiment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.fp-sent-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fp-sent-row-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.77rem;
+  color: var(--text-secondary);
+}
+.fp-sent-row-top strong {
+  color: var(--text-main);
+  font-size: 0.74rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.fp-sent-bar-fill.is-praise {
+  background: linear-gradient(90deg, #10b981, #34d399);
+}
+.fp-sent-bar-fill.is-pain {
+  background: linear-gradient(90deg, #f97316, #fb7185);
+}
+
+/* 外國人長住與就業金卡 5 步實戰攻略 */
+.fp-longstay-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.fp-longstay-card {
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: 13px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.fp-longstay-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.84rem;
+  color: var(--text-main);
+}
+.fp-longstay-step {
+  display: inline-flex;
+  align-self: flex-start;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.16);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.36);
+}
+.fp-longstay-desc {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  line-height: 1.52;
+}
+
+/* 全台清真 (Halal) ＆ 穆斯林友善旅遊／祈禱室指南 */
+.fp-halal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.fp-halal-card {
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(52, 211, 153, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.fp-halal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.84rem;
+  color: var(--text-main);
+}
+.fp-halal-meta {
+  font-size: 0.73rem;
+  color: var(--fp-accent);
+  font-weight: 700;
+}
+.fp-halal-note {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  line-height: 1.48;
+}
+
+/* 10 大客源國駐台辦事處名錄 */
+.fp-embassy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 22px;
+}
+.fp-embassy-card {
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: 13px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.fp-embassy-head {
+  font-size: 0.87rem;
+  color: var(--text-main);
+  margin-bottom: 2px;
+}
+.fp-embassy-meta {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  line-height: 1.42;
+}
+.fp-embassy-note {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  line-height: 1.46;
+  margin-top: 2px;
+}
+
+/* Light Mode V6 高對比適配 */
+html[data-theme="light"] .fp-holiday-card.is-high {
+  background: linear-gradient(135deg, #fff1f2, #ffffff);
+  border-color: #fda4af;
+}
+html[data-theme="light"] .fp-holiday-card.is-med {
+  background: linear-gradient(135deg, #fff7ed, #ffffff);
+  border-color: #fdba74;
+}
+html[data-theme="light"] .fp-longstay-step {
+  background: #e0f2fe;
+  color: #0369a1;
+  border-color: #7dd3fc;
+}
+html[data-theme="light"] .fp-halal-card {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+}
+html[data-theme="light"] .fp-sentiment-col.is-praise {
+  border-color: #6ee7b7;
+}
+html[data-theme="light"] .fp-sentiment-col.is-pain {
+  border-color: #fdba74;
+}
+
+@media (max-width: 1160px) {
+  .fp-holiday-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .fp-sentiment-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .fp-holiday-grid,
+  .fp-expat-life-grid,
+  .fp-longstay-grid,
+  .fp-halal-grid,
+  .fp-embassy-grid {
+    grid-template-columns: 1fr;
+  }
+  .fp-sent-row-top {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .fp-fx-toolbar .fp-display-segmented {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .fp-fx-toolbar .fp-seg-btn {
+    font-size: 0.74rem;
+    padding: 0 6px;
+    text-align: center;
   }
 }

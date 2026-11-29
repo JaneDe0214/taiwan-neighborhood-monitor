@@ -2726,6 +2726,7 @@
     if (c === 'SG' || c === 'SGP' || c.includes('新加坡')) return 'SG';
     if (c === 'MY' || c === 'MYS' || c.includes('馬來西亞')) return 'MY';
     if (c === 'PH' || c === 'PHL' || c.includes('菲律賓')) return 'PH';
+    if (c === 'ID' || c === 'IDN' || c.includes('印尼')) return 'ID';
     if (c === 'SGMY') return 'SGMY';
     if (['US', 'USA', 'CA', 'CAN', 'GB', 'UK', 'FR', 'DE', 'NL', 'AU', 'NZ', 'EU', 'EN'].includes(c) || c.includes('美') || c.includes('歐') || c.includes('加') || c.includes('澳')) return 'US';
     return c;
@@ -2793,7 +2794,7 @@
         airline: String(it.airline || it.carrier || '').trim(),
         city: String(dir === 'in' ? (it.originName || it.originCity || it.fromCity || it.origin || it.city || cm.name) : (it.destName || it.destCity || it.toCity || it.destination || it.city || cm.name)).trim(),
         remoteAirport: String(dir === 'in' ? (it.originIata || it.originAirport || it.fromAirport || '') : (it.destIata || it.destAirport || it.toAirport || '')).toUpperCase(),
-        twAirport: airport === 'TSA' ? 'TSA' : 'TPE',
+        twAirport: ['TPE', 'TSA', 'KHH', 'RMQ'].includes(airport) ? airport : 'TPE',
         countryCode: cc,
         countryName: String(it.countryName || cm.name),
         flag: String(it.flag || cm.flag),
@@ -2844,13 +2845,17 @@
       isLive: flightsIsLive,
       arrivalsCount: Number(rawF.inboundCount ?? rawFSum.arrivalsCount ?? rawFSum.inboundCount ?? arrivals.length) || 0,
       departuresCount: Number(rawF.outboundCount ?? rawFSum.departuresCount ?? rawFSum.outboundCount ?? departures.length) || 0,
-      tpeArrivals: Number(rawFSum.tpeArrivals ?? arrivals.filter((x) => x.twAirport === 'TPE').length) || 0,
-      tsaArrivals: Number(rawFSum.tsaArrivals ?? arrivals.filter((x) => x.twAirport === 'TSA').length) || 0,
-      tpeDepartures: Number(rawFSum.tpeDepartures ?? departures.filter((x) => x.twAirport === 'TPE').length) || 0,
-      tsaDepartures: Number(rawFSum.tsaDepartures ?? departures.filter((x) => x.twAirport === 'TSA').length) || 0,
+      tpeArrivals: Number(rawF.byAirport?.TPE?.inbound ?? rawFSum.tpeArrivals ?? arrivals.filter((x) => x.twAirport === 'TPE').length) || 0,
+      tsaArrivals: Number(rawF.byAirport?.TSA?.inbound ?? rawFSum.tsaArrivals ?? arrivals.filter((x) => x.twAirport === 'TSA').length) || 0,
+      khhArrivals: Number(rawF.byAirport?.KHH?.inbound ?? arrivals.filter((x) => x.twAirport === 'KHH').length) || 0,
+      rmqArrivals: Number(rawF.byAirport?.RMQ?.inbound ?? arrivals.filter((x) => x.twAirport === 'RMQ').length) || 0,
+      tpeDepartures: Number(rawF.byAirport?.TPE?.outbound ?? rawFSum.tpeDepartures ?? departures.filter((x) => x.twAirport === 'TPE').length) || 0,
+      tsaDepartures: Number(rawF.byAirport?.TSA?.outbound ?? rawFSum.tsaDepartures ?? departures.filter((x) => x.twAirport === 'TSA').length) || 0,
+      khhDepartures: Number(rawF.byAirport?.KHH?.outbound ?? departures.filter((x) => x.twAirport === 'KHH').length) || 0,
+      rmqDepartures: Number(rawF.byAirport?.RMQ?.outbound ?? departures.filter((x) => x.twAirport === 'RMQ').length) || 0,
       topInboundLabel: rawFSum.topInboundCountry || (topInC && topInC.arrivals > 0 ? `${topInC.flag} ${topInC.name} (${topInC.arrivals} 班)` : '🇯🇵 日本／🇰🇷 韓國為主'),
       topOutboundLabel: rawFSum.topOutboundCountry || (topOutC && topOutC.departures > 0 ? `${topOutC.flag} ${topOutC.name} (${topOutC.departures} 班)` : '🇭🇰 港澳／🇯🇵 日本為主'),
-      sourceLabel: rawF.source || rawFSum.sourceLabel || rawF.sourceLabel || (flightsIsLive ? '桃園 TPE × 松山 TSA 即時航班遙測' : '時段基準參考（待後端即時航班引擎同步）')
+      sourceLabel: rawF.source || rawFSum.sourceLabel || rawF.sourceLabel || (flightsIsLive ? '全台 4 大國際機場即時航班遙測 (TPE/TSA/KHH/RMQ)' : '時段基準參考（待後端即時航班引擎同步）')
     };
 
     const rawSurge = Array.isArray(rawF.airportTransitSurge) ? rawF.airportTransitSurge : (Array.isArray(rawF.transitSurge) ? rawF.transitSurge : []);
@@ -2858,7 +2863,7 @@
     const defaultFlags = topFlagsNow.length > 0 ? topFlagsNow : ['🇯🇵', '🇰🇷', '🇭🇰', '🇺🇸'];
     const isPeakInSlot = ['12-15', '15-18', '18-22'].includes(currentSlotId);
     const airportTransitSurge = rawSurge.length >= 3
-      ? rawSurge.slice(0, 3).map((c, idx) => ({
+      ? rawSurge.slice(0, 4).map((c, idx) => ({
           id: c.hubId || c.id || `surge_${idx}`,
           title: c.hubName || c.title || c.station || c.stationName || '機場聯外車站',
           role: c.direction || c.role || c.subtitle || '',
@@ -3034,7 +3039,9 @@
     const wikiTrends = rawWiki.map((w, idx) => {
       const byLang = w.byLang || w.langs || {};
       const views7d = Number(w.total7dViews ?? w.views7d ?? w.totalViews ?? w.views ?? 0) || (
-        (Number(byLang.ja) || 0) + (Number(byLang.ko) || 0) + (Number(byLang.en) || 0) + (Number(byLang.th) || 0) + (Number(byLang.vi) || 0)
+        (Number(byLang.ja) || 0) + (Number(byLang.ko) || 0) + (Number(byLang.en) || 0) +
+        (Number(byLang.th) || 0) + (Number(byLang.vi) || 0) + (Number(byLang.id) || 0) +
+        (Number(byLang.fr) || 0) + (Number(byLang.de) || 0)
       );
       return {
         id: w.id || `wiki_${idx}`,
@@ -3047,11 +3054,16 @@
           ko: Number(byLang.ko || 0),
           en: Number(byLang.en || 0),
           th: Number(byLang.th || 0),
-          vi: Number(byLang.vi || 0)
+          vi: Number(byLang.vi || 0),
+          id: Number(byLang.id || 0),
+          fr: Number(byLang.fr || 0),
+          de: Number(byLang.de || 0)
         },
         isLive: Boolean(w.isLive !== false && views7d > 0)
       };
     }).filter((w) => w.views7d > 0).sort((a, b) => b.views7d - a.views7d);
+
+    const upcomingHolidays = Array.isArray(rawDemand.upcomingHolidays) ? rawDemand.upcomingHolidays : [];
 
     // 5. 飲食與住宿 12 大熱區（結合站內即時貼文討論數）
     const safePosts = Array.isArray(posts) ? posts : [];
@@ -3211,7 +3223,7 @@
       flights: { summary: flightSummary, airportTransitSurge, byCountry: flightByCountry, arrivals, departures },
       foodZones,
       stayZones,
-      searchDemand: { googleSuggest, suggestIsLive, wikiTrends },
+      searchDemand: { googleSuggest, suggestIsLive, wikiTrends, upcomingHolidays },
       deepTaiwan
     };
   }
@@ -3248,6 +3260,7 @@
       this.northCountry = 'all';
       this.selectedStationId = 'ximen';
       this.flightCountry = 'all';
+      this.flightAirport = 'all';
       this.foodRegion = 'all';
       this.foodCountry = 'all';
       this.stayRegion = 'all';
@@ -3256,6 +3269,7 @@
       this.demandCategory = 'all';
       this.deepRegion = 'all';
       this.deepGroup = 'all';
+      this.deepLifeBoard = 'all';
       this.deepNbSort = 'heat'; // 'heat' | 'order'
       this.deepShopCountry = 'JP';
       this.deepFxTwd = 1000;
@@ -4030,6 +4044,10 @@
           this.flightCountry = el.getAttribute('data-val') || 'all';
           this._renderFlightsView();
           break;
+        case 'flight-airport':
+          this.flightAirport = el.getAttribute('data-val') || 'all';
+          this._renderFlightsView();
+          break;
         case 'flight-jump-north': {
           const fc = this.flightCountry;
           const mapNorth = { JP: 'JP', KR: 'KR', HK: 'HK', US: 'US', TH: 'TH', VN: 'VN', SG: 'SGMY', MY: 'SGMY', PH: 'SGMY' };
@@ -4092,8 +4110,13 @@
           this.deepNbSort = el.getAttribute('data-val') === 'order' ? 'order' : 'heat';
           this._renderDeepTaiwanView();
           break;
+        case 'deep-life-board':
+          this.deepLifeBoard = el.getAttribute('data-val') || 'all';
+          this._renderDeepTaiwanView();
+          break;
         case 'deep-weather-filter': {
-          const rid = el.getAttribute('data-region') || 'all';
+          const rawRid = el.getAttribute('data-region') || 'all';
+          const rid = rawRid === 'kenting' ? 'east' : (rawRid === 'islands' ? 'all' : rawRid);
           this.deepRegion = this.deepRegion === rid ? 'all' : rid;
           this._renderDeepTaiwanView();
           const nbSec = document.getElementById('fpDeepSec_neighborhoods');
@@ -7475,35 +7498,48 @@
       }
     }
 
-    /* ---------------- 子分頁 3：即時航班出入境與機場車站推算 ---------------- */
+    /* ---------------- 子分頁 3：全台 4 大國際機場即時航班出入境與車站推算 ---------------- */
     _renderFlightsView() {
       const container = document.getElementById('fpSubView_flights');
       if (!container) return;
       const fl = this.intel.flights;
       const sum = fl.summary;
 
-      const filterFn = (item) => this.flightCountry === 'all' || item.countryCode === this.flightCountry;
+      const filterFn = (item) => {
+        if (this.flightCountry !== 'all' && item.countryCode !== this.flightCountry) return false;
+        if (this.flightAirport !== 'all' && item.twAirport !== this.flightAirport) return false;
+        return true;
+      };
       const filteredIn = (fl.arrivals || []).filter(filterFn);
       const filteredOut = (fl.departures || []).filter(filterFn);
       const maxCountryFlights = Math.max(1, ...(fl.byCountry || []).map((c) => Math.max(c.arrivals, c.departures)));
+
+      const airportTabs = [
+        { id: 'all', label: `全部 4 機場 (${sum.arrivalsCount + sum.departuresCount})` },
+        { id: 'TPE', label: `✈️ 桃園 TPE (${sum.tpeArrivals + sum.tpeDepartures})` },
+        { id: 'TSA', label: `✈️ 松山 TSA (${sum.tsaArrivals + sum.tsaDepartures})` },
+        { id: 'KHH', label: `✈️ 高雄小港 KHH (${(sum.khhArrivals || 0) + (sum.khhDepartures || 0)})` },
+        { id: 'RMQ', label: `✈️ 台中清泉崗 RMQ (${(sum.rmqArrivals || 0) + (sum.rmqDepartures || 0)})` }
+      ];
+      const apPillCls = (ap) => ap === 'TSA' ? 'is-tsa' : (ap === 'KHH' ? 'is-khh' : (ap === 'RMQ' ? 'is-rmq' : ''));
 
       container.innerHTML = `
         <div class="fp-subview-banner">
           <div class="fp-subview-banner-top">
             <div>
-              <div class="fp-subview-heading">✈️ 桃園 TPE × 松山 TSA 即時國際航班出入境 ＆ 機場聯外車站湧入推算</div>
-              <div class="fp-subview-desc">透過台灣空域即時 ADS-B / FlightRadar24 雷達追蹤正進場與離場之國際客機（已自動排除國內線與全貨機），並依「落地 ＋ 40~75 分鐘出關搭機捷／＋ 80~120 分鐘進城」公式即時推算各國旅客湧入車站波段。</div>
+              <div class="fp-subview-heading">✈️ 全台 4 大國際機場（桃園 TPE × 松山 TSA × 高雄小港 KHH × 台中 RMQ）即時航班與聯外車站推算</div>
+              <div class="fp-subview-desc">透過台灣全空域即時 ADS-B / FlightRadar24 雷達同步追蹤北、中、南 4 大國際門戶進離場客機（自動排除國內線與全貨機），即時推算機捷 A12/A13、台北車站 A1、高鐵桃園 A18 與高捷 R4 小港／中台灣接駁波段。</div>
             </div>
-            <span class="fp-status-pill ${sum.isLive ? 'is-on' : 'is-off'}">${sum.isLive ? '● 即時雷達連線中' : '○ 快照模式'}</span>
+            <span class="fp-status-pill ${sum.isLive ? 'is-on' : 'is-off'}">${sum.isLive ? '● 全台 4 機場即時雷達' : '○ 快照模式'}</span>
           </div>
           <div class="fp-kpi-grid">
             <div class="fp-kpi-card">
-              <div class="fp-kpi-label"><span>🛬 即時進場入境班機</span><span>TPE ${sum.tpeArrivals} / TSA ${sum.tsaArrivals}</span></div>
+              <div class="fp-kpi-label"><span>🛬 即時進場入境班機</span><span>TPE ${sum.tpeArrivals} ‧ TSA ${sum.tsaArrivals} ‧ KHH ${sum.khhArrivals || 0} ‧ RMQ ${sum.rmqArrivals || 0}</span></div>
               <div class="fp-kpi-val is-cyan">${sum.arrivalsCount}</div>
               <div class="fp-kpi-meta">主力入境：${escapeHtml(sum.topInboundLabel)}</div>
             </div>
             <div class="fp-kpi-card">
-              <div class="fp-kpi-label"><span>🛫 即時離場出境班機</span><span>TPE ${sum.tpeDepartures} / TSA ${sum.tsaDepartures}</span></div>
+              <div class="fp-kpi-label"><span>🛫 即時離場出境班機</span><span>TPE ${sum.tpeDepartures} ‧ TSA ${sum.tsaDepartures} ‧ KHH ${sum.khhDepartures || 0} ‧ RMQ ${sum.rmqDepartures || 0}</span></div>
               <div class="fp-kpi-val is-warm">${sum.departuresCount}</div>
               <div class="fp-kpi-meta">主力出境：${escapeHtml(sum.topOutboundLabel)}</div>
             </div>
@@ -7513,9 +7549,18 @@
               <div class="fp-kpi-meta">${escapeHtml(fl.airportTransitSurge[0]?.window || '')}</div>
             </div>
             <div class="fp-kpi-card">
-              <div class="fp-kpi-label"><span>🏙️ 台北車站 A1 / 西門</span><span>進城 ＋90分</span></div>
+              <div class="fp-kpi-label"><span>🏙️ 台北 A1 / 高雄 R4</span><span>進城轉乘窗</span></div>
               <div class="fp-kpi-val is-violet">${fl.airportTransitSurge[1]?.levelLabel || '監測中'}</div>
               <div class="fp-kpi-meta">${escapeHtml(fl.airportTransitSurge[1]?.window || '')}</div>
+            </div>
+          </div>
+          <div class="fp-filter-row">
+            <span class="fp-filter-row-label">🛫 台灣門戶</span>
+            <div class="fp-pill-strip">
+              ${airportTabs.map((ap) => `
+                <button type="button" class="fp-pill fp-focusable ${this.flightAirport === ap.id ? 'active' : ''}" tabindex="0"
+                  data-fp-action="flight-airport" data-val="${ap.id}">${escapeHtml(ap.label)}</button>
+              `).join('')}
             </div>
           </div>
           <div class="fp-filter-row">
@@ -7542,7 +7587,7 @@
           })() : ''}
         </div>
 
-        <section class="fp-surge-grid" aria-label="機場聯外大眾運輸車站湧入預測">
+        <section class="fp-surge-grid is-4col" aria-label="全台機場聯外大眾運輸車站湧入預測">
           ${(fl.airportTransitSurge || []).map((s) => `
             <article class="fp-surge-card level-${escapeHtml(s.level)}">
               <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
@@ -7591,7 +7636,7 @@
             <div class="fp-panel-header">
               <div>
                 <div class="fp-panel-title">🛬 即時入境進場班機（${filteredIn.length} 班）</div>
-                <div class="fp-panel-sub">含推算落地 ETA、出關搭機捷時窗與抵台北車站時窗</div>
+                <div class="fp-panel-sub">含推算落地 ETA、出關搭機捷／高捷時窗與抵市區時窗</div>
               </div>
             </div>
             <div class="fp-flight-list-body">
@@ -7599,7 +7644,7 @@
                 <div class="fp-flight-item">
                   <div class="fp-flight-item-top">
                     <span class="fp-flight-code">${escapeHtml(f.flag)} ${escapeHtml(f.flightNo)} ${escapeHtml(f.airline)}</span>
-                    <span class="fp-airport-pill ${f.twAirport === 'TSA' ? 'is-tsa' : ''}">${escapeHtml(f.remoteAirport || f.city)} ➔ ${escapeHtml(f.twAirport)}</span>
+                    <span class="fp-airport-pill ${apPillCls(f.twAirport)}">${escapeHtml(f.remoteAirport || f.city)} ➔ ${escapeHtml(f.twAirport)}</span>
                   </div>
                   <div style="font-size:0.78rem;color:var(--text-secondary);">
                     出發：${escapeHtml(f.city)}（${escapeHtml(f.countryName)}） ‧ 狀態：<strong>${escapeHtml(f.status)}</strong> ${f.timeStr ? `‧ ${escapeHtml(f.timeStr)}` : ''}
@@ -7609,7 +7654,7 @@
                     ${f.taipeiWindow ? `<span>🏙️ ${escapeHtml(f.taipeiWindow)}</span>` : ''}
                   </div>
                 </div>
-              `).join('') : '<div class="fp-honest-note">目前所選國家篩選條件下無正在進場之國際班機。</div>'}
+              `).join('') : '<div class="fp-honest-note">目前所選機場／國家篩選條件下無正在進場之國際班機（註：松山 TSA／小港 KHH／台中 RMQ 夜間宵禁時段通常無國際線）。</div>'}
             </div>
           </div>
 
@@ -7617,7 +7662,7 @@
             <div class="fp-panel-header">
               <div>
                 <div class="fp-panel-title">🛫 即時出境離場班機（${filteredOut.length} 班）</div>
-                <div class="fp-panel-sub">反映過去 2–3 小時 A1 預辦登機與機場捷運離境客源國分布</div>
+                <div class="fp-panel-sub">反映過去 2–3 小時各機場離境客源國分布</div>
               </div>
             </div>
             <div class="fp-flight-list-body">
@@ -7625,13 +7670,13 @@
                 <div class="fp-flight-item">
                   <div class="fp-flight-item-top">
                     <span class="fp-flight-code">${escapeHtml(f.flag)} ${escapeHtml(f.flightNo)} ${escapeHtml(f.airline)}</span>
-                    <span class="fp-airport-pill ${f.twAirport === 'TSA' ? 'is-tsa' : ''}">${escapeHtml(f.twAirport)} ➔ ${escapeHtml(f.remoteAirport || f.city)}</span>
+                    <span class="fp-airport-pill ${apPillCls(f.twAirport)}">${escapeHtml(f.twAirport)} ➔ ${escapeHtml(f.remoteAirport || f.city)}</span>
                   </div>
                   <div style="font-size:0.78rem;color:var(--text-secondary);">
                     飛往：${escapeHtml(f.city)}（${escapeHtml(f.countryName)}） ‧ 狀態：<strong>${escapeHtml(f.status)}</strong>
                   </div>
                 </div>
-              `).join('') : '<div class="fp-honest-note">目前所選國家篩選條件下無正在離場之國際班機。</div>'}
+              `).join('') : '<div class="fp-honest-note">目前所選機場／國家篩選條件下無正在離場之國際班機。</div>'}
             </div>
           </div>
         </section>
@@ -7887,22 +7932,26 @@
       `;
     }
 
-    /* ---------------- 子分頁 6：網路即時搜尋需求與動向預測 ---------------- */
+    /* ---------------- 子分頁 6：網路即時搜尋需求、8 語維基流量與 12 國連假湧台預警 ---------------- */
     _renderDemandView() {
       const container = document.getElementById('fpSubView_demand');
       if (!container) return;
       const sd = this.intel.searchDemand;
       const groups = (sd.googleSuggest || []).filter((g) => this.demandCountry === 'all' || g.code === this.demandCountry);
       const wikiList = sd.wikiTrends || [];
+      const holidays = Array.isArray(sd.upcomingHolidays) ? sd.upcomingHolidays : [];
       const forecastRows = this.intel.nowAndNext.forecastRows || [];
 
       const cTabs = [
-        { id: 'all', label: '🌐 5 國並列' },
+        { id: 'all', label: `🌐 ${(sd.googleSuggest || []).length || 8} 國並列` },
         { id: 'JP', label: '🇯🇵 日本' },
         { id: 'KR', label: '🇰🇷 韓國' },
+        { id: 'HK', label: '🇭🇰 香港' },
         { id: 'US', label: '🇺🇸 歐美英語圈' },
+        { id: 'SG', label: '🇸🇬 新加坡／新馬' },
         { id: 'TH', label: '🇹🇭 泰國' },
-        { id: 'VN', label: '🇻🇳 越南' }
+        { id: 'VN', label: '🇻🇳 越南' },
+        { id: 'ID', label: '🇮🇩 印尼' }
       ];
       const catTabs = [
         { id: 'all', label: '全部意圖' },
@@ -7915,10 +7964,10 @@
         <div class="fp-subview-banner">
           <div class="fp-subview-banner-top">
             <div>
-              <div class="fp-subview-heading">🔮 全球外國旅客即時搜尋需求量 ＆「此刻 ➔ 未來 2–6 小時」動向預測</div>
-              <div class="fp-subview-desc">直接串接 5 大客源市場之 <strong>Google 即時搜尋建議熱詞</strong> 與 <strong>多語維基百科近 14 日真實閱讀流量（7 日成長飆升率）</strong>，看透外國旅客現在正在查什麼、接下來準備去哪裡。</div>
+              <div class="fp-subview-heading">🔮 全球 8 大市場即時搜尋需求 × 8 語維基流量 × 12 國連假湧台預警</div>
+              <div class="fp-subview-desc">整合 <strong>8 大客源市場 Google 即時搜尋熱詞</strong>、<strong>8 語維基百科 14 大台灣地標近 7 日成長率</strong> 與 <strong>Nager.Date 12 國未來 60 天國定連假雷達</strong>，從「現在正在查」一路掌握到「下個月誰要放連假來台灣」。</div>
             </div>
-            <span class="fp-status-pill ${sd.suggestIsLive || wikiList.length > 0 ? 'is-on' : 'is-off'}">${sd.suggestIsLive ? '● Google 即時熱詞已同步' : '● 維基 7 日真實流量已同步'}</span>
+            <span class="fp-status-pill ${sd.suggestIsLive || wikiList.length > 0 ? 'is-on' : 'is-off'}">${sd.suggestIsLive ? '● 8 國熱詞 ‧ 8 語維基 ‧ 12 國連假已同步' : '● 維基 7 日真實流量已同步'}</span>
           </div>
           <div class="fp-filter-row">
             <span class="fp-filter-row-label">🌏 客源市場</span>
@@ -7940,8 +7989,35 @@
           </div>
         </div>
 
+        ${holidays.length > 0 ? `
+          <div class="fp-section-heading-row">
+            <div class="fp-feed-title">🗓️ 全球 12 大客源國「未來 60 天國定連假湧台預警雷達」（Nager.Date 即時實測）</div>
+            <div class="fp-panel-sub">提前掌握日／韓／港／星／菲／印／越與歐美澳即將到來的國定連假，預測下一波國際自由行客潮</div>
+          </div>
+          <section class="fp-holiday-grid" style="margin-bottom:18px;">
+            ${holidays.slice(0, 12).map((h) => {
+              const dayTxt = h.daysAway === 0 ? '🔥 今日放假中' : (h.daysAway === 1 ? '⚡ 明日放假' : `${h.daysAway} 天後`);
+              const cls = h.impactLevel === 'high' ? 'is-high' : (h.impactLevel === 'medium' ? 'is-med' : 'is-watch');
+              return `
+                <article class="fp-holiday-card ${cls}">
+                  <div class="fp-holiday-top">
+                    <span class="fp-holiday-country">${escapeHtml(h.flag)} ${escapeHtml(h.countryName)} <small>(${escapeHtml(h.marketWeight || '')})</small></span>
+                    <span class="fp-heat-badge is-${h.impactLevel === 'high' ? 'hot' : (h.impactLevel === 'medium' ? 'warm' : 'cool')}">${escapeHtml(dayTxt)}</span>
+                  </div>
+                  <div class="fp-holiday-name">${escapeHtml(h.localName || h.name)} ${h.name && h.localName && h.name !== h.localName ? `<small>(${escapeHtml(h.name)})</small>` : ''}</div>
+                  <div class="fp-holiday-meta">
+                    <span>📅 ${escapeHtml(h.date)}（${escapeHtml(h.dowLabel || '')}）</span>
+                    ${h.isLongWeekend ? '<span class="fp-zone-tag is-food">3+ 日連休潛力</span>' : ''}
+                  </div>
+                  <div class="fp-holiday-spots">📍 該國主力赴台去向：${escapeHtml(h.favSpots || '台北101／九份／西門町')}</div>
+                </article>
+              `;
+            }).join('')}
+          </section>
+        ` : ''}
+
         <div class="fp-section-heading-row">
-          <div class="fp-feed-title">🔍 各國 Google 即時搜尋熱詞雷達（附繁中翻譯）</div>
+          <div class="fp-feed-title">🔍 各國 Google 即時搜尋熱詞雷達（附繁中翻譯 ‧ ${groups.length} 市場）</div>
           <div class="fp-panel-sub">點擊任一熱詞可於站內搜尋相關動態或直接開啟 Google Trends 趨勢</div>
         </div>
         <section class="fp-demand-countries-grid ${groups.length === 1 ? 'is-single' : ''}">
@@ -7978,7 +8054,7 @@
         </section>
 
         <div class="fp-section-heading-row">
-          <div class="fp-feed-title">📈 多語維基百科近 7 日真實搜尋閱讀量 ＆ 飆升排行（英/日/韓/泰/越）</div>
+          <div class="fp-feed-title">📈 8 語維基百科近 7 日真實搜尋閱讀量 ＆ 飆升排行（英/日/韓/泰/越/印/法/德 ‧ ${wikiList.length} 地標）</div>
           <div class="fp-panel-sub">資料來源：Wikimedia Pageviews REST API 真實每日使用者瀏覽量（與前 7 日比較成長率）</div>
         </div>
         <section class="fp-wiki-trend-list" style="margin-bottom:18px;">
@@ -7988,26 +8064,39 @@
             const gSign = w.growthPct > 0 ? '+' : '';
             const pct = (n) => Math.round(((n || 0) / total) * 100);
             const hasSpotMatch = TAIWAN_SPOTS_CATALOG.some((sp) => sp.name.includes(w.name) || w.name.includes(sp.name));
+            const langParts = [
+              w.byLang.ja ? `🇯🇵${w.byLang.ja}` : '',
+              w.byLang.ko ? `🇰🇷${w.byLang.ko}` : '',
+              w.byLang.en ? `🇺🇸${w.byLang.en}` : '',
+              w.byLang.th ? `🇹🇭${w.byLang.th}` : '',
+              w.byLang.vi ? `🇻🇳${w.byLang.vi}` : '',
+              w.byLang.id ? `🇮🇩${w.byLang.id}` : '',
+              w.byLang.fr ? `🇫🇷${w.byLang.fr}` : '',
+              w.byLang.de ? `🇩🇪${w.byLang.de}` : ''
+            ].filter(Boolean).join(' ');
             return `
               <article class="fp-wiki-trend-card ${hasSpotMatch ? 'is-clickable fp-focusable' : ''}" ${hasSpotMatch ? `tabindex="0" data-fp-action="open-spot-by-name" data-spot-name="${escapeHtml(w.name)}" title="點擊開啟景點深度資訊與 4K 實況"` : ''}>
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                   <div style="display:flex;align-items:center;gap:7px;">
                     <span class="fp-rank-num ${idx < 3 ? 'is-top' : ''}">${idx + 1}</span>
                     <strong style="font-size:0.9rem;color:var(--text-main);">${escapeHtml(w.name)}</strong>
-                    <span class="fp-zone-tag">${escapeHtml(w.category)}</span>
+                    <span class="fp-zone-tag">${escapeHtml((CATEGORY_META[w.category] && CATEGORY_META[w.category].label) || w.category)}</span>
                   </div>
                   <span class="fp-growth-badge ${gCls}">${gSign}${w.growthPct}% (7日)</span>
                 </div>
                 <div class="fp-wiki-meta-row">
-                  <span>近 7 日五語總覽量：<strong style="color:var(--text-main);font-family:var(--font-mono);">${w.views7d.toLocaleString()}</strong> 次</span>
-                  <span class="fp-wiki-langs">🇯🇵${w.byLang.ja} 🇰🇷${w.byLang.ko} 🇺🇸${w.byLang.en} 🇹🇭${w.byLang.th} 🇻🇳${w.byLang.vi}</span>
+                  <span>近 7 日八語總覽量：<strong style="color:var(--text-main);font-family:var(--font-mono);">${w.views7d.toLocaleString()}</strong> 次</span>
+                  <span class="fp-wiki-langs">${langParts}</span>
                 </div>
-                <div class="fp-stacked-bar" title="日/韓/英/泰/越 瀏覽佔比">
+                <div class="fp-stacked-bar" title="日/韓/英/泰/越/印/法/德 瀏覽佔比">
                   <span class="fp-stack-seg fp-stack-ja" style="width:${pct(w.byLang.ja)}%;"></span>
                   <span class="fp-stack-seg fp-stack-ko" style="width:${pct(w.byLang.ko)}%;"></span>
                   <span class="fp-stack-seg fp-stack-en" style="width:${pct(w.byLang.en)}%;"></span>
                   <span class="fp-stack-seg fp-stack-th" style="width:${pct(w.byLang.th)}%;"></span>
                   <span class="fp-stack-seg fp-stack-vi" style="width:${pct(w.byLang.vi)}%;"></span>
+                  <span class="fp-stack-seg fp-stack-id" style="width:${pct(w.byLang.id)}%;"></span>
+                  <span class="fp-stack-seg fp-stack-fr" style="width:${pct(w.byLang.fr)}%;"></span>
+                  <span class="fp-stack-seg fp-stack-de" style="width:${pct(w.byLang.de)}%;"></span>
                 </div>
               </article>
             `;
@@ -8124,7 +8213,7 @@
       }
     }
 
-    /* ---------------- 子分頁 7：在台外國人深度情報（V5 全面升級版） ---------------- */
+    /* ---------------- 子分頁 7：在台外國人深度情報（V6 全維度旗艦版） ---------------- */
     _renderDeepTaiwanView() {
       const container = document.getElementById('fpSubView_deep');
       if (!container) return;
@@ -8148,6 +8237,15 @@
       ];
       const visaMatrix = Array.isArray(dt.visaEntryMatrix) ? dt.visaEntryMatrix : [];
       const livingSurvival = Array.isArray(dt.livingSurvival) ? dt.livingSurvival : [];
+      const expatLifeAll = Array.isArray(dt.expatLifePulse) ? dt.expatLifePulse : [];
+      const expatLifeFiltered = this.deepLifeBoard === 'all'
+        ? expatLifeAll
+        : expatLifeAll.filter((it) => it.board === this.deepLifeBoard);
+      const sentiment = dt.sentimentPulse && Array.isArray(dt.sentimentPulse.praiseTop) ? dt.sentimentPulse : null;
+      const longStaySteps = Array.isArray(dt.expatLongStaySteps) ? dt.expatLongStaySteps : [];
+      const halalGuide = dt.halalMuslimGuide && Array.isArray(dt.halalMuslimGuide.prayerRooms) ? dt.halalMuslimGuide : null;
+      const embassies = Array.isArray(dt.embassyOffices) ? dt.embassyOffices : [];
+      const fxCount = fx.items.length || 14;
 
       let filteredNbs = allNbs
         .filter((nb) => {
@@ -8190,15 +8288,24 @@
         { id: 'sea_community', label: '🌏 東南亞移工與新住民' },
         { id: 'tourist_hub', label: '🧳 國際觀光潮旅' }
       ];
+      const lifeTabs = [
+        { id: 'all', label: `全部主題 (${expatLifeAll.length})` },
+        { id: 'visa', label: `🛂 簽證與金卡 (${expatLifeAll.filter((x) => x.board === 'visa').length})` },
+        { id: 'work', label: `💼 在台工作 (${expatLifeAll.filter((x) => x.board === 'work').length})` },
+        { id: 'life', label: `🏠 生活與租屋 (${expatLifeAll.filter((x) => x.board === 'life').length})` }
+      ];
       const anchorItems = [
-        { id: 'fpDeepSec_weather', label: '🌤️ 氣象空品' },
-        { id: 'fpDeepSec_fx', label: '💱 匯率物價' },
+        { id: 'fpDeepSec_weather', label: '🌤️ 6區氣象空品' },
+        { id: 'fpDeepSec_fx', label: `💱 ${fxCount}國匯率` },
+        { id: 'fpDeepSec_life', label: '🗣️ 外僑熱議' },
+        { id: 'fpDeepSec_sentiment', label: '🧠 口碑與痛點' },
         { id: 'fpDeepSec_neighborhoods', label: '🏘️ 14聚落' },
         { id: 'fpDeepSec_demo', label: '🏛️ 居留結構' },
         { id: 'fpDeepSec_shopping', label: '🛍️ 退稅伴手禮' },
-        { id: 'fpDeepSec_visa', label: '🛂 免簽與生存' },
+        { id: 'fpDeepSec_visa', label: '🛂 免簽與金卡' },
+        { id: 'fpDeepSec_halal', label: '🕌 清真友善' },
         { id: 'fpDeepSec_events', label: '🎉 活動節慶' },
-        { id: 'fpDeepSec_guide', label: '☎️ 緊急撥打' }
+        { id: 'fpDeepSec_guide', label: '🏛️ 駐台辦事處＆熱線' }
       ];
 
       const fmtDeltaBadge = (pct, periodLabel) => {
@@ -8214,14 +8321,17 @@
         ? `🧾 <strong>符合外籍旅客退稅門檻（滿 NT$2,000）</strong>：實退約 4% 預估可退 <strong class="fp-tabular">NT$ ${Math.round(fxAmt * 0.04).toLocaleString()}</strong>，實付約 <strong class="fp-tabular">NT$ ${Math.round(fxAmt * 0.96).toLocaleString()}</strong>`
         : `🧾 距離同店當日退稅門檻 NT$2,000 尚差 <strong class="fp-tabular">NT$ ${Math.ceil(2000 - fxAmt).toLocaleString()}</strong>（滿額享 5% 營業稅實退約 4%）`;
 
+      const maxPraise = sentiment ? Math.max(1, ...sentiment.praiseTop.map((x) => Number(x.count) || 0)) : 1;
+      const maxPain = sentiment ? Math.max(1, ...sentiment.painTop.map((x) => Number(x.count) || 0)) : 1;
+
       container.innerHTML = `
         <div class="fp-subview-banner">
           <div class="fp-subview-banner-top">
             <div>
-              <div class="fp-subview-heading">🧭 在台外國人全維度深度情報（氣象空品 × 雙向匯率 × 14聚落 × 免簽生存 × 緊急熱線）</div>
-              <div class="fp-subview-desc">整合<strong>全台約 88–92 萬名常住外籍人士＋國際自由行客群</strong>的北中南東即時氣象與 AQI 空品、雙向即時台幣匯率購買力與 7日／30日趨勢、14 大外國人生活聚落、12 國免簽入境與台灣生活生存錦囊。</div>
+              <div class="fp-subview-heading">🧭 在台外國人全維度深度情報（6區氣象AQI × 14國匯率 × 外僑熱議 × 口碑痛點 × 清真＆駐台辦事處）</div>
+              <div class="fp-subview-desc">整合<strong>全台約 88–92 萬名常住外籍人士＋國際自由行客群</strong>的 6 大旅遊圈氣象與 AQI、14 國即時匯率購買力與 7日／30日趨勢、Forumosa 簽證／工作／租屋即時熱議、真實語料口碑 vs 痛點分析、14 大聚落、就業金卡攻略、清真友善指南與 10 國駐台辦事處急難專線。</div>
             </div>
-            <span class="fp-status-pill ${fx.ok || regWeather.length > 0 ? 'is-on' : 'is-off'}">${fx.ok ? '● 即時匯率 ‧ AQI ‧ 氣象已同步' : '● 深度情報庫已就緒'}</span>
+            <span class="fp-status-pill ${fx.ok || regWeather.length > 0 ? 'is-on' : 'is-off'}">${fx.ok ? '● 6區氣象 ‧ 14國匯率 ‧ 外僑論壇已同步' : '● 深度情報庫已就緒'}</span>
           </div>
           <nav class="fp-deep-anchor-bar" aria-label="在台深度情報區塊快速導覽">
             ${anchorItems.map((a) => `
@@ -8231,14 +8341,15 @@
           </nav>
         </div>
 
-        <!-- 區塊 1：全台 4 大區即時氣象 ＋ AQI 空品 ＋ 日落時刻 ＋ 3 日預報（可點擊篩選下方聚落） -->
+        <!-- 區塊 1：全台 6 大旅遊圈即時氣象 ＋ AQI 空品 ＋ 日落時刻 ＋ 3 日預報（可點擊篩選下方聚落） -->
         <div class="fp-section-heading-row fp-deep-section-anchor" id="fpDeepSec_weather">
-          <div class="fp-feed-title">🌤️ 全台北・中・南・東即時氣象、AQI 空品與 3 日預報（Open-Meteo 實測）</div>
+          <div class="fp-feed-title">🌤️ 全台 6 大旅遊圈即時氣象、AQI 空品與 3 日預報（北・中・南・東・墾丁・澎湖）</div>
           <div class="fp-panel-sub">${escapeHtml(dt.weatherFlowSummary || '點擊任一區域氣象卡可立即篩選該區外國人生活聚落')}</div>
         </div>
         <section class="fp-deep-weather-grid">
           ${regWeather.length > 0 ? regWeather.map((w) => {
-            const isSelReg = this.deepRegion === w.id;
+            const mappedReg = w.id === 'kenting' ? 'east' : w.id;
+            const isSelReg = this.deepRegion !== 'all' && this.deepRegion === mappedReg;
             const aqiCls = w.aqiLevel ? `aqi-${w.aqiLevel}` : 'aqi-unknown';
             const f3 = Array.isArray(w.forecast3d) ? w.forecast3d.slice(0, 3) : [];
             return `
@@ -8272,19 +8383,19 @@
                 <div class="fp-dw-spots">📍 ${escapeHtml(w.spotsHint || '')}</div>
               </button>
             `;
-          }).join('') : '<div class="fp-honest-note">正在同步全台北中南東 4 大區即時氣象與 AQI 空品...</div>'}
+          }).join('') : '<div class="fp-honest-note">正在同步全台 6 大旅遊圈即時氣象與 AQI 空品...</div>'}
         </section>
 
-        <!-- 區塊 2：國際旅人雙向即時匯率購買力試算 ＋ 台灣經典物價 ＋ 退稅即時預估 -->
+        <!-- 區塊 2：國際旅人雙向即時匯率購買力試算（14 國貨幣）＋ 台灣經典物價 ＋ 退稅即時預估 -->
         <div class="fp-section-heading-row fp-deep-section-anchor" id="fpDeepSec_fx">
-          <div class="fp-feed-title">💱 國際旅人雙向即時匯率購買力 ＆ 台灣物價退稅試算</div>
-          <div class="fp-panel-sub">${escapeHtml(fx.source || 'Open ExchangeRate API')} ‧ 支援自由輸入與外幣 ⇄ 新台幣雙向換算</div>
+          <div class="fp-feed-title">💱 ${fxCount} 國旅人雙向即時匯率購買力 ＆ 台灣物價退稅試算（含 7日／30日趨勢）</div>
+          <div class="fp-panel-sub">${escapeHtml(fx.source || 'Open ExchangeRate API')} ‧ 涵蓋日/韓/港/美/印尼/越/菲/泰/星/馬/澳/加/英/歐 14 大客源貨幣</div>
         </div>
         <section class="fp-panel fp-fx-panel" style="padding:14px 16px;margin-bottom:18px;">
           <div class="fp-fx-toolbar">
             <div class="fp-display-segmented" role="group" aria-label="匯率換算方向">
               <button type="button" class="fp-seg-btn fp-focusable ${this.deepFxDirection === 'twd_to_foreign' ? 'active' : ''}" tabindex="0"
-                data-fp-action="deep-fx-direction" data-val="twd_to_foreign">🇹🇼 台幣 ➔ 9國貨幣</button>
+                data-fp-action="deep-fx-direction" data-val="twd_to_foreign">🇹🇼 台幣 ➔ ${fxCount}國貨幣</button>
               <button type="button" class="fp-seg-btn fp-focusable ${this.deepFxDirection === 'foreign_to_twd' ? 'active' : ''}" tabindex="0"
                 data-fp-action="deep-fx-direction" data-val="foreign_to_twd">🌍 外幣 ➔ 新台幣</button>
             </div>
@@ -8367,7 +8478,7 @@
             <div class="fp-budget-row">
               ${budgets.map((b) => `
                 <button type="button" class="fp-budget-chip is-interactive fp-focusable ${this.deepFxDirection === 'twd_to_foreign' && fxAmt === Number(b.twd) ? 'active' : ''}" tabindex="0"
-                  data-fp-action="deep-fx-amount" data-val="${Number(b.twd)}" title="點擊帶入此日均預算換算 9 國幣別">
+                  data-fp-action="deep-fx-amount" data-val="${Number(b.twd)}" title="點擊帶入此日均預算換算 ${fxCount} 國幣別">
                   <strong>${escapeHtml(b.tier)}：NT$ ${Number(b.twd).toLocaleString()}／日 ↗</strong>
                   <span>${escapeHtml(b.desc)}</span>
                 </button>
@@ -8375,6 +8486,88 @@
             </div>
           ` : ''}
         </section>
+
+        <!-- 區塊 2.5：在台外僑即時熱議脈動（Forumosa 簽證金卡 / 工作遠距 / 生活租屋） -->
+        <div class="fp-subview-banner fp-deep-section-anchor" id="fpDeepSec_life" style="margin-bottom:12px;">
+          <div class="fp-subview-banner-top">
+            <div>
+              <div class="fp-feed-title">🗣️ 在台外僑即時熱議脈動（簽證金卡 × 工作求職 × 租屋生活）</div>
+              <div class="fp-panel-sub">即時串接台灣最大在台外國人論壇 Forumosa 三大生活專板並自動附繁中翻譯，掌握常住外僑此刻最關心的真實議題</div>
+            </div>
+            <span class="fp-feed-count-badge">顯示 ${expatLifeFiltered.length} / ${expatLifeAll.length} 則熱議</span>
+          </div>
+          <div class="fp-filter-row">
+            <span class="fp-filter-row-label">🗂️ 討論專板</span>
+            <div class="fp-pill-strip">
+              ${lifeTabs.map((t) => `
+                <button type="button" class="fp-pill fp-focusable ${this.deepLifeBoard === t.id ? 'active' : ''}" tabindex="0"
+                  data-fp-action="deep-life-board" data-val="${t.id}">${escapeHtml(t.label)}</button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+        <section class="fp-expat-life-grid" style="margin-bottom:18px;">
+          ${expatLifeFiltered.length > 0 ? expatLifeFiltered.map((item) => `
+            <a class="fp-expat-life-card fp-focusable" href="${escapeHtml(sanitizeHttpUrl(item.url))}" target="_blank" rel="noopener noreferrer">
+              <div class="fp-expat-life-top">
+                <span class="fp-zone-tag is-${item.board === 'visa' ? 'stay' : (item.board === 'work' ? 'food' : 'general')}">${escapeHtml(item.boardLabel || '在台外僑')}</span>
+                <span class="fp-expat-life-time">${escapeHtml(formatRelativeTime(Date.parse(item.updatedAt)))}</span>
+              </div>
+              ${item.titleZh ? `<div class="fp-expat-life-zh">🇹🇼 ${escapeHtml(item.titleZh)}</div>` : ''}
+              <div class="fp-expat-life-orig">${escapeHtml(item.title)}</div>
+              <div class="fp-expat-life-stats">
+                <span>💬 ${Number(item.replies || 0)} 則回覆</span>
+                <span>👁️ ${Number(item.views || 0).toLocaleString()} 瀏覽</span>
+                ${Number(item.likes || 0) > 0 ? `<span>❤️ ${Number(item.likes)}</span>` : ''}
+                <span class="fp-expat-life-ext">看原討論 ↗</span>
+              </div>
+            </a>
+          `).join('') : '<div class="fp-honest-note">此專板暫無最新討論或正在同步 Forumosa 外僑生活專板...</div>'}
+        </section>
+
+        <!-- 區塊 2.8：外國人來台即時口碑亮點 vs 求助痛點分析（100% 源自本輪真實語料） -->
+        ${sentiment ? `
+          <div class="fp-section-heading-row fp-deep-section-anchor" id="fpDeepSec_sentiment">
+            <div class="fp-feed-title">🧠 外國人來台即時口碑亮點 vs 求助痛點分析（樣本 n=${Number(sentiment.sampleSize || 0)}）</div>
+            <div class="fp-panel-sub">${escapeHtml(sentiment.basis || '100% 源自本輪即時社群貼文與外僑論壇實測統計')}</div>
+          </div>
+          <section class="fp-sentiment-grid" style="margin-bottom:18px;">
+            <div class="fp-panel fp-sentiment-col is-praise">
+              <div class="fp-sentiment-col-head">
+                <strong>💚 實測最受外國人稱讚亮點 Top 5</strong>
+                <span class="fp-zone-tag">好評聲量</span>
+              </div>
+              <div class="fp-sentiment-list">
+                ${sentiment.praiseTop.map((item) => `
+                  <div class="fp-sent-row">
+                    <div class="fp-sent-row-top">
+                      <span>${item.icon} ${escapeHtml(item.label)}</span>
+                      <strong class="fp-tabular">${Number(item.count || 0)} 則（${Number(item.sharePct || 0)}%）</strong>
+                    </div>
+                    <div class="fp-bar-track"><div class="fp-bar-fill fp-sent-bar-fill is-praise" style="width:${Math.max(item.count > 0 ? 8 : 0, Math.round((Number(item.count || 0) / maxPraise) * 100))}%;"></div></div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+            <div class="fp-panel fp-sentiment-col is-pain">
+              <div class="fp-sentiment-col-head">
+                <strong>🧡 實測外國人最常求助／痛點 Top 5</strong>
+                <span class="fp-zone-tag is-food">實務痛點</span>
+              </div>
+              <div class="fp-sentiment-list">
+                ${sentiment.painTop.map((item) => `
+                  <div class="fp-sent-row">
+                    <div class="fp-sent-row-top">
+                      <span>${item.icon} ${escapeHtml(item.label)}</span>
+                      <strong class="fp-tabular">${Number(item.count || 0)} 則（${Number(item.sharePct || 0)}%）</strong>
+                    </div>
+                    <div class="fp-bar-track"><div class="fp-bar-fill fp-sent-bar-fill is-pain" style="width:${Math.max(item.count > 0 ? 8 : 0, Math.round((Number(item.count || 0) / maxPain) * 100))}%;"></div></div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </section>
+        ` : ''}
 
         <!-- 區塊 3：全台 14 大在台外國人生活聚落與週末集散地雷達 -->
         <div class="fp-subview-banner fp-deep-section-anchor" id="fpDeepSec_neighborhoods" style="margin-bottom:12px;">
@@ -8554,7 +8747,7 @@
             </section>
           ` : ''}
           ${livingSurvival.length > 0 ? `
-            <section class="fp-living-grid" style="margin-bottom:18px;">
+            <section class="fp-living-grid" style="margin-bottom:14px;">
               ${livingSurvival.map((lv) => `
                 <article class="fp-living-card">
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;">
@@ -8566,6 +8759,59 @@
               `).join('')}
             </section>
           ` : ''}
+          ${longStaySteps.length > 0 ? `
+            <div class="fp-section-heading-row" style="margin-top:6px;">
+              <div class="fp-feed-title">💳 外國人長住台灣 ＆ 就業金卡 5 步實戰攻略</div>
+              <div class="fp-panel-sub">涵蓋就業金卡／數位遊牧簽證、統一證號開戶、租屋簽約、駕照互惠免試換發與 183 天稅務規則</div>
+            </div>
+            <section class="fp-longstay-grid" style="margin-bottom:18px;">
+              ${longStaySteps.map((st) => `
+                <article class="fp-longstay-card">
+                  <div class="fp-longstay-head">
+                    <span class="fp-longstay-step">${escapeHtml(st.step || '')}</span>
+                    <strong>${st.icon} ${escapeHtml(st.title)}</strong>
+                  </div>
+                  <div class="fp-longstay-desc">${escapeHtml(st.desc)}</div>
+                </article>
+              `).join('')}
+            </section>
+          ` : ''}
+        ` : ''}
+
+        <!-- 區塊 6.5：全台清真 (Halal) ＆ 穆斯林友善旅遊／祈禱室指南 -->
+        ${halalGuide ? `
+          <div class="fp-section-heading-row fp-deep-section-anchor" id="fpDeepSec_halal">
+            <div class="fp-feed-title">🕌 全台清真 (Halal) ＆ 穆斯林友善旅遊／祈禱室指南</div>
+            <div class="fp-panel-sub">專為佔全台外僑 33.8% 之印尼社群及馬來西亞、新加坡、中東穆斯林旅人整理</div>
+          </div>
+          <section class="fp-panel" style="padding:14px 16px;margin-bottom:18px;">
+            <div class="fp-honest-note" style="margin-bottom:12px;">
+              🌙 ${escapeHtml(halalGuide.summary)}
+            </div>
+            <div class="fp-halal-grid">
+              ${halalGuide.prayerRooms.map((pr) => {
+                const gmUrl = sanitizeHttpUrl(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${pr.name} ${pr.area}`)}`);
+                return `
+                  <article class="fp-halal-card">
+                    <div class="fp-halal-top">
+                      <strong>🕌 ${escapeHtml(pr.name)}</strong>
+                      <a class="fp-zone-link" href="${escapeHtml(gmUrl)}" target="_blank" rel="noopener noreferrer">🗺️ 導航</a>
+                    </div>
+                    <div class="fp-halal-meta">📍 ${escapeHtml(pr.area)} ‧ 🚇 ${escapeHtml(pr.station)}</div>
+                    <div class="fp-halal-note">${escapeHtml(pr.note)}</div>
+                  </article>
+                `;
+              }).join('')}
+            </div>
+            ${Array.isArray(halalGuide.halalFoodHubs) && halalGuide.halalFoodHubs.length > 0 ? `
+              <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--fp-hairline);">
+                <div style="font-size:0.75rem;font-weight:800;color:var(--text-muted);margin-bottom:6px;">🍽️ 全台指標清真認證餐廳 ＆ 穆斯林友善商圈：</div>
+                <div class="fp-zone-tags">
+                  ${halalGuide.halalFoodHubs.map((hub) => `<span class="fp-zone-tag is-food">☪️ ${escapeHtml(hub)}</span>`).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </section>
         ` : ''}
 
         <!-- 區塊 7：即時在台外僑英文活動／媒體頭條 ＋ 台灣年度 10 大外籍高峰節慶行事曆 -->
@@ -8604,32 +8850,61 @@
           `).join('')}
         </section>
 
-        <!-- 區塊 8：在台外國人緊急支援熱線（一鍵撥打＋複製）與實用交通票卡 -->
-        ${guide.length > 0 ? `
+        <!-- 區塊 8：在台外國人緊急支援熱線（一鍵撥打＋複製）＋ 10 大客源國駐台辦事處名錄 -->
+        ${(guide.length > 0 || embassies.length > 0) ? `
           <div class="fp-section-heading-row fp-deep-section-anchor" id="fpDeepSec_guide">
-            <div class="fp-feed-title">☎️ 在台外國人緊急救援撥打、7 語免費熱線與交通票卡</div>
-            <div class="fp-panel-sub">點擊「📞 立即撥打」於手機直接開啟撥號畫面，或點「📋 複製號碼」分享給外國友人</div>
+            <div class="fp-feed-title">☎️ 在台外國人緊急救援撥打、7 語免費熱線 ＆ 10 國駐台辦事處名錄</div>
+            <div class="fp-panel-sub">點擊「📞 立即撥打」於手機直接開啟撥號畫面，或點「📋 複製號碼」快速轉傳給在台外國友人</div>
           </div>
-          <section class="fp-guide-grid">
-            ${guide.map((g) => {
-              const cleanTel = String(g.phone || '').replace(/[^0-9+*#-]/g, '');
-              return `
-                <article class="fp-guide-card">
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;flex-wrap:wrap;">
-                    <strong style="font-size:0.86rem;color:var(--text-main);">${g.icon} ${escapeHtml(g.title)}</strong>
-                    <span class="fp-status-pill is-on">${escapeHtml(g.badge)}</span>
-                  </div>
-                  <div style="font-size:0.76rem;color:var(--text-secondary);line-height:1.52;">${escapeHtml(g.desc)}</div>
-                  ${cleanTel ? `
-                    <div class="fp-guide-actions">
-                      <a class="fp-btn fp-btn-sm fp-btn-primary fp-focusable" tabindex="0" href="tel:${escapeHtml(cleanTel)}">📞 立即撥打 ${escapeHtml(g.phone)}</a>
-                      <button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="copy-hotline" data-phone="${escapeHtml(g.phone)}" data-label="${escapeHtml(g.title)}">📋 複製號碼</button>
+          ${guide.length > 0 ? `
+            <section class="fp-guide-grid">
+              ${guide.map((g) => {
+                const cleanTel = String(g.phone || '').replace(/[^0-9+*#-]/g, '');
+                return `
+                  <article class="fp-guide-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;flex-wrap:wrap;">
+                      <strong style="font-size:0.86rem;color:var(--text-main);">${g.icon} ${escapeHtml(g.title)}</strong>
+                      <span class="fp-status-pill is-on">${escapeHtml(g.badge)}</span>
                     </div>
-                  ` : ''}
-                </article>
-              `;
-            }).join('')}
-          </section>
+                    <div style="font-size:0.76rem;color:var(--text-secondary);line-height:1.52;">${escapeHtml(g.desc)}</div>
+                    ${cleanTel ? `
+                      <div class="fp-guide-actions">
+                        <a class="fp-btn fp-btn-sm fp-btn-primary fp-focusable" tabindex="0" href="tel:${escapeHtml(cleanTel)}">📞 立即撥打 ${escapeHtml(g.phone)}</a>
+                        <button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="copy-hotline" data-phone="${escapeHtml(g.phone)}" data-label="${escapeHtml(g.title)}">📋 複製號碼</button>
+                      </div>
+                    ` : ''}
+                  </article>
+                `;
+              }).join('')}
+            </section>
+          ` : ''}
+          ${embassies.length > 0 ? `
+            <div class="fp-section-heading-row" style="margin-top:6px;">
+              <div class="fp-feed-title">🏛️ 10 大客源國駐台辦事處／代表部急難救助名錄（護照遺失與領務專線）</div>
+              <div class="fp-panel-sub">涵蓋美、日、韓、泰、越、印、菲、星、英、歐盟駐台機構，附最近捷運站與一鍵撥號</div>
+            </div>
+            <section class="fp-embassy-grid">
+              ${embassies.map((em) => {
+                const cleanTel = String(em.phone || '').replace(/[^0-9+*#-]/g, '');
+                const gmUrl = sanitizeHttpUrl(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${em.country} ${em.area}`)}`);
+                return `
+                  <article class="fp-embassy-card">
+                    <div class="fp-embassy-head">
+                      <strong>${escapeHtml(em.flag)} ${escapeHtml(em.country)}</strong>
+                    </div>
+                    <div class="fp-embassy-meta">📍 ${escapeHtml(em.area)}</div>
+                    <div class="fp-embassy-meta">🚇 ${escapeHtml(em.station)}</div>
+                    <div class="fp-embassy-note">${escapeHtml(em.note)}</div>
+                    <div class="fp-guide-actions">
+                      ${cleanTel ? `<a class="fp-btn fp-btn-sm fp-btn-primary fp-focusable" tabindex="0" href="tel:${escapeHtml(cleanTel)}">📞 ${escapeHtml(em.phone)}</a>` : ''}
+                      ${cleanTel ? `<button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="copy-hotline" data-phone="${escapeHtml(em.phone)}" data-label="${escapeHtml(em.country)}">📋 複製</button>` : ''}
+                      <a class="fp-btn fp-btn-sm fp-focusable" tabindex="0" href="${escapeHtml(gmUrl)}" target="_blank" rel="noopener noreferrer">🗺️ 地圖</a>
+                    </div>
+                  </article>
+                `;
+              }).join('')}
+            </section>
+          ` : ''}
         ` : ''}
       `;
     }

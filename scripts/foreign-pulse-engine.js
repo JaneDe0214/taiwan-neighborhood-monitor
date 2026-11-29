@@ -1996,6 +1996,7 @@ const MASTODON_FEEDS = [
   { key: 'fedibird_twgourmet', instance: 'fedibird.com', tag: '台湾グルメ', limit: 15, hintLang: 'ja' },
   { key: 'mstdn_jp_tw', instance: 'mstdn.jp', tag: '台湾', limit: 15, hintLang: 'ja' },
   { key: 'mstdn_jp_tpetravel', instance: 'mstdn.jp', tag: '台北旅行', limit: 15, hintLang: 'ja' },
+  { key: 'fedibird_jp_tw', instance: 'fedibird.com', tag: '台湾', limit: 15, hintLang: 'ja' },
   { key: 'mstdn_online_tw', instance: 'mastodon.online', tag: 'taiwan', limit: 15, hintLang: 'en' },
   { key: 'planet_moe_tw', instance: 'planet.moe', tag: '대만', limit: 12, hintLang: 'ko' }
 ];
@@ -2660,11 +2661,15 @@ const REGIONAL_FORUM_DIRECTORY = [
 ];
 
 const REGIONAL_FORUM_FEEDS = [
-  // 🇹🇼 台灣最大在台外籍英文社群 Forumosa（開放 Discourse JSON API，含回覆與讚數）＋ TaiwanScene 深度誌
+  // 🇹🇼 台灣最大在台外籍英文社群 Forumosa（北中南美食＋旅遊＋活動＋單車戶外）＋ TaiwanScene ＋ Taiwan Trails 登山步道實記
   { key: 'forum_expat_forumosa_tw', type: 'forumosa_json', country: 'TW_EXPAT', flag: '🇹🇼', lang: 'en', site: 'Forumosa', sourceLabel: '🇹🇼 Forumosa 旅台討論', url: 'https://tw.forumosa.com/c/travel/travel-in-taiwan/107.json', limit: 8 },
   { key: 'forum_expat_forumosa_food', type: 'forumosa_json', country: 'TW_EXPAT', flag: '🇹🇼', lang: 'en', site: 'Forumosa', sourceLabel: '🇹🇼 Forumosa 台北美食', url: 'https://tw.forumosa.com/c/food/taipei-xinbei-restaurants-bars-and-clubs/110.json', limit: 8 },
+  { key: 'forum_expat_forumosa_tc_food', type: 'forumosa_json', country: 'TW_EXPAT', flag: '🇹🇼', lang: 'en', site: 'Forumosa', sourceLabel: '🇹🇼 Forumosa 台中美食', url: 'https://tw.forumosa.com/c/food/taichung-central-taiwan-restaurants-bars-and-clubs/112.json', limit: 5 },
+  { key: 'forum_expat_forumosa_kh_food', type: 'forumosa_json', country: 'TW_EXPAT', flag: '🇹🇼', lang: 'en', site: 'Forumosa', sourceLabel: '🇹🇼 Forumosa 高雄南部', url: 'https://tw.forumosa.com/c/food/kaohsiung-southern-taiwan-restaurants-bars-and-clubs/113.json', limit: 5 },
+  { key: 'forum_expat_forumosa_cycling', type: 'forumosa_json', country: 'TW_EXPAT', flag: '🇹🇼', lang: 'en', site: 'Forumosa', sourceLabel: '🇹🇼 Forumosa 單車戶外', url: 'https://tw.forumosa.com/c/recreation/cycling/38.json', limit: 5 },
   { key: 'forum_expat_forumosa_events', type: 'forumosa_json', country: 'TW_EXPAT', flag: '🇹🇼', lang: 'en', site: 'Forumosa', sourceLabel: '🇹🇼 Forumosa 在台活動', url: 'https://tw.forumosa.com/c/taiwan-events-listings/taipei-xinbei-events/101.json', limit: 6 },
   { key: 'forum_expat_taiwanscene', type: 'wp_rss', country: 'TW_EXPAT', flag: '🇹🇼', lang: 'en', site: 'TaiwanScene', sourceLabel: '🇹🇼 TaiwanScene 深度誌', url: 'https://taiwan-scene.com/feed/', limit: 6 },
+  { key: 'forum_expat_taiwantrails', type: 'wp_rss', country: 'TW_EXPAT', flag: '🇹🇼', lang: 'en', site: 'Taiwan Trails', sourceLabel: '🇹🇼 Taiwan Trails 登山', url: 'https://taiwantrailsandtales.com/feed/', limit: 6 },
   // 🇯🇵 日本第一大原創遊記平台 note.com（含台灣旅行、在台生活、北中南城市實拍＋作者世界動向）
   { key: 'forum_jp_note_trip', type: 'note', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'note.com', sourceLabel: '🇯🇵 note.com 日本遊記', url: 'https://note.com/hashtag/%E5%8F%B0%E6%B9%BE%E6%97%85%E8%A1%8C/rss', limit: 10 },
   { key: 'forum_jp_note_life', type: 'note', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'note.com', sourceLabel: '🇯🇵 note.com 台灣生活', url: 'https://note.com/hashtag/%E5%8F%B0%E6%B9%BE%E7%94%9F%E6%B4%BB/rss', limit: 8 },
