@@ -5983,3 +5983,457 @@ html[data-theme="light"] .fp-connect-dismiss:hover {
   color: #be123c;
   background: #ffe4e6;
 }
+
+/* ============================================================================
+ * 十八、V9 全物件點擊深度詳情彈窗、TOP 24 飯店實評與六大訂房網樣式
+ * ============================================================================ */
+
+#fpPhotoModal.fp-modal-overlay {
+  z-index: 10060;
+}
+
+.fp-ota-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.36);
+}
+
+.fp-btn-detail {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.38);
+  color: #7dd3fc;
+  font-weight: 700;
+}
+.fp-btn-detail:hover {
+  background: rgba(56, 189, 248, 0.25);
+  color: #e0f2fe;
+}
+
+.fp-post-title.is-clickable,
+.fp-shop-name.is-clickable,
+.fp-zone-name.is-clickable {
+  cursor: pointer;
+  transition: color 0.16s ease;
+}
+.fp-post-title.is-clickable:hover,
+.fp-shop-name.is-clickable:hover,
+.fp-zone-name.is-clickable:hover {
+  color: var(--fp-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.fp-nn-ticker-row.is-clickable,
+.fp-flight-item.is-clickable {
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+.fp-nn-ticker-row.is-clickable:hover,
+.fp-flight-item.is-clickable:hover {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.08);
+  transform: translateY(-1px);
+}
+.fp-tap-hint {
+  font-size: 0.76rem;
+  opacity: 0.8;
+  margin-left: 4px;
+}
+.fp-flt-detail-cta {
+  color: var(--fp-accent);
+  font-weight: 700;
+}
+
+.fp-zone-link.is-detail-btn {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
+  font-weight: 700;
+  cursor: pointer;
+}
+.fp-zone-link.is-detail-btn:hover {
+  background: rgba(56, 189, 248, 0.28);
+  color: #f0f9ff;
+}
+
+/* 六大住宿訂房網即時追蹤卡 */
+.fp-ota-platform-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+.fp-ota-platform-card {
+  background: rgba(15, 23, 42, 0.48);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+.fp-ota-platform-card.is-active {
+  border-color: var(--fp-accent);
+  background: rgba(56, 189, 248, 0.1);
+}
+.fp-ota-pf-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.fp-ota-pf-name {
+  font-weight: 800;
+  font-size: 0.88rem;
+  color: var(--text-main);
+}
+.fp-ota-pf-desc {
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+/* TOP 24 外國人最愛飯店卡片 */
+.fp-hotel-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition: border-color 0.18s ease, transform 0.18s ease;
+  min-width: 0;
+}
+.fp-hotel-card:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  transform: translateY(-2px);
+}
+.fp-hotel-score-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.77rem;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.4);
+}
+.fp-hotel-rating {
+  color: #fbbf24;
+  font-weight: 700;
+}
+.fp-hotel-price {
+  color: #34d399;
+  font-weight: 800;
+  font-family: var(--font-mono);
+}
+.fp-hotel-quick-pro,
+.fp-hotel-quick-con {
+  font-size: 0.76rem;
+  line-height: 1.45;
+  padding: 5px 8px;
+  border-radius: 8px;
+}
+.fp-hotel-quick-pro {
+  background: rgba(16, 185, 129, 0.1);
+  color: #a7f3d0;
+  border-left: 3px solid #10b981;
+}
+.fp-hotel-quick-con {
+  background: rgba(245, 158, 11, 0.1);
+  color: #fde68a;
+  border-left: 3px solid #f59e0b;
+}
+
+/* 深度詳情彈窗 (#fpDetailModal) 內部佈局 */
+.fp-detail-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.fp-detail-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.fp-detail-time {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-left: auto;
+}
+.fp-detail-rating {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #fbbf24;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.14);
+}
+.fp-detail-price {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #34d399;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.14);
+}
+.fp-detail-meta-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.82rem;
+}
+.fp-detail-card {
+  background: rgba(15, 23, 42, 0.42);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.fp-detail-card.is-zh {
+  border-color: rgba(56, 189, 248, 0.4);
+  background: rgba(56, 189, 248, 0.08);
+}
+.fp-detail-card.is-pro {
+  border-color: rgba(16, 185, 129, 0.38);
+  background: rgba(16, 185, 129, 0.07);
+}
+.fp-detail-card.is-con {
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.07);
+}
+.fp-detail-card.is-tip {
+  border-color: rgba(139, 92, 246, 0.42);
+  background: rgba(139, 92, 246, 0.09);
+}
+.fp-detail-card-head {
+  font-weight: 800;
+  font-size: 0.84rem;
+  color: var(--text-main);
+  margin-bottom: 8px;
+}
+.fp-detail-fulltext {
+  font-size: 0.88rem;
+  line-height: 1.72;
+  color: var(--text-main);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.fp-detail-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.83rem;
+  line-height: 1.58;
+  color: var(--text-secondary);
+}
+.fp-detail-kv-list strong {
+  color: var(--text-main);
+}
+.fp-detail-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.fp-detail-ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.fp-detail-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.fp-detail-photo-btn {
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(15, 23, 42, 0.6);
+  cursor: pointer;
+  max-height: 220px;
+}
+.fp-detail-photo-btn img {
+  width: 100%;
+  height: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  display: block;
+}
+.fp-detail-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.fp-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fp-ota-btn-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 8px;
+}
+.fp-ota-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-decoration: none;
+  border: 1px solid var(--border-subtle);
+  background: rgba(30, 41, 59, 0.72);
+  color: var(--text-main);
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.fp-ota-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--fp-accent);
+  background: rgba(56, 189, 248, 0.16);
+}
+.fp-ota-btn.is-agoda {
+  border-color: rgba(236, 72, 153, 0.42);
+  background: rgba(236, 72, 153, 0.12);
+}
+.fp-ota-btn.is-eztravel {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.13);
+}
+.fp-ota-btn.is-booking {
+  border-color: rgba(59, 130, 246, 0.45);
+  background: rgba(59, 130, 246, 0.13);
+}
+.fp-ota-btn.is-trip {
+  border-color: rgba(14, 165, 233, 0.45);
+  background: rgba(14, 165, 233, 0.13);
+}
+.fp-ota-btn.is-rakuten {
+  border-color: rgba(239, 68, 68, 0.42);
+  background: rgba(239, 68, 68, 0.12);
+}
+.fp-detail-rel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fp-detail-rel-item {
+  text-align: left;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(15, 23, 42, 0.45);
+  color: var(--text-main);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.78rem;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.fp-detail-rel-item:hover {
+  border-color: var(--fp-accent);
+  background: rgba(56, 189, 248, 0.1);
+}
+.fp-detail-rel-txt {
+  color: var(--text-secondary);
+  line-height: 1.48;
+}
+
+@media (max-width: 768px) {
+  .fp-detail-two-col {
+    grid-template-columns: 1fr;
+  }
+  .fp-ota-platform-grid,
+  .fp-ota-btn-grid {
+    grid-template-columns: 1fr;
+  }
+  .fp-detail-time {
+    margin-left: 0;
+  }
+}
+
+/* V9 淺色主題完整適配 */
+html[data-theme="light"] .fp-ota-pill {
+  background: #d1fae5;
+  color: #065f46;
+  border-color: #6ee7b7;
+}
+html[data-theme="light"] .fp-btn-detail,
+html[data-theme="light"] .fp-zone-link.is-detail-btn {
+  background: #e0f2fe;
+  border-color: #38bdf8;
+  color: #0369a1;
+}
+html[data-theme="light"] .fp-ota-platform-card,
+html[data-theme="light"] .fp-detail-card,
+html[data-theme="light"] .fp-detail-meta-bar,
+html[data-theme="light"] .fp-detail-rel-item {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+html[data-theme="light"] .fp-detail-card.is-zh {
+  background: #f0f9ff;
+  border-color: #7dd3fc;
+}
+html[data-theme="light"] .fp-detail-card.is-pro,
+html[data-theme="light"] .fp-hotel-quick-pro {
+  background: #ecfdf5;
+  color: #065f46;
+  border-color: #6ee7b7;
+}
+html[data-theme="light"] .fp-detail-card.is-con,
+html[data-theme="light"] .fp-hotel-quick-con {
+  background: #fffbeb;
+  color: #92400e;
+  border-color: #fcd34d;
+}
+html[data-theme="light"] .fp-detail-card.is-tip {
+  background: #f5f3ff;
+  border-color: #c4b5fd;
+}
+html[data-theme="light"] .fp-hotel-score-row {
+  background: #f1f5f9;
+}
+html[data-theme="light"] .fp-hotel-rating,
+html[data-theme="light"] .fp-detail-rating {
+  color: #b45309;
+}
+html[data-theme="light"] .fp-hotel-price,
+html[data-theme="light"] .fp-detail-price {
+  color: #047857;
+}
+html[data-theme="light"] .fp-ota-btn {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.15);
+}
+html[data-theme="light"] .fp-ota-btn:hover {
+  background: #e0f2fe;
+  border-color: #0284c7;
+}

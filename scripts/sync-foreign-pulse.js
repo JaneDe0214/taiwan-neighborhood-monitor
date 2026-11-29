@@ -20,11 +20,11 @@ const OUTPUT_PATH = path.join(DATA_DIR, 'foreign-pulse.json');
 const TMP_PATH = `${OUTPUT_PATH}.tmp`;
 
 const FRESH_WINDOW_MS = 45 * 60 * 1000; // 45 分鐘防抖門檻
-const MAX_POSTS_TARGET = 156;
-const MAX_TEXT_CHARS = 420;
-const MAX_TRANSLATED_CHARS = 480;
-const PRE_TRANSLATE_LIMIT = 110;
-const TARGET_MAX_BYTES = 700 * 1024; // 含完整 V6 intel + deepTaiwan（4大機場、12國連假預警、8國熱搜、8語×14地標維基、6區AQI氣象、14國匯率、外僑深度熱議、口碑痛點、清真友善與10國駐台辦事處）
+const MAX_POSTS_TARGET = 184;
+const MAX_TEXT_CHARS = 460;
+const MAX_TRANSLATED_CHARS = 520;
+const PRE_TRANSLATE_LIMIT = 145;
+const TARGET_MAX_BYTES = 980 * 1024; // 含 V9 全維度情報（11 國論壇與 OTA 住宿實評、TOP 24 外籍最愛飯店與六大訂房網評比、32 名店、4 大機場即時班表、16 座北部車站、12 國連假預警）
 
 function parseCliArgs(argv) {
   const args = new Set(argv.slice(2));
@@ -84,6 +84,7 @@ function slimPost(post) {
     sourceLabel: String(post.sourceLabel || ''),
     ...(post.forumCountry ? { forumCountry: String(post.forumCountry) } : {}),
     ...(post.forumSite ? { forumSite: trimStr(post.forumSite, 48) } : {}),
+    ...(post.otaPlatform ? { otaPlatform: trimStr(post.otaPlatform, 32) } : {}),
     url: String(post.url || ''),
     createdAt: String(post.createdAt || ''),
     lang: String(post.lang || 'en'),
@@ -184,6 +185,8 @@ function slimIntel(intel) {
     nowAndNext: intel.nowAndNext || { happeningNow: [], nextSteps: [] },
     northernHub: intel.northernHub || null,
     stayZones: (Array.isArray(intel.stayZones) ? intel.stayZones : []).slice(0, 12),
+    ...(Array.isArray(intel.hotelShowcase) ? { hotelShowcase: intel.hotelShowcase.slice(0, 28) } : {}),
+    ...(intel.otaReviewPulse ? { otaReviewPulse: intel.otaReviewPulse } : {}),
     foodHotspots: (Array.isArray(intel.foodHotspots) ? intel.foodHotspots : []).slice(0, 12),
     ...(Array.isArray(intel.favoriteShops) ? { favoriteShops: intel.favoriteShops.slice(0, 36) } : {}),
     ...(intel.deepTaiwan ? { deepTaiwan: intel.deepTaiwan } : {})

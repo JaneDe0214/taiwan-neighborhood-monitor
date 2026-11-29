@@ -5447,6 +5447,663 @@ function buildForeignerFavoriteShops(posts = []) {
 }
 
 // ============================================================================
+// 五之三、外國人最愛入住台灣 TOP 24 真實飯店／設計旅店／青旅 ＋ 六大訂房網實評彙整
+// ============================================================================
+
+const FOREIGNER_HOTEL_SHOWCASE = [
+  {
+    id: 'hotel-solaria-ximen',
+    name: '索拉利亞西鐵飯店台北西門',
+    enName: 'Solaria Nishitetsu Hotel Taipei Ximen',
+    tier: 'jp_chain',
+    tierLabel: '🇯🇵 日系新開幕',
+    zoneId: 'stay-ximen',
+    city: '台北市',
+    region: 'north',
+    address: '萬華區中華路一段 88 號',
+    station: '捷運西門站 6 號出口步行 4 分',
+    airportRoute: '日間：機捷 A12/A13→A1 轉北捷 1 站（約 50 分）｜深夜：國光 1819 至北車轉計程車 6 分',
+    priceRangeTwd: 'NT$ 3,800–6,500／晚',
+    ratingBenchmark: 'Agoda 9.0+ ‧ Booking 9.0 ‧ Google 4.6★',
+    countries: ['JP', 'KR', 'HK', 'SEA'],
+    flags: ['🇯🇵', '🇰🇷', '🇭🇰', '🇸🇬'],
+    whyForeignersLove: '2023 年全新開幕的日本西鐵集團飯店，大廳位於高樓層、房間隔音優異且附免費自助洗衣機，是日韓與港澳自由行指名率飆升最快的西門新王牌。',
+    praisePoints: ['高樓層大廳落地窗與免費迎賓咖啡茶飲', '全館配備 TOTO 免治馬桶與乾濕分離衛浴', '多語櫃檯（日／英／韓溝通無礙）且免費提供製冰機與洗衣設備'],
+    watchoutPoints: ['熱門連假與週末房價漲幅較大，建議提早 30 天比價預訂', '部分標準雙人房走道空間較緊湊，同時攤開兩咖 28 吋行李箱須收折'],
+    roomTips: '優先挑選 14 樓以上「面中華路高樓層景觀房」，採光佳且遠離西門徒步區低樓層人聲。',
+    keywords: ['索拉利亞', 'solaria', 'nishitetsu', 'ソラリア', '솔라리아']
+  },
+  {
+    id: 'hotel-sotetsu-ximen',
+    name: '相鐵飯店台北西門',
+    enName: 'Sotetsu Grand Fresa Taipei Ximen',
+    tier: 'jp_chain',
+    tierLabel: '🇯🇵 日系出口直達',
+    zoneId: 'stay-ximen',
+    city: '台北市',
+    region: 'north',
+    address: '中正區中華路一段 57 號',
+    station: '捷運西門站 3 號出口步行 1 分（直達）',
+    airportRoute: '日間：機捷 A1 轉板南線 1 站即達（約 48 分）｜深夜：機場排班計程車約 42 分直達門口',
+    priceRangeTwd: 'NT$ 3,600–6,200／晚',
+    ratingBenchmark: 'Agoda 9.1 ‧ Booking 9.1 ‧ Google 4.6★',
+    countries: ['JP', 'KR', 'HK', 'SEA'],
+    flags: ['🇯🇵', '🇰🇷', '🇭🇰', '🇸🇬'],
+    whyForeignersLove: '2024 年開幕即橫掃 Agoda 與日本樂天好評，全館導入日本良水工房淨水系統、自助報到機與免費備品吧，出捷運 3 號出口 1 分鐘到門口。',
+    praisePoints: ['出捷運站 1 分鐘即達且免過馬路，雨天拖行李超輕鬆', '全館採用良水工房過濾水，洗澡與刷牙水質細滑深受日韓客好評', '備品自助吧齊全（含泡澡粉、面膜、茶包）且有連通房適合親子'],
+    watchoutPoints: ['自助退房尖峰（10:30–11:00）電梯偶爾需候梯 3–5 分鐘', '部分房型僅設淋浴間無浴缸，想泡澡須指定豪華房以上'],
+    roomTips: '家庭或 3 人同行直接鎖定「連通房（Connecting Room）」或高樓層邊間雙床房，空間最寬敞。',
+    keywords: ['相鐵', 'sotetsu', 'grand fresa', '相鉄', '소테츠']
+  },
+  {
+    id: 'hotel-midtown-richardson',
+    name: '德立莊酒店',
+    enName: 'Hotel Midtown Richardson',
+    tier: 'value_biz',
+    tierLabel: '💰 韓港 CP 值霸主',
+    zoneId: 'stay-ximen',
+    city: '台北市',
+    region: 'north',
+    address: '中正區秀山街 4 號',
+    station: '捷運西門站 4 號出口步行 2 分',
+    airportRoute: '日間：機捷 A1 轉北捷 1 站（約 48 分）｜深夜：國光 1819 至北車步行或短程計程車',
+    priceRangeTwd: 'NT$ 2,400–4,600／晚',
+    ratingBenchmark: 'Agoda 8.4 ‧ Booking 8.3 ‧ Google 4.2★',
+    countries: ['KR', 'HK', 'SEA'],
+    flags: ['🇰🇷', '🇭🇰', '🇹🇭', '🇲🇾'],
+    whyForeignersLove: '韓國 Naver 與香港討論區曝光度最高的西門大型平價商旅，地點位於西門捷運 4 號出口正旁、樓下即打狗霸火鍋與宵夜商圈。',
+    praisePoints: ['緊鄰西門 4 號出口與中山堂，步行至西門町核心與 24H 家樂福極近', '房量充足價格親民，是首訪台北小資族與韓客團體最容易訂到的平價據點', '寄放行李動線流暢，退房後可輕鬆逛街再去機場'],
+    watchoutPoints: ['務必看清房型標示：特惠房常為「無窗房」，在意採光請加價選有窗房', '全館房數多，早餐時段與電梯尖峰人潮較密集，隔音屬中等水準'],
+    roomTips: '訂房時一定要避開「無窗標準房」，選擇「市景有窗雙床房」體驗差距極大。',
+    keywords: ['德立莊', 'midtown richardson', '미드타운 리처드슨', 'ミッドタウン']
+  },
+  {
+    id: 'hotel-cho-ximen',
+    name: '町・記憶旅店',
+    enName: 'Cho Hotel',
+    tier: 'boutique',
+    tierLabel: '🎨 懷舊設計好評王',
+    zoneId: 'stay-ximen',
+    city: '台北市',
+    region: 'north',
+    address: '萬華區昆明街 119 號',
+    station: '捷運西門站 1 號出口步行 5 分',
+    airportRoute: '日間：機捷 A1 轉西門站（約 52 分）｜深夜：計程車直達約 45 分',
+    priceRangeTwd: 'NT$ 2,600–4,800／晚',
+    ratingBenchmark: 'Agoda 8.9 ‧ Booking 9.0 ‧ Google 4.6★',
+    countries: ['HK', 'US', 'JP', 'SEA'],
+    flags: ['🇭🇰', '🇺🇸', '🇯🇵', '🇸🇬'],
+    whyForeignersLove: '結合台灣復古木質與紅磚語彙的設計旅店，交誼廳全天候免費提供台灣泡麵、古早味零食與咖啡，在歐美與香港旅人間口碑極高。',
+    praisePoints: ['交誼廳 24H 免費供應台灣泡麵、餅乾零食與茶飲，宵夜黨最愛', '服務人員熱情親切、英文流利，還會提供手繪西門在地美食地圖', '位置鬧中取靜，離阿宗麵線與紅樓酒吧區皆步行可達'],
+    watchoutPoints: ['屬老建築改建之精品旅店，基本房坪數偏精巧（約 15–18 平方公尺）', '無附設大型自助式早餐餐廳，建議直接外出體驗台北早餐店'],
+    roomTips: '兩人攜帶兩咖大行李建議預訂「豪華雙人房」或「四人家庭房」，走道更從容。',
+    keywords: ['町記憶', '町・記憶', 'cho hotel', '초 호텔']
+  },
+  {
+    id: 'hotel-meander-ximen',
+    name: '漫步旅店西門館',
+    enName: 'Meander Taipei Hostel',
+    tier: 'hostel',
+    tierLabel: '🎒 歐美獨旅交誼首選',
+    zoneId: 'stay-ximen',
+    city: '台北市',
+    region: 'north',
+    address: '萬華區成都路 163 號',
+    station: '捷運西門站 6 號出口步行 8 分',
+    airportRoute: '日間：機捷 A1 轉西門站步行 8 分｜深夜：國光 1819 至北車轉計程車 7 分',
+    priceRangeTwd: 'NT$ 850–2,600／晚',
+    ratingBenchmark: 'Agoda 8.9 ‧ Booking 8.9 ‧ Hostelworld 9.2',
+    countries: ['US', 'EU', 'JP', 'KR'],
+    flags: ['🇺🇸', '🇪🇺', '🇦🇺', '🇯🇵'],
+    whyForeignersLove: '歐美與紐澳背包客獨旅台北的第一指名青旅，寬敞工業風交誼廳每週舉辦免費步行導覽與夜市團，極容易結交各國旅伴。',
+    praisePoints: ['超大開放式交誼廳與自助廚房，歐美、澳洲與日韓獨旅比例極高', '常態舉辦大稻埕／夜市步行團與社交活動，首次獨旅台灣絕不孤單', '同時提供高隱私單人床位與獨立雙人套房，清潔維護嚴格'],
+    watchoutPoints: ['距捷運西門站 6 號出口步行約 8 分鐘，盛夏或大雨拖大行李稍費力', '多人宿舍房偶受室友作息影響，淺眠旅人建議自備耳塞或選獨立套房'],
+    roomTips: '想兼顧社交氛圍與睡眠品質，可選「私人衛浴雙人房」同時享用大廳交流空間。',
+    keywords: ['漫步旅店', 'meander taipei', 'meander hostel']
+  },
+  {
+    id: 'hotel-caesar-park',
+    name: '台北凱撒大飯店',
+    enName: 'Caesar Park Taipei',
+    tier: 'value_biz',
+    tierLabel: '🚇 北車地下直連',
+    zoneId: 'stay-taipei-main',
+    city: '台北市',
+    region: 'north',
+    address: '中正區忠孝西路一段 38 號',
+    station: '捷運台北車站 M6 出口地下直達（0 分）',
+    airportRoute: '日間：機捷 A1 經地下聯通道步行約 8 分免淋雨｜深夜：國光 1819 東三門下車步行 3 分',
+    priceRangeTwd: 'NT$ 3,600–6,400／晚',
+    ratingBenchmark: 'Agoda 8.5 ‧ Booking 8.4 ‧ Google 4.2★',
+    countries: ['JP', 'HK', 'KR', 'SEA'],
+    flags: ['🇯🇵', '🇭🇰', '🇰🇷', '🇲🇾'],
+    whyForeignersLove: '坐擁全台無敵交通位置——飯店地下室直接連通台北車站捷運 M6 出口、高鐵與台鐵，無論刮風下雨或長輩同行皆零距離轉乘。',
+    praisePoints: ['M6 出口直接搭電梯上大廳，台北雨季完全不淋雨，帶長輩與小孩最省心', '步行 3 分鐘即達 24H 國光 1819 機場客運站，搭紅眼班機超方便', '樓下就是美食街與南陽街小吃圈，轉搭高鐵南下台中高雄最快'],
+    watchoutPoints: ['屬經典老字號飯店，部分未翻新樓層裝潢較傳統、插座配置偏少', '台北車站地下街出口眾多，初次入住建議直接認明「M6 出口」指標'],
+    roomTips: '預訂時優先指定「翻新綺幻／站前套房」或高樓層房型，硬體新穎度明顯更佳。',
+    keywords: ['台北凱撒', 'caesar park taipei', 'シーザーパーク', '시저 파크']
+  },
+  {
+    id: 'hotel-palais-de-chine',
+    name: '君品酒店',
+    enName: 'Palais de Chine Hotel',
+    tier: 'luxury',
+    tierLabel: '⭐ 轉運樞紐五星',
+    zoneId: 'stay-taipei-main',
+    city: '台北市',
+    region: 'north',
+    address: '大同區承德路一段 3 號（京站時尚廣場樓上）',
+    station: '台北車站／京站轉運站直達 ‧ 機捷 A1 步行 5 分',
+    airportRoute: '日間：機捷 A1 出站沿聯通道步行 5 分｜深夜：國光 1819 轉運站下車即達',
+    priceRangeTwd: 'NT$ 5,800–11,500／晚',
+    ratingBenchmark: 'Agoda 8.9 ‧ Booking 8.8 ‧ Google 4.4★',
+    countries: ['HK', 'SEA', 'JP', 'US'],
+    flags: ['🇭🇰', '🇸🇬', '🇯🇵', '🇺🇸'],
+    whyForeignersLove: '歐式古典暗黑美學五星酒店，樓下直通京站百貨與台北轉運站，館內坐擁米其林三星「頤宮」與超高人氣雲軒自助早餐，港澳與星馬高端客最愛。',
+    praisePoints: ['直結京站百貨與轉運站，搭高鐵、機捷或長途客運去日月潭／宜蘭一站搞定', '雲軒西餐廳早餐結合台灣名店小點，在港澳與星馬住客評分極高', '館內「頤宮」連年榮獲米其林三星，許多海外饕客專程入住朝聖'],
+    watchoutPoints: ['全館走低調奢華暗色燈光風格，習慣超明亮商務照明的旅客可能需適應', '週末房價偏高，建議搭配易遊網或 Agoda 會員早鳥方案'],
+    roomTips: '若想品嚐頤宮烤鴨，建議訂房確認後立即請禮賓部代訂 1–2 個月後席次。',
+    keywords: ['君品酒店', 'palais de chine', 'パレデシン', '팔레 드 신']
+  },
+  {
+    id: 'hotel-star-hostel',
+    name: '信星青年旅館',
+    enName: 'Star Hostel Taipei Main Station',
+    tier: 'hostel',
+    tierLabel: '🌿 全球青旅評分王',
+    zoneId: 'stay-taipei-main',
+    city: '台北市',
+    region: 'north',
+    address: '大同區華陰街 50 號 4 樓',
+    station: '機捷 A1 台北車站步行 6 分 ‧ 北車 Y13 出口 3 分',
+    airportRoute: '日間：機捷 A1 步行 6 分直達｜深夜：國光 1819 至北車步行 6 分',
+    priceRangeTwd: 'NT$ 900–3,200／晚',
+    ratingBenchmark: 'Agoda 9.3 ‧ Booking 9.4 ‧ Google 4.8★',
+    countries: ['US', 'EU', 'JP', 'KR', 'HK'],
+    flags: ['🇺🇸', '🇯🇵', '🇰🇷', '🇪🇺'],
+    whyForeignersLove: '長年稱霸台灣 Agoda／Booking／Hostelworld 青旅榜首！挑高木質溫室植栽大廳宛如北歐咖啡館，還附每日現做免費早餐與超乾淨床位。',
+    praisePoints: ['木質日光溫室交誼廳美得像網美咖啡館，免費現做早餐深受各國旅人稱讚', '床位附遮光簾、閱讀燈、大尺寸置物櫃，整潔度媲美四星商旅', '步行 6 分鐘到機捷 A1 預辦登機，回國前託運行李超順路'],
+    watchoutPoints: ['因評價極高，雙人獨立套房與週末女性宿舍常提前 3–6 週售罄', '位於商辦大樓 4 樓，夜間由大門刷卡進出須隨身攜帶房卡'],
+    roomTips: '不習慣合宿可直接訂館內「木質雙人獨立套房」，以商旅價格享受世界級交誼廳。',
+    keywords: ['信星青年旅館', 'star hostel', 'スターホステル', '스타 호스텔']
+  },
+  {
+    id: 'hotel-regent-taipei',
+    name: '台北晶華酒店',
+    enName: 'Regent Taipei',
+    tier: 'luxury',
+    tierLabel: '👑 國際名流地標五星',
+    zoneId: 'stay-zhongshan',
+    city: '台北市',
+    region: 'north',
+    address: '中山區中山北路二段 39 巷 3 號',
+    station: '捷運中山站 3 號出口步行 6 分',
+    airportRoute: '日間：機捷 A1 轉計程車 7 分或北捷 1 站｜松山機場 TSA 計程車僅 12 分',
+    priceRangeTwd: 'NT$ 6,800–13,500／晚',
+    ratingBenchmark: 'Agoda 9.0 ‧ Booking 8.9 ‧ Google 4.5★',
+    countries: ['JP', 'US', 'HK', 'KR'],
+    flags: ['🇯🇵', '🇺🇸', '🇭🇰', '🇰🇷'],
+    whyForeignersLove: '國際巨星、商務領袖與日本高端客來台北的經典首選，樓下即麗晶精品、旁鄰赤峰街與林森商圈，柏麗廳早餐與冠軍牛肉麵名揚海外。',
+    praisePoints: ['服務細緻周到（日英多語禮賓頂尖），頂樓露天恆溫泳池與沐蘭 SPA 評價極高', '柏麗廳自助早餐與晶華冠軍清燉／紅燒牛肉麵幾乎是日客必吃清單', '步行即可逛中山南西商圈、赤峰街選物店與欣葉台菜'],
+    watchoutPoints: ['距捷運中山站步行約 6–7 分鐘，提重行李建議直接搭計程車往返北車或機場', '熱門展期（如 COMPUTEX）房價翻倍，務必提早鎖房'],
+    roomTips: '升等「大班廊（Tai Pan）行政樓層」可享私人管家、全日茶點與傍晚雞尾酒時光。',
+    keywords: ['晶華酒店', 'regent taipei', 'リージェント台北', '리젠트 타이베이']
+  },
+  {
+    id: 'hotel-okura-prestige',
+    name: '大倉久和大飯店',
+    enName: 'The Okura Prestige Taipei',
+    tier: 'luxury',
+    tierLabel: '🇯🇵 日系頂級奢華',
+    zoneId: 'stay-zhongshan',
+    city: '台北市',
+    region: 'north',
+    address: '中山區南京東路一段 9 號',
+    station: '捷運中山站 3 號出口步行 3 分',
+    airportRoute: '日間：機捷 A1 計程車 7 分／松山機場 TSA 計程車 11 分',
+    priceRangeTwd: 'NT$ 6,200–11,800／晚',
+    ratingBenchmark: 'Agoda 9.1 ‧ Booking 9.1 ‧ Google 4.5★',
+    countries: ['JP', 'HK', 'US', 'SEA'],
+    flags: ['🇯🇵', '🇭🇰', '🇺🇸', '🇸🇬'],
+    whyForeignersLove: '日本御三家名門大倉集團台北旗艦店，每間客房皆為 13 坪起跳大空間並附獨立浴缸與免治馬桶，1 樓 The Nine 鳳梨酥與牛軋糖更是日客掃貨名店。',
+    praisePoints: ['客房坪數大、採光佳且每間配獨立日式深浴缸＋歐舒丹／頂級沐浴備品', '頂樓溫水露天泳池可遠眺台北 101，三溫暖設施保養極佳', '1 樓 The Nine 烘焙坊伴手禮不用排長隊就能直接買回房打包'],
+    watchoutPoints: ['早餐時段歐風館人潮較旺，建議 08:30 前入座避開排隊', '房價屬高階定位，但換算日本本土同級飯店仍具高度吸引力'],
+    roomTips: '偏好高視野可備註「高樓層面南京東路景觀房」，並順手預訂 1 樓牛軋糖禮盒。',
+    keywords: ['大倉久和', 'okura prestige', 'オークラプレステージ', '오쿠라 프레스티지']
+  },
+  {
+    id: 'hotel-royal-nikko',
+    name: '台北老爺大酒店',
+    enName: 'Hotel Royal-Nikko Taipei',
+    tier: 'jp_chain',
+    tierLabel: '🇯🇵 日旅經典老牌',
+    zoneId: 'stay-zhongshan',
+    city: '台北市',
+    region: 'north',
+    address: '中山區中山北路二段 37-1 號',
+    station: '捷運中山站 3 號出口步行 4 分',
+    airportRoute: '日間：機捷 A1 計程車 7 分／松山機場 TSA 計程車 12 分',
+    priceRangeTwd: 'NT$ 4,800–8,800／晚',
+    ratingBenchmark: 'Agoda 8.8 ‧ Booking 8.8 ‧ Google 4.4★',
+    countries: ['JP', 'HK', 'KR'],
+    flags: ['🇯🇵', '🇭🇰', '🇰🇷'],
+    whyForeignersLove: '由日本大倉日航酒店集團營運，全程無障礙流利日語接待與經典老爺烘焙坊夏威夷豆牛軋糖，是日本重遊台北熟客與銀髮族最安心的家。',
+    praisePoints: ['櫃檯與房務日語流利度冠居台北，日本長輩自由行完全免擔心語言障礙', '老爺烘焙坊夏威夷果仁牛軋糖與鳳梨酥是日本雜誌常駐推薦伴手禮', '緊鄰中山北路林蔭大道，散步到寧夏夜市或條通美食街都很近'],
+    watchoutPoints: ['建築與部分公設偏向典雅經典風格，非主打潮流打卡感', '泳池規模較小，主打商務休養與服務品質'],
+    roomTips: '推薦預訂「尊爵客房」以上，翻新後木質溫潤設計搭配免治馬桶住起來最舒適。',
+    keywords: ['台北老爺', '老爺大酒店', 'royal-nikko', 'royal nikko', 'ホテルロイヤルニッコー']
+  },
+  {
+    id: 'hotel-gracery-taipei',
+    name: '格拉斯麗台北飯店',
+    enName: 'Hotel Gracery Taipei',
+    tier: 'jp_chain',
+    tierLabel: '🦖 日系獨立浴缸王',
+    zoneId: 'stay-daan-dongmen',
+    city: '台北市',
+    region: 'north',
+    address: '中正區忠孝東路二段 89 號',
+    station: '捷運忠孝新生站 1 號出口步行 1 分',
+    airportRoute: '日間：機捷 A1 轉板南線 2 站（約 50 分）｜松山機場 TSA 計程車 12 分',
+    priceRangeTwd: 'NT$ 3,900–7,200／晚',
+    ratingBenchmark: 'Agoda 9.0 ‧ Booking 9.0 ‧ Google 4.6★',
+    countries: ['JP', 'HK', 'SEA', 'KR'],
+    flags: ['🇯🇵', '🇭🇰', '🇸🇬', '🇰🇷'],
+    whyForeignersLove: '日本藤田觀光 WHG 集團海外旗艦，忠孝新生站出口 1 分鐘即達、緊鄰華山 1914 文創園區，全房型配備日式獨立浴缸與洗浴分離衛浴，還有超人氣哥吉拉主題房！',
+    praisePoints: ['「每一間房」都有真正獨立泡澡大浴缸與洗浴空間分離，走累一天泡湯超解壓', '步行 2 分鐘即達華山 1914 與阜杭豆漿（1 站距離），板南＋中和新蘆雙捷運交會', '限量哥吉拉與台式懷舊主題房吸引大批日本與香港親子／影迷專程入住'],
+    watchoutPoints: ['哥吉拉主題房數量極少，往往需提前 2–3 個月搶訂', '標準房窗外部分面鄰棟建物，在意視野可選高樓層面忠孝東路房型'],
+    roomTips: '即使住最基本雙人房也享日式獨立大浴缸，泡澡控必存口袋名單。',
+    keywords: ['格拉斯麗', 'gracery taipei', 'グレイスリー台北', '그레이서리']
+  },
+  {
+    id: 'hotel-kimpton-daan',
+    name: '金普頓大安酒店',
+    enName: 'Kimpton Da An Hotel',
+    tier: 'boutique',
+    tierLabel: '🍷 IHG 歐美潮旅指標',
+    zoneId: 'stay-daan-dongmen',
+    city: '台北市',
+    region: 'north',
+    address: '大安區仁愛路四段 27 巷 25 號',
+    station: '捷運忠孝復興站 3 號出口步行 4 分',
+    airportRoute: '日間：松山機場 TSA 文湖線僅 2 站（10 分）｜桃園 TPE 計程車約 45 分',
+    priceRangeTwd: 'NT$ 6,500–12,000／晚',
+    ratingBenchmark: 'Agoda 9.1 ‧ Booking 9.2 ‧ Google 4.6★',
+    countries: ['US', 'EU', 'HK', 'JP'],
+    flags: ['🇺🇸', '🇬🇧', '🇭🇰', '🇯🇵'],
+    whyForeignersLove: '亞洲首間金普頓精品酒店，隱身靜謐東區仁愛路巷弄！如恩設計操刀摩登質感、每日傍晚免費 Social Hour 紅白酒暢飲＋頂樓 The Tavernist 餐廳，歐美點數玩家與設計控首選。',
+    praisePoints: ['每日 17:30–18:30 免費 Social Hour 紅白酒與下酒小點，住客互動氛圍極佳', '隱身大安巷弄安靜高雅，步行 4 分到忠孝復興 SOGO 與東區精品咖啡圈', '免費借用設計感單車漫遊台北，對寵物與國際旅客極度友善'],
+    watchoutPoints: ['無附設大型泳池，主打精品設計、餐酒與靜謐街區質感', '12 樓 The Tavernist 餐廳晚餐熱門，建議入住前先訂位'],
+    roomTips: '推薦預訂「附陽台豪華房」，早晨可在大安綠意陽台喝手沖咖啡。',
+    keywords: ['金普頓大安', 'kimpton da an', 'キンプトン大安', '킴튼 다안']
+  },
+  {
+    id: 'hotel-w-taipei',
+    name: '台北 W 飯店',
+    enName: 'W Taipei',
+    tier: 'luxury',
+    tierLabel: '🍸 101 潮奢派對地標',
+    zoneId: 'stay-xinyi',
+    city: '台北市',
+    region: 'north',
+    address: '信義區忠孝東路五段 10 號',
+    station: '捷運市政府站 2 號出口直達',
+    airportRoute: '日間：機捷 A1 轉板南線直達（約 55 分）｜松山機場 TSA 計程車 15 分',
+    priceRangeTwd: 'NT$ 9,500–19,000／晚',
+    ratingBenchmark: 'Agoda 8.8 ‧ Booking 8.7 ‧ Google 4.4★',
+    countries: ['US', 'HK', 'SEA', 'KR'],
+    flags: ['🇺🇸', '🇭🇰', '🇸🇬', '🇰🇷'],
+    whyForeignersLove: '信義計畫區夜生活與奢華潮流核心，直通統一時代百貨與市府轉運站，10 樓 WET 恆溫池畔酒吧與壯闊 101 景觀房是歐美與星馬潮客的最愛。',
+    praisePoints: ['捷運市政府站 2 號出口直達，下樓即微風信義、BELLAVITA 與新光三越百貨群', '10 樓露天恆溫泳池＋WOOBAR 氣氛絕佳，週末 DJ 派對吸引全球旅人', '奇妙 101 景觀房視野震撼，萬豪旅享家會員回訪率極高'],
+    watchoutPoints: ['房價屬台北頂規區間，且週末 10 樓酒吧區較熱鬧', '2024–2025 分階段翻新客房，建議備註優先安排已翻新樓層'],
+    roomTips: '預算允許必選「壯美 101 景觀房（Spectacular Room）」，夜晚在房內獨享 101 夜景。',
+    keywords: ['w taipei', 'w 飯店', 'w酒店', 'w台北', 'w 타이베이']
+  },
+  {
+    id: 'hotel-grand-hyatt',
+    name: '台北君悅酒店',
+    enName: 'Grand Hyatt Taipei',
+    tier: 'luxury',
+    tierLabel: '🎆 101 跨年與商展首排',
+    zoneId: 'stay-xinyi',
+    city: '台北市',
+    region: 'north',
+    address: '信義區松壽路 2 號',
+    station: '捷運台北101/世貿站 5 號出口步行 3 分',
+    airportRoute: '日間：機捷 A1 轉淡水信義線直達｜松山機場 TSA 計程車 15 分',
+    priceRangeTwd: 'NT$ 7,200–15,000／晚',
+    ratingBenchmark: 'Agoda 8.7 ‧ Booking 8.6 ‧ Google 4.4★',
+    countries: ['US', 'SEA', 'JP', 'HK'],
+    flags: ['🇺🇸', '🇮🇩', '🇲🇾', '🇯🇵'],
+    whyForeignersLove: '緊貼台北 101 與世貿中心第一排的國際五星旗艦，取得台灣穆斯林友善餐旅認證並附多間高人氣中／西／日式餐廳，跨年煙火與國際展會首選。',
+    praisePoints: ['走出大門過馬路即達台北 101 觀景台與鼎泰豐 101 店，地段無可取代', '具清真友善餐食服務，東南亞馬來西亞與印尼高端商旅入住比例極高', '戶外溫水泳池寬敞，凱菲屋自助餐與漂亮廣式海鮮餐廳評價穩定'],
+    watchoutPoints: ['館體規模大，大型國際會議期間大廳辦理入住與早餐區較忙碌', '跨年 12/31 面 101 煙火房通常半年內即秒殺且價格高昂'],
+    roomTips: '選訂「101 景觀房」或加購「嘉賓軒（Grand Club）」避開 1 樓早餐排隊人潮。',
+    keywords: ['台北君悅', 'grand hyatt taipei', 'グランドハイアット台北', '그랜드 하얏트 타이베이']
+  },
+  {
+    id: 'hotel-citizenm-beimen',
+    name: '台北北門世民酒店',
+    enName: 'citizenM Taipei North Gate',
+    tier: 'boutique',
+    tierLabel: '🪟 荷蘭潮旅高空窗景',
+    zoneId: 'stay-dadaocheng',
+    city: '台北市',
+    region: 'north',
+    address: '中正區中華路一段 3 號',
+    station: '機捷 A1 台北車站步行 4 分 ‧ 捷運北門站步行 3 分',
+    airportRoute: '日間：機捷 A1 直達車 35 分＋步行 4 分即到｜深夜：國光 1819 北車下車步行 6 分',
+    priceRangeTwd: 'NT$ 3,400–5,900／晚',
+    ratingBenchmark: 'Agoda 8.8 ‧ Booking 8.8 ‧ Google 4.5★',
+    countries: ['US', 'EU', 'HK', 'SEA'],
+    flags: ['🇺🇸', '🇳🇱', '🇬🇧', '🇭🇰'],
+    whyForeignersLove: '荷蘭前衛科技潮牌亞洲首店！步行 4 分直通機捷 A1 與大稻埕／西門町交界，整片落地觀景窗＋全室 iPad 智慧調光＋24H 酒吧，歐美獨旅與數位遊牧最愛。',
+    praisePoints: ['距離機捷 A1 僅步行 4 分鐘，又能同時步行串聯西門町與大稻埕迪化街', '超高 CP 值大片落地窗河景／北門古蹟夜景，King Size 靠窗大床拍照超美', '全房透過 iPad 控制窗簾、燈色與冷氣，2 樓客廳風格交誼區適合遠距工作'],
+    watchoutPoints: ['品牌特色為「單一精巧房型（僅約 15 平方公尺）」，最多限住 2 位成人無法加床', '淋浴與洗手間採半透明霧面玻璃圓艙設計，較適合情侶或獨旅'],
+    roomTips: '自助報到機可自選樓層與朝向，強烈推薦挑選「20 樓以上面淡水河夕陽景觀房」。',
+    keywords: ['世民酒店', '北門世民', 'citizenm', 'シチズンm', '시티즌m']
+  },
+  {
+    id: 'hotel-dg-dadaocheng',
+    name: '大稻埕花園旅店',
+    enName: 'D.G. Hotel Taipei',
+    tier: 'boutique',
+    tierLabel: '🏡 迪化街老宅花園',
+    zoneId: 'stay-dadaocheng',
+    city: '台北市',
+    region: 'north',
+    address: '大同區迪化街一段 334 號',
+    station: '捷運大橋頭站 1 號出口步行 7 分',
+    airportRoute: '日間：機捷 A1 轉計程車 8 分｜大稻埕碼頭步行 10 分',
+    priceRangeTwd: 'NT$ 3,200–5,600／晚',
+    ratingBenchmark: 'Agoda 8.8 ‧ Booking 8.9 ‧ Google 4.5★',
+    countries: ['JP', 'US', 'EU', 'HK'],
+    flags: ['🇯🇵', '🇺🇸', '🇫🇷', '🇭🇰'],
+    whyForeignersLove: '藏身迪化街百年三進式閩南長屋中的南法鄉村花園旅店，1 樓就是透明玻璃屋早午餐咖啡廳，吸引無數日本與歐美文青專程入住體驗老台北慢生活。',
+    praisePoints: ['真實入住迪化街百年歷史街屋，早晨下樓就能逛南北貨、中藥行與永樂市場', '玻璃天井中庭與南法彩繪瓷磚極具特色，附設精緻手作早午餐', '離延三夜市與寧夏夜市都很近，深入體驗最道地的老城風味'],
+    watchoutPoints: ['距捷運站步行約 7–8 分鐘，夜間迪化街北段較安靜', '全館房間數稀少且具獨特格局，旺季須提前預訂'],
+    roomTips: '喜歡陽光與天井氛圍者，建議預訂「花園雙人房」或陽台房型。',
+    keywords: ['大稻埕花園旅店', 'd.g. hotel', 'dg hotel', '迪化街民宿']
+  },
+  {
+    id: 'hotel-grand-view-beitou',
+    name: '北投麗禧溫泉酒店',
+    enName: 'Grand View Resort Beitou',
+    tier: 'onsen',
+    tierLabel: '♨️ 北投頂級白磺名宿',
+    zoneId: 'stay-beitou',
+    city: '台北市',
+    region: 'north',
+    address: '北投區幽雅路 30 號',
+    station: '捷運北投站轉免費飯店專車 10 分直達',
+    airportRoute: '桃園機場預約專車約 55 分｜北投站每日固定免費接駁車直達門口',
+    priceRangeTwd: 'NT$ 13,500–22,000／晚',
+    ratingBenchmark: 'Agoda 9.2 ‧ Booking 9.3 ‧ Google 4.6★',
+    countries: ['HK', 'SEA', 'JP', 'US'],
+    flags: ['🇭🇰', '🇸🇬', '🇯🇵', '🇺🇸'],
+    whyForeignersLove: '北投區唯一的五星台式奢華溫泉度假飯店，坐擁大磺嘴第一口純淨白磺原湯、李祖原建築美學與米其林推薦雍翠庭，是港澳星馬與日本富豪客最愛泡湯殿堂。',
+    praisePoints: ['每間客房皆附寬敞冷熱雙池觀音石原湯泡湯池與陽台山景', '露天大眾風呂採挑高石板與原木設計，泉質乳白滑順且私密感極高', '半自助式台式／西式早餐水準頂尖，北投捷運站免費定時接駁超貼心'],
+    watchoutPoints: ['屬高單價頂級溫泉度假村，秋冬泡湯旺季週末常一房難求', '位處北投半山腰，晚餐建議直接於館內雍翠庭或歐陸餐廳享用'],
+    roomTips: '不住宿也可預約「獨立湯屋」或「露天風呂＋下午茶」，入住則大推雅緻山景房。',
+    keywords: ['北投麗禧', 'grand view resort beitou', 'グランドビューリゾート北投']
+  },
+  {
+    id: 'hotel-kagaya-beitou',
+    name: '日勝生加賀屋國際溫泉飯店',
+    enName: 'Radium Kagaya International Hotel',
+    tier: 'onsen',
+    tierLabel: '♨️ 日本百選管家溫泉',
+    zoneId: 'stay-beitou',
+    city: '台北市',
+    region: 'north',
+    address: '北投區光明路 236 號',
+    station: '捷運新北投站步行 5 分（緊鄰北投圖書館與溫泉博物館）',
+    airportRoute: '日間：北捷紅線直達新北投站步行 5 分｜桃園機場專車約 55 分',
+    priceRangeTwd: 'NT$ 11,500–19,500／晚',
+    ratingBenchmark: 'Agoda 8.8 ‧ Booking 8.9 ‧ Google 4.4★',
+    countries: ['HK', 'SEA', 'JP', 'KR'],
+    flags: ['🇭🇰', '🇸🇬', '🇲🇾', '🇯🇵'],
+    whyForeignersLove: '日本石川和倉溫泉名門加賀屋唯一海外直營館，純數寄屋建築工藝、和服管家奉茶款待與純正白磺溫泉，免搭接駁車即可漫步北投公園與地熱谷。',
+    praisePoints: ['地點就在北投公園正對面，步行即可參觀綠建築圖書館、溫泉博物館與地熱谷', '全館日式榻榻米和室與會席料理充滿儀式感，香港與星馬親子孝親最愛', '貼心提供花色浴衣租借體驗與專業管家迎賓奉茶'],
+    watchoutPoints: ['日式傳統建築隔音略遜現代鋼構飯店，館內走廊建議輕聲慢步', '一泊二食價格偏高，建議透過易遊網或 Agoda 搭配淡季專案'],
+    roomTips: '帶長輩或小孩推薦選「園景和洋標準套房」，既有床架又有榻榻米泡茶區。',
+    keywords: ['加賀屋', 'radium kagaya', 'kagaya taipei', '加賀屋北投']
+  },
+  {
+    id: 'hotel-jiufen-something-easy',
+    name: '九份山城逸境',
+    enName: 'Something Easy Inn Jiufen',
+    tier: 'boutique',
+    tierLabel: '🏮 九份絕美海景過夜王',
+    zoneId: 'stay-jiufen',
+    city: '新北市',
+    region: 'north',
+    address: '瑞芳區基山街 195 號',
+    station: '台鐵瑞芳站轉公車 788/965 或計程車 15 分',
+    airportRoute: '台北西門／北門搭 965 快速公車直達九份老街（約 65 分）',
+    priceRangeTwd: 'NT$ 3,600–6,500／晚',
+    ratingBenchmark: 'Agoda 9.4 ‧ Booking 9.5 ‧ Google 4.9★',
+    countries: ['JP', 'KR', 'US', 'HK'],
+    flags: ['🇯🇵', '🇰🇷', '🇺🇸', '🇭🇰'],
+    whyForeignersLove: '九份老街評分最高的頂級景觀民宿！獨享頂樓絕美基隆嶼海景露台、24H 免費膠囊咖啡與手工餅乾，讓外國旅人在夜間遊客散去後獨享靜謐紅燈籠山城。',
+    praisePoints: ['房內大片海景窗與頂樓觀景露台可一次收盡九份夕陽、漁火與清晨雲海', '入住即可避開白天觀光團人潮，享受清晨 07:00 無人的豎崎路紅燈籠階梯', '24H 免費迷你吧咖啡點心與細緻管家服務，Google 評價近滿分 4.9★'],
+    watchoutPoints: ['僅接待 12 歲以上房客（成人靜謐定位），且全館無電梯、位於老街階梯上段', '房數極少，建議提早 1–2 個月預訂，攜帶大行李建議先寄放台北車站／瑞芳站'],
+    roomTips: '首選「漫步／沐光海景陽台雙人房」，輕裝帶過夜小包上山最愜意。',
+    keywords: ['山城逸境', 'something easy inn', '九份民宿', '九份住宿']
+  },
+  {
+    id: 'hotel-cozzi-blu-taoyuan',
+    name: '和逸飯店・桃園館',
+    enName: 'COZZI Blu Taoyuan',
+    tier: 'value_biz',
+    tierLabel: '🦈 機捷 A18 紅眼親子首選',
+    zoneId: 'stay-taoyuan-qingpu',
+    city: '桃園市',
+    region: 'north',
+    address: '中壢區春德路 101 號',
+    station: '高鐵桃園站／機捷 A18 步行 8 分（連通華泰名品城＆Xpark）',
+    airportRoute: '日間：機捷 A12/A13 僅 17 分直達 A18｜深夜：桃園機場計程車 15 分鐘即達',
+    priceRangeTwd: 'NT$ 4,500–8,500／晚',
+    ratingBenchmark: 'Agoda 8.9 ‧ Booking 8.8 ‧ Google 4.4★',
+    countries: ['HK', 'SEA', 'JP', 'US'],
+    flags: ['🇭🇰', '🇸🇬', '🇲🇾', '🇯🇵'],
+    whyForeignersLove: '搭早班機或紅眼落地旅客的第一選擇！海洋主題設計連通日本橫濱八景島 Xpark 水族館、新光影城與華泰名品城 Outlet，回國前最後一晚瘋狂掃貨超順路。',
+    praisePoints: ['距桃園機場僅 15 分車程，紅眼班機落地免奔波進台北就能立刻舒眠', '室內空橋直通 Xpark 水族館與華泰名品城 Outlet，親子與購物族零耗時', '房間寬敞新穎、附獨立浴缸，還有船艙風格逸・市集自助餐與夜宿水族館企劃'],
+    watchoutPoints: ['離台北市區需搭高鐵 19 分或機捷 50 分，較適合首晚／末晚過境或桃園深度遊', '假日自助早餐人潮多，建議錯峰用餐'],
+    roomTips: '安排「回國前一晚入住」：白天逛華泰名品城＋Xpark，隔天早上 15 分鐘直奔桃園機場！',
+    keywords: ['和逸飯店桃園', 'cozzi blu', 'コッツィブルー', '코지 블루']
+  },
+  {
+    id: 'hotel-beacon-taichung',
+    name: '逢甲碧根行館',
+    enName: 'Beacon Hotel Taichung',
+    tier: 'value_biz',
+    tierLabel: '🍢 逢甲夜市正門口',
+    zoneId: 'stay-taichung-fengjia',
+    city: '台中市',
+    region: 'central',
+    address: '西屯區福星路 427 號',
+    station: '高鐵台中站轉公車 160 路直達逢甲大學站步行 2 分',
+    airportRoute: '台中清泉崗機場 RMQ 計程車 25 分｜高鐵台中站計程車 20 分',
+    priceRangeTwd: 'NT$ 2,300–4,500／晚',
+    ratingBenchmark: 'Agoda 8.6 ‧ Booking 8.5 ‧ Google 4.3★',
+    countries: ['HK', 'SEA', 'KR'],
+    flags: ['🇭🇰', '🇸🇬', '🇲🇾', '🇰🇷'],
+    whyForeignersLove: '香港與星馬旅客玩台中逢甲的指標商旅——下樓過個馬路就是逢甲夜市正核心，逛累直接把宵夜買回房吹冷氣享用，房價親民又乾淨。',
+    praisePoints: ['座落逢甲夜市第一排黃金地段，下樓 30 秒開吃明倫蛋餅與官芝霖大腸包小腸', '免費提供自助咖啡點心與貼心行李寄放，對星馬港自由行極友善', '房內空間方正明亮，CP 值遠勝同級市區商旅'],
+    watchoutPoints: ['週末夜晚樓下逢甲商圈熱鬧非凡，淺眠者建議備註高樓層非臨路房', '離台中火車站約 20 分車程，前往日月潭建議搭高鐵站台灣好行'],
+    roomTips: '預訂時備註「10 樓以上安靜房型」，既享夜市零距離又一夜好眠。',
+    keywords: ['碧根行館', 'beacon hotel taichung', '逢甲住宿']
+  },
+  {
+    id: 'hotel-uij-tainan',
+    name: '友愛街旅館',
+    enName: 'U.I.J Hotel & Hostel',
+    tier: 'boutique',
+    tierLabel: '📀 台南設計旅宿天花板',
+    zoneId: 'stay-tainan-westcentral',
+    city: '台南市',
+    region: 'south',
+    address: '中西區友愛街 115 巷 5 號',
+    station: '台鐵台南站計程車 8 分 ‧ 步行 3 分即達國華街與美術館二館',
+    airportRoute: '高鐵台南站轉免費高鐵快捷 H31 至建興國中站步行 5 分',
+    priceRangeTwd: 'NT$ 1,200（青旅）–5,800（設計房）／晚',
+    ratingBenchmark: 'Agoda 9.3 ‧ Booking 9.4 ‧ Google 4.7★',
+    countries: ['JP', 'US', 'HK', 'EU'],
+    flags: ['🇯🇵', '🇺🇸', '🇭🇰', '🇪🇺'],
+    whyForeignersLove: '日本雜誌《BRUTUS》與歐美設計媒體爭相報導的台南必住潮旅！結合 24H 粅粅書房、黑膠唱片室、工業風露台廚房與 Aesop 沐浴備品，走 3 分鐘就是國華街美食天堂。',
+    praisePoints: ['每間客房皆配黑膠唱盤與精選唱片＋Aesop 備品，質感完勝國際連鎖五星', '3 樓大共享廚房與露天陽台氣氛超棒，同時提供背包客床位與獨立客房', '下樓步行 3 分即達台南美術館二館、林百貨、友愛街牛肉湯與國華街小吃'],
+    watchoutPoints: ['週末與連假極難訂房，建議提早 1–2 個月透過 Agoda／易遊網／官網比價', '部分經典房型不含早餐，但台南正門外就是滿滿牛肉湯與鹹粥早餐戰區'],
+    roomTips: '入住時別忘了去 1 樓 24H 書房挑選喜歡的黑膠回房播放，並預留清晨去喝牛肉湯！',
+    keywords: ['友愛街旅館', 'u.i.j', 'uij hotel', '友愛街ホテル']
+  },
+  {
+    id: 'hotel-intercontinental-kaohsiung',
+    name: '高雄洲際酒店',
+    enName: 'InterContinental Kaohsiung',
+    tier: 'luxury',
+    tierLabel: '🌊 亞灣區國際奢華新星',
+    zoneId: 'stay-kaohsiung-pier2',
+    city: '高雄市',
+    region: 'south',
+    address: '前鎮區新光路 33 號',
+    station: '高捷紅線三多商圈站步行 5 分 ‧ 輕軌高雄展覽館站步行 6 分',
+    airportRoute: '高雄小港國際機場 KHH 搭高捷紅線直達僅 15 分鐘（免換車！）',
+    priceRangeTwd: 'NT$ 6,500–12,500／晚',
+    ratingBenchmark: 'Agoda 9.2 ‧ Booking 9.2 ‧ Google 4.6★',
+    countries: ['HK', 'SEA', 'JP', 'US'],
+    flags: ['🇭🇰', '🇸🇬', '🇯🇵', '🇺🇸'],
+    whyForeignersLove: 'IHG 集團在南台灣的奢華地標，距離高雄小港機場搭紅線捷運僅 15 分鐘！客房配備小美犀智慧語音、Byredo 備品與高雄港灣高空景觀，演唱會與星馬港澳客首選。',
+    praisePoints: ['小港機場 KHH 紅線 4 站免換車直達三多商圈，國際班機進出高雄最省時', '全室 Byredo 頂級備品、Dyson 吹風機與智慧語音管家，硬體規格全台前段班', '步行搭輕軌 10 分直達駁二藝術特區與大港橋，館內湛露中餐廳與 SEEDS 早餐大獲好評'],
+    watchoutPoints: ['高雄世運主場館舉辦國際巨星演唱會週末一房難求且房價倍增', '港景視野集中於高樓層，建議預訂豪華港景房'],
+    roomTips: '從香港／日本／新加坡直飛小港機場（KHH）時入住此館，下機 30 分內就能開泡港景浴缸！',
+    keywords: ['高雄洲際', 'intercontinental kaohsiung', 'インターコンチネンタル高雄']
+  }
+];
+
+function buildHotelOtaLinks(h) {
+  const qZh = `${h.name} ${h.city}`;
+  const qEn = `${h.enName} ${h.city === '台北市' ? 'Taipei' : h.city}`;
+  return {
+    agoda: `https://www.agoda.com/zh-tw/search?textToSearch=${encodeURIComponent(h.enName || h.name)}`,
+    eztravel: `https://hotel.eztravel.com.tw/domestic/keywords?keywords=${encodeURIComponent(h.name)}`,
+    booking: `https://www.booking.com/searchresults.zh-tw.html?ss=${encodeURIComponent(qEn)}`,
+    trip: `https://tw.trip.com/hotels/list?keyword=${encodeURIComponent(h.name)}`,
+    rakuten: `https://www.google.com/search?q=${encodeURIComponent('site:travel.rakuten.co.jp ' + h.name)}`,
+    googleMaps: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(qZh)}`
+  };
+}
+
+function buildHotelShowcase(posts = []) {
+  const safePosts = Array.isArray(posts) ? posts : [];
+  return FOREIGNER_HOTEL_SHOWCASE.map((h) => {
+    const matchedPostIds = [];
+    const seenAuthors = new Set();
+    for (const p of safePosts) {
+      const hay = `${p.title || ''} ${p.text || ''} ${p.translatedText || ''}`.toLowerCase();
+      const hit = (h.keywords || []).some((kw) => kw && hay.includes(String(kw).toLowerCase()));
+      if (hit) {
+        const aKey = String(p.author?.id || p.author?.handle || p.id || '').toLowerCase();
+        if (aKey && seenAuthors.has(aKey)) continue;
+        if (aKey) seenAuthors.add(aKey);
+        if (p.id) matchedPostIds.push(p.id);
+      }
+    }
+    return {
+      ...h,
+      otaLinks: buildHotelOtaLinks(h),
+      liveMentions: matchedPostIds.length,
+      matchedPostIds: matchedPostIds.slice(0, 6)
+    };
+  });
+}
+
+function buildOtaReviewPulse(posts = [], hotelShowcase = []) {
+  const safePosts = Array.isArray(posts) ? posts : [];
+  const stayPosts = safePosts.filter((p) => p.category === 'stay' || p.otaPlatform || p.forumCountry === 'OTA_STAY');
+  const countMatch = (re) => stayPosts.filter((p) => re.test(`${p.otaPlatform || ''} ${p.sourceLabel || ''} ${p.forumSite || ''} ${p.title || ''} ${p.text || ''}`)).length;
+
+  const platforms = [
+    {
+      id: 'agoda',
+      name: 'Agoda 台灣住宿實評',
+      icon: '🛎️',
+      strength: '日／韓／東南亞自由行住客評價最海量，即時降價與無窗房提醒最透明',
+      liveCount: countMatch(/agoda|아고다/i),
+      url: 'https://www.agoda.com/zh-tw/city/taipei-tw.html',
+      searchPrefix: 'https://www.agoda.com/zh-tw/search?textToSearch='
+    },
+    {
+      id: 'eztravel',
+      name: '易遊網 ezTravel 台灣旅宿',
+      icon: '✈️',
+      strength: '台灣年度「最美飯店」票選、高鐵聯票加購與在地星級飯店早鳥專案最齊全',
+      liveCount: countMatch(/易遊網|eztravel/i),
+      url: 'https://hotel.eztravel.com.tw/domestic',
+      searchPrefix: 'https://hotel.eztravel.com.tw/domestic/keywords?keywords='
+    },
+    {
+      id: 'booking',
+      name: 'Booking.com 國際住客評分',
+      icon: '🛏️',
+      strength: '歐美、澳紐與香港獨旅實住長篇評價最多，清潔度／地點／Wi-Fi 分項評分精準',
+      liveCount: countMatch(/booking\.com|國際訂房評測/i),
+      url: 'https://www.booking.com/country/tw.zh-tw.html',
+      searchPrefix: 'https://www.booking.com/searchresults.zh-tw.html?ss='
+    },
+    {
+      id: 'trip',
+      name: 'Trip.com 台灣熱門飯店榜',
+      icon: '🧳',
+      strength: '港澳、韓國與新加坡旅客口碑榜單更新快，內建真實住客房型實拍與退改彈性',
+      liveCount: countMatch(/trip\.com|港客宿評|runhotel/i),
+      url: 'https://tw.trip.com/hotels/list?city=617',
+      searchPrefix: 'https://tw.trip.com/hotels/list?keyword='
+    },
+    {
+      id: 'rakuten',
+      name: '樂天旅遊／note.com 日客宿評',
+      icon: '🏮',
+      strength: '日本旅客對免治馬桶、浴缸、日語櫃檯、插座與早餐水準的極致挑剔實測報告',
+      liveCount: countMatch(/楽天|樂天|note\.com.*ホテル|台北飯店實住/i),
+      url: 'https://travel.rakuten.co.jp/kaigai/taiwan/taipei/',
+      searchPrefix: 'https://www.google.com/search?q=site:travel.rakuten.co.jp+'
+    },
+    {
+      id: 'google',
+      name: 'Google 地圖最新實拍評論',
+      icon: '🗺️',
+      strength: '依「最新排序」可即時揪出近期整修噪音、冷氣異味或剛翻新完成的真實房況',
+      liveCount: stayPosts.length,
+      url: 'https://www.google.com/maps/search/?api=1&query=Taipei+best+hotels',
+      searchPrefix: 'https://www.google.com/maps/search/?api=1&query='
+    }
+  ];
+
+  const recentReviews = stayPosts
+    .slice()
+    .sort((a, b) => (Date.parse(b.createdAt || '') || 0) - (Date.parse(a.createdAt || '') || 0))
+    .slice(0, 12)
+    .map((p) => ({
+      id: p.id,
+      title: p.title || (p.text || '').slice(0, 80),
+      translatedText: p.translatedText || '',
+      platform: p.otaPlatform || p.sourceLabel || p.forumSite || '住宿實評',
+      flag: p.langFlag || '🏨',
+      createdAt: p.createdAt,
+      url: p.url
+    }));
+
+  return {
+    totalStayPosts: stayPosts.length,
+    totalShowcaseHotels: hotelShowcase.length,
+    platforms,
+    recentReviews,
+    honestNote: 'Agoda、易遊網、Booking.com 等商業訂房網站採動態登入與反爬蟲防護，本頁透過合法公開 RSS／新聞索引即時聚合最新住宿評測與榜單，並於每間飯店提供六大訂房網一鍵直連，點擊即可直看即時房價與最新住客評論。'
+  };
+}
+
+// ============================================================================
 // 六、主整合函式 (buildForeignPulseIntel) 與 HTTP Handler (handleIntelApi)
 // ============================================================================
 
@@ -5529,6 +6186,8 @@ async function buildForeignPulseIntel(options = {}) {
 
   const northernHub = buildNorthernHub(flights, taipeiWeather, posts, spots, activeSlot, nowMs);
   const stayZones = enrichStayZones(posts, spots);
+  const hotelShowcase = buildHotelShowcase(posts);
+  const otaReviewPulse = buildOtaReviewPulse(posts, hotelShowcase);
   const foodHotspots = enrichFoodHotspots(posts, spots);
   const favoriteShops = buildForeignerFavoriteShops(posts);
   const nowAndNext = buildNowAndNext({
@@ -5565,6 +6224,8 @@ async function buildForeignPulseIntel(options = {}) {
     nowAndNext,
     northernHub,
     stayZones,
+    hotelShowcase,
+    otaReviewPulse,
     foodHotspots,
     favoriteShops,
     deepTaiwan

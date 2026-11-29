@@ -1236,6 +1236,7 @@
 
     const forumCountry = String(raw.forumCountry || '').trim().toUpperCase();
     const forumSite = String(raw.forumSite || '').trim();
+    const otaPlatform = String(raw.otaPlatform || '').trim();
     const customPlatformLabel = platform === 'forum' && raw.sourceLabel
       ? String(raw.sourceLabel).trim()
       : pMeta.label;
@@ -1252,6 +1253,7 @@
       platformCss: pMeta.css,
       forumCountry,
       forumSite,
+      otaPlatform,
       title: cleanTitle,
       category: catInfo.primary,
       categories: catInfo.list,
@@ -3380,6 +3382,8 @@
         };
 
     const favoriteShops = Array.isArray(src.favoriteShops) ? src.favoriteShops : [];
+    const hotelShowcase = Array.isArray(src.hotelShowcase) ? src.hotelShowcase : [];
+    const otaReviewPulse = src.otaReviewPulse && typeof src.otaReviewPulse === 'object' ? src.otaReviewPulse : null;
     const flightTimeline = (Array.isArray(rawNN.flightTimeline) && rawNN.flightTimeline.length > 0)
       ? rawNN.flightTimeline.map((x) => {
           const dir = x.dir === 'out' ? 'out' : 'in';
@@ -3399,6 +3403,8 @@
       foodZones,
       favoriteShops,
       stayZones,
+      hotelShowcase,
+      otaReviewPulse,
       searchDemand: { googleSuggest, suggestIsLive, wikiTrends, upcomingHolidays },
       deepTaiwan
     };
@@ -3443,6 +3449,9 @@
       this.shopQuery = '';
       this.stayRegion = 'all';
       this.stayCountry = 'all';
+      this.hotelTier = 'all';
+      this.hotelQuery = '';
+      this.stayOtaFilter = 'all';
       this.demandCountry = 'all';
       this.demandCategory = 'all';
       this.deepRegion = 'all';
@@ -3869,6 +3878,12 @@
           cls: 'is-photo',
           title: '🖼️ 旅人現場實拍高畫質燈箱',
           subtitle: '支援鍵盤左右方向鍵切換上下張照片'
+        },
+        {
+          id: 'fpDetailModal',
+          cls: '',
+          title: '🔎 旅人深度情報解析',
+          subtitle: '完整雙語原文、優缺點實評、六大訂房網與即時關聯動態'
         }
       ];
 
@@ -3900,7 +3915,7 @@
     }
 
     _syncBodyModalLock() {
-      const anyOpen = ['fpSpotModal', 'fpAuthorModal', 'fpPhotoModal', 'fpByokModal']
+      const anyOpen = ['fpSpotModal', 'fpAuthorModal', 'fpPhotoModal', 'fpByokModal', 'fpDetailModal']
         .some((id) => document.getElementById(id)?.classList.contains('active'));
       document.body.classList.toggle('fp-modal-open', anyOpen);
     }
@@ -3938,7 +3953,7 @@
 
     // 供 Escape 鍵與 Android MainActivity.kt 返回鍵依序呼叫
     closeActiveModal() {
-      const order = ['fpPhotoModal', 'fpByokModal', 'fpAuthorModal', 'fpSpotModal'];
+      const order = ['fpPhotoModal', 'fpByokModal', 'fpDetailModal', 'fpAuthorModal', 'fpSpotModal'];
       for (let i = 0; i < order.length; i++) {
         const el = document.getElementById(order[i]);
         if (el && el.classList.contains('active')) {
@@ -4005,6 +4020,9 @@
         } else if (t.id === 'fpShopSearchInput') {
           this.shopQuery = String(t.value || '');
           this._updateFavoriteShopsInPlace();
+        } else if (t.id === 'fpHotelSearchInput') {
+          this.hotelQuery = String(t.value || '');
+          this._updateHotelShowcaseInPlace();
         }
       });
       root.addEventListener('change', (ev) => {
@@ -4265,7 +4283,7 @@
           this.filters.forumCountry = 'all';
           this.filters.region = 'all';
           this.filters.category = 'all';
-          this.filters.spot = 'all';
+          this.filters.spotId = '';
           this.filters.query = '';
           this.filters.neighborhoodId = '';
           this.filters.onlyWithSpots = false;
@@ -4309,8 +4327,9 @@
         }
         case 'shop-jump-posts': {
           const kw = String(el.getAttribute('data-kw') || '').trim();
+          this._closeModal('fpDetailModal');
           this.filters.query = kw;
-          this.filters.spot = 'all';
+          this.filters.spotId = '';
           this.filters.region = 'all';
           this.filters.lang = 'all';
           this.filters.category = 'all';
@@ -4338,9 +4357,19 @@
           break;
         }
         case 'jump-favorite-shops': {
+          this._closeModal('fpDetailModal');
           this.switchSubView('food');
           setTimeout(() => {
             const sec = document.getElementById('fpFavShopsSection');
+            if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 80);
+          break;
+        }
+        case 'jump-hotel-showcase': {
+          this._closeModal('fpDetailModal');
+          this.switchSubView('stay');
+          setTimeout(() => {
+            const sec = document.getElementById('fpHotelShowcaseSection');
             if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
           }, 80);
           break;
@@ -4353,6 +4382,58 @@
           this.stayCountry = el.getAttribute('data-val') || 'all';
           this._renderStayView();
           break;
+        case 'hotel-tier':
+          this.hotelTier = el.getAttribute('data-val') || 'all';
+          this._renderStayView();
+          break;
+        case 'hotel-clear-search': {
+          this.hotelQuery = '';
+          const hinp = document.getElementById('fpHotelSearchInput');
+          if (hinp) hinp.value = '';
+          this._updateHotelShowcaseInPlace();
+          break;
+        }
+        case 'stay-ota-filter': {
+          const val = el.getAttribute('data-val') || 'all';
+          this.stayOtaFilter = this.stayOtaFilter === val ? 'all' : val;
+          this._renderStayView();
+          setTimeout(() => {
+            const feedSec = document.getElementById('fpStayReviewsSection');
+            if (feedSec) feedSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 80);
+          break;
+        }
+        case 'open-post-detail': {
+          const pid = el.getAttribute('data-post-id');
+          if (pid) this.openPostDetailModal(pid);
+          break;
+        }
+        case 'open-hotel-detail': {
+          const hid = el.getAttribute('data-hotel-id');
+          if (hid) this.openHotelDetailModal(hid);
+          break;
+        }
+        case 'open-stay-zone-detail': {
+          const zid = el.getAttribute('data-zone-id');
+          if (zid) this.openStayZoneDetailModal(zid);
+          break;
+        }
+        case 'open-shop-detail': {
+          const sid = el.getAttribute('data-shop-id');
+          if (sid) this.openShopDetailModal(sid);
+          break;
+        }
+        case 'open-flight-detail': {
+          const fno = el.getAttribute('data-flight-no') || '';
+          const fdir = el.getAttribute('data-flight-dir') || 'in';
+          if (fno) this.openFlightDetailModal(fno, fdir);
+          break;
+        }
+        case 'open-forum-detail': {
+          const cc = el.getAttribute('data-cc') || 'OTA_STAY';
+          this.openForumDetailModal(cc);
+          break;
+        }
         case 'demand-country':
           this.demandCountry = el.getAttribute('data-val') || 'all';
           this._renderDemandView();
@@ -4710,8 +4791,9 @@
         case 'open-spot': {
           const spotId = el.getAttribute('data-spot-id');
           if (spotId) {
-            // 若從照片燈箱內點景點膠囊，先關閉燈箱避免 z-index 遮住景點彈窗
+            // 若從照片燈箱或深度詳情窗內點景點膠囊，先關閉外層視窗避免 z-index 遮住景點彈窗
             this._closeModal('fpPhotoModal');
+            this._closeModal('fpDetailModal');
             this.openSpotModal(spotId);
           }
           break;
@@ -4721,6 +4803,7 @@
           const matched = TAIWAN_SPOTS_CATALOG.find((s) => s.name.includes(name) || name.includes(s.name));
           if (matched) {
             this._closeModal('fpPhotoModal');
+            this._closeModal('fpDetailModal');
             this.openSpotModal(matched.id);
           }
           break;
@@ -4733,7 +4816,10 @@
         case 'open-author': {
           const postId = el.getAttribute('data-post-id');
           const post = this.postsById.get(postId);
-          if (post) this.openAuthorFootprint(post.author, post);
+          if (post) {
+            this._closeModal('fpDetailModal');
+            this.openAuthorFootprint(post.author, post);
+          }
           break;
         }
         case 'translate-post': {
@@ -5799,18 +5885,23 @@
       bar.innerHTML = `
         <div class="fp-forum-strip-head">
           <div class="fp-forum-strip-title">
-            <span>💬 各國當地熱門旅遊論壇 ＆ 在地遊記直擊</span>
-            <span class="fp-feed-count-badge">${forumPosts.length} 則即時遊記</span>
+            <span>💬 各國當地熱門旅遊論壇 ＆ 住宿訂房網實評直擊</span>
+            <span class="fp-feed-count-badge">${forumPosts.length} 則即時遊記＆宿評</span>
           </div>
-          <button type="button" class="fp-btn fp-btn-sm fp-forum-dir-btn fp-focusable" tabindex="0" data-fp-action="open-forums-directory">
-            🌐 ${dirs.length} 區論壇直達入口 →
-          </button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="fp-btn fp-btn-sm fp-btn-primary fp-focusable" tabindex="0" data-fp-action="open-forum-detail" data-cc="${escapeHtml(this.filters.forumCountry && this.filters.forumCountry !== 'all' ? this.filters.forumCountry : 'OTA_STAY')}">
+              🔎 展開論壇＆訂房實評明細
+            </button>
+            <button type="button" class="fp-btn fp-btn-sm fp-forum-dir-btn fp-focusable" tabindex="0" data-fp-action="open-forums-directory">
+              🌐 ${dirs.length} 區直達入口 →
+            </button>
+          </div>
         </div>
         <div class="fp-forum-chips-scroll">
           <button type="button" class="fp-forum-chip fp-focusable ${this.filters.platform === 'forum' && this.filters.forumCountry === 'all' ? 'active' : ''}" tabindex="0"
             data-fp-action="filter-forum-country" data-val="all">
             <span class="fp-fc-flag">🌏</span>
-            <span class="fp-fc-main"><strong>全部各國論壇</strong><small>note.com・FlyAgain・VnExpress・TaiwanObsessed</small></span>
+            <span class="fp-fc-main"><strong>全部各國論壇＆訂房網</strong><small>Agoda・易遊網・note.com・RunHotel・Forumosa・歐澳</small></span>
             <span class="fp-fc-cnt">${forumPosts.length}</span>
           </button>
           ${dirs.map((d) => {
@@ -6256,7 +6347,7 @@
       const showOrig = this.displayMode !== 'zh' || !p.textZh;
 
       const titleHtml = hasTitle
-        ? `<h3 class="fp-post-title">${escapeHtml(p.title)}</h3>`
+        ? `<h3 class="fp-post-title is-clickable" tabindex="0" role="button" data-fp-action="open-post-detail" data-post-id="${safePostId}" title="點擊展開完整雙語內容與深度分析">${escapeHtml(p.title)}</h3>`
         : '';
 
       const zhBlockHtml = showZh
@@ -6309,6 +6400,11 @@
       const cm = CATEGORY_META[p.category] || CATEGORY_META.general;
       const platFilterVal = (p.platform === 'news' || p.platform === 'reddit') ? 'media' : p.platform;
 
+      const otaBadgeHtml = p.otaPlatform
+        ? `<span class="fp-ota-pill">🏨 ${escapeHtml(p.otaPlatform)}</span>`
+        : '';
+      const detailBtnHtml = `<button type="button" class="fp-btn fp-btn-sm fp-btn-detail fp-focusable" tabindex="0" data-fp-action="open-post-detail" data-post-id="${safePostId}" title="點擊展開完整雙語原文、關聯飯店與深度解析">🔎 詳情</button>`;
+
       return `
         <article class="fp-post-card" data-post-id="${safePostId}">
           <div class="fp-post-header">
@@ -6322,6 +6418,7 @@
                 <button type="button" class="fp-platform-badge is-clickable ${p.platformCss}" data-fp-action="filter-platform" data-val="${escapeHtml(platFilterVal)}" title="篩選此來源平台">${p.platformIcon ? p.platformIcon + ' ' : ''}${escapeHtml(p.platformLabel)}</button>
                 <button type="button" class="fp-lang-badge is-clickable" data-fp-action="filter-lang" data-val="${escapeHtml(p.langGroup)}" title="篩選此語系旅人">${platHasFlag ? '' : (p.flag + ' ')}${escapeHtml(p.langLabel)}</button>
                 <button type="button" class="fp-cat-badge is-clickable ${cm.css}" data-fp-action="filter-category" data-val="${escapeHtml(p.category)}" title="篩選此旅遊主題">${cm.icon} ${escapeHtml(cm.label)}</button>
+                ${otaBadgeHtml}
               </div>
             </div>
           </div>
@@ -6339,6 +6436,7 @@
           ${metricsArr.length > 0 ? `<div class="fp-post-metrics">${metricsArr.map((m) => `<span>${escapeHtml(m)}</span>`).join('')}</div>` : ''}
 
           <div class="fp-post-footer">
+            ${detailBtnHtml}
             ${trackBtnHtml}
             ${translateBtnHtml}
             ${bookmarkBtnHtml}
@@ -7227,6 +7325,518 @@
     }
 
     /* ==========================================================================
+     * 十六A、全物件「點擊看最細節」深度情報彈窗系統 (#fpDetailModal)
+     * 支援：貼文全文解析 / TOP 24 飯店優缺點＆六大訂房網 / 住宿熱區 / 32 名店攻略 / 國際航班通關推演 / 跨國論壇即時明細
+     * ========================================================================== */
+    _setDetailModal(title, subtitle, bodyHtml) {
+      const tEl = document.getElementById('fpDetailModalTitle');
+      const sEl = document.getElementById('fpDetailModalSubtitle');
+      const bEl = document.getElementById('fpDetailModalBody');
+      if (tEl) tEl.textContent = String(title || '🔎 深度情報解析');
+      if (sEl) sEl.textContent = String(subtitle || '');
+      if (bEl) {
+        bEl.innerHTML = bodyHtml;
+        bEl.scrollTop = 0;
+      }
+      this._openModal('fpDetailModal');
+    }
+
+    openPostDetailModal(postId) {
+      const p = this.postsById.get(postId);
+      if (!p) {
+        showToastMsg('找不到該則貼文資料，請重新整理後再試', 'warning');
+        return;
+      }
+      const cm = CATEGORY_META[p.category] || CATEGORY_META.general;
+      const safePostUrl = sanitizeHttpUrl(p.url);
+      const safeProfileUrl = sanitizeHttpUrl(p.author?.profileUrl);
+      const isSaved = this.bookmarks.has(p.id);
+
+      // 自動比對貼文中提及的名店與飯店，提供跨物件一鍵跳轉
+      const hayLow = `${p.title || ''} ${p.text || ''} ${p.textZh || ''}`.toLowerCase();
+      const matchedHotels = (this.intel?.hotelShowcase || []).filter((h) =>
+        (h.keywords || []).some((kw) => kw && hayLow.includes(String(kw).toLowerCase()))
+      ).slice(0, 3);
+      const matchedShops = (this.intel?.favoriteShops || []).filter((s) =>
+        (s.keywords || []).some((kw) => kw && hayLow.includes(String(kw).toLowerCase()))
+      ).slice(0, 3);
+
+      // 找出同景點或同語系最新 3 則關聯動態
+      const spotIdSet = new Set((p.spots || []).map((s) => s.id));
+      const relatedPosts = this.posts
+        .filter((other) => other.id !== p.id && (
+          (spotIdSet.size > 0 && other.spots.some((s) => spotIdSet.has(s.id))) ||
+          (p.category !== 'general' && other.category === p.category && other.langGroup === p.langGroup)
+        ))
+        .slice(0, 3);
+
+      const photosHtml = p.images.length > 0
+        ? `<div class="fp-detail-photos">
+            ${p.images.map((im, idx) => `
+              <button type="button" class="fp-detail-photo-btn fp-focusable" tabindex="0" data-fp-action="open-photo" data-post-id="${escapeHtml(p.id)}" data-photo-idx="${idx}">
+                <img src="${escapeHtml(resolveImageUrl(im.url || im.thumb, false))}" alt="${escapeHtml(im.alt || p.author.name)}" referrerpolicy="no-referrer" loading="lazy" />
+              </button>
+            `).join('')}
+          </div>`
+        : '';
+
+      const html = `
+        <div class="fp-detail-stack">
+          <div class="fp-detail-badges">
+            <span class="fp-platform-badge ${p.platformCss}">${p.platformIcon ? p.platformIcon + ' ' : ''}${escapeHtml(p.platformLabel)}</span>
+            <span class="fp-lang-badge">${escapeHtml(p.flag)} ${escapeHtml(p.langLabel)}</span>
+            <span class="fp-cat-badge ${cm.css}">${cm.icon} ${escapeHtml(cm.label)}</span>
+            ${p.otaPlatform ? `<span class="fp-ota-pill">🏨 ${escapeHtml(p.otaPlatform)}</span>` : ''}
+            <span class="fp-detail-time">🕒 台灣時間 ${escapeHtml(formatTaiwanDateTime(p.timestampMs))}（${escapeHtml(formatRelativeTime(p.timestampMs))}）</span>
+          </div>
+
+          <div class="fp-detail-meta-bar">
+            <div>
+              <strong>👤 作者／媒體：</strong>${escapeHtml(p.author?.name || '國際旅人')}
+              ${p.author?.handle && p.author.handle !== p.author.name ? `<span style="color:var(--text-muted);margin-left:6px;">${escapeHtml(p.author.handle)}</span>` : ''}
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:0.78rem;color:var(--text-secondary);">
+              ${p.metrics.likes > 0 ? `<span>❤️ ${p.metrics.likes} 讚</span>` : ''}
+              ${p.metrics.reposts > 0 ? `<span>🔁 ${p.metrics.reposts} 轉推</span>` : ''}
+              ${p.metrics.replies > 0 ? `<span>💬 ${p.metrics.replies} 回覆</span>` : ''}
+              <span>📍 偵測區域：${escapeHtml(p.region === 'north' ? '北部' : (p.region === 'central' ? '中部' : (p.region === 'south' ? '南部' : (p.region === 'east' ? '東部' : '全台'))))}</span>
+            </div>
+          </div>
+
+          ${photosHtml}
+
+          ${p.textZh ? `
+            <div class="fp-detail-card is-zh">
+              <div class="fp-detail-card-head">🇹🇼 繁體中文（台灣）完整翻譯</div>
+              <div class="fp-detail-fulltext">${escapeHtml(p.textZh)}</div>
+            </div>
+          ` : `
+            <div class="fp-detail-card" id="fpDetailZhBox">
+              <div class="fp-detail-card-head" style="display:flex;justify-content:space-between;align-items:center;">
+                <span>🇹🇼 繁體中文翻譯</span>
+                <button type="button" class="fp-btn fp-btn-sm fp-btn-primary fp-focusable" tabindex="0"
+                  data-fp-action="translate-inline" data-target-id="fpDetailZhResult" data-src-lang="${escapeHtml(p.lang || 'auto')}" data-raw-text="${escapeHtml(p.text || p.title || '')}">✨ 立即即時翻譯</button>
+              </div>
+              <div id="fpDetailZhResult" class="fp-detail-fulltext" style="color:var(--text-muted);">尚未預先翻譯，點擊上方按鈕即可即時轉為繁體中文（台灣）。</div>
+            </div>
+          `}
+
+          <div class="fp-detail-card">
+            <div class="fp-detail-card-head">📝 原始外文／原文完整內容</div>
+            ${p.title ? `<div style="font-weight:800;font-size:0.95rem;margin-bottom:6px;">${escapeHtml(p.title)}</div>` : ''}
+            <div class="fp-detail-fulltext">${escapeHtml(p.text || p.title || '(僅實拍圖片貼文)')}</div>
+          </div>
+
+          ${(p.spots.length > 0 || matchedHotels.length > 0 || matchedShops.length > 0) ? `
+            <div class="fp-detail-card">
+              <div class="fp-detail-card-head">🔗 貼文偵測台灣地標、飯店與名店（點擊展開深度情報）</div>
+              <div class="fp-detail-chips">
+                ${p.spots.map((sp) => `<button type="button" class="fp-spot-chip fp-focusable" tabindex="0" data-fp-action="open-spot" data-spot-id="${escapeHtml(sp.id)}">📍 景點：${escapeHtml(sp.name)}</button>`).join('')}
+                ${matchedHotels.map((h) => `<button type="button" class="fp-zone-link is-detail-btn fp-focusable" tabindex="0" data-fp-action="open-hotel-detail" data-hotel-id="${escapeHtml(h.id)}">🏨 飯店：${escapeHtml(h.name)}</button>`).join('')}
+                ${matchedShops.map((s) => `<button type="button" class="fp-zone-link is-detail-btn fp-focusable" tabindex="0" data-fp-action="open-shop-detail" data-shop-id="${escapeHtml(s.id)}">☕ 名店：${escapeHtml(s.name.split('（')[0])}</button>`).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          <div class="fp-detail-actions">
+            ${p.author?.trackable ? `<button type="button" class="fp-btn fp-btn-sm fp-btn-footprint fp-focusable" tabindex="0" data-fp-action="open-author" data-post-id="${escapeHtml(p.id)}">🌍 追蹤作者世界動向</button>` : ''}
+            <button type="button" class="fp-btn fp-btn-sm fp-btn-bookmark ${isSaved ? 'is-bookmarked' : ''} fp-focusable" tabindex="0" data-fp-action="toggle-bookmark" data-post-id="${escapeHtml(p.id)}">${isSaved ? '⭐ 已收藏' : '☆ 收藏貼文'}</button>
+            <button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="copy-post-summary" data-post-id="${escapeHtml(p.id)}">📋 複製雙語摘要</button>
+            ${safeProfileUrl ? `<a class="fp-btn fp-btn-sm fp-focusable" tabindex="0" href="${escapeHtml(safeProfileUrl)}" target="_blank" rel="noopener noreferrer">👤 作者頁面</a>` : ''}
+            ${safePostUrl ? `<a class="fp-btn fp-btn-sm fp-btn-primary fp-focusable" tabindex="0" href="${escapeHtml(safePostUrl)}" target="_blank" rel="noopener noreferrer">↗ 前往原始來源文章</a>` : ''}
+          </div>
+
+          ${relatedPosts.length > 0 ? `
+            <div class="fp-detail-card">
+              <div class="fp-detail-card-head">📚 同地標／同主題最新延伸動態（點擊切換檢視）</div>
+              <div class="fp-detail-rel-list">
+                ${relatedPosts.map((rp) => `
+                  <button type="button" class="fp-detail-rel-item fp-focusable" tabindex="0" data-fp-action="open-post-detail" data-post-id="${escapeHtml(rp.id)}">
+                    <span>${escapeHtml(rp.flag)} <strong>${escapeHtml(rp.author?.name || '')}</strong> ‧ ${escapeHtml(formatRelativeTime(rp.timestampMs))}</span>
+                    <div class="fp-detail-rel-txt">${escapeHtml((rp.textZh || rp.title || rp.text || '').slice(0, 95))}</div>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      this._setDetailModal(
+        `🔎 ${p.title ? p.title.slice(0, 48) : `${p.author?.name || '國際旅人'} 台灣即時動態`}`,
+        `${p.platformLabel} ‧ ${p.flag} ${p.langLabel} ‧ ${formatTaiwanDateTime(p.timestampMs)}`,
+        html
+      );
+    }
+
+    openHotelDetailModal(hotelId) {
+      const h = (this.intel?.hotelShowcase || []).find((x) => x.id === hotelId);
+      if (!h) {
+        showToastMsg('找不到該飯店資料', 'warning');
+        return;
+      }
+      const ota = h.otaLinks || {};
+      const safeAgoda = sanitizeHttpUrl(ota.agoda || `https://www.agoda.com/zh-tw/search?textToSearch=${encodeURIComponent(h.enName || h.name)}`);
+      const safeEz = sanitizeHttpUrl(ota.eztravel || `https://hotel.eztravel.com.tw/domestic/keywords?keywords=${encodeURIComponent(h.name)}`);
+      const safeBk = sanitizeHttpUrl(ota.booking || `https://www.booking.com/searchresults.zh-tw.html?ss=${encodeURIComponent(h.enName || h.name)}`);
+      const safeTrip = sanitizeHttpUrl(ota.trip || `https://tw.trip.com/hotels/list?keyword=${encodeURIComponent(h.name)}`);
+      const safeRakuten = sanitizeHttpUrl(ota.rakuten || `https://www.google.com/search?q=${encodeURIComponent('site:travel.rakuten.co.jp ' + h.name)}`);
+      const safeGm = sanitizeHttpUrl(ota.googleMaps || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(h.name + ' ' + h.city)}`);
+
+      const zone = (this.intel?.stayZones || []).find((z) => z.id === h.zoneId);
+      const matchedPosts = (h.matchedPostIds || []).map((pid) => this.postsById.get(pid)).filter(Boolean);
+      const zoneFallbackPosts = matchedPosts.length > 0
+        ? matchedPosts
+        : this.posts.filter((p) => p.category === 'stay' && (p.region === h.region || `${p.title} ${p.text}`.includes(h.city.replace('市', '')))).slice(0, 4);
+
+      const nearbyShops = (this.intel?.favoriteShops || []).filter((s) => s.city === h.city).slice(0, 4);
+
+      const html = `
+        <div class="fp-detail-stack">
+          <div class="fp-detail-badges">
+            <span class="fp-zone-tag is-stay">${escapeHtml(h.tierLabel || '精選旅宿')}</span>
+            <span class="fp-heat-badge is-warm">${(h.flags || []).join(' ')} 主力客群</span>
+            <span class="fp-detail-rating">⭐ ${escapeHtml(h.ratingBenchmark || '國際高評分')}</span>
+            <span class="fp-detail-price">💰 ${escapeHtml(h.priceRangeTwd || '')}</span>
+          </div>
+
+          <div class="fp-detail-card">
+            <div class="fp-detail-card-head">📍 位置、捷運與機場聯外實戰資訊</div>
+            <div class="fp-detail-kv-list">
+              <div><strong>飯店地址：</strong>${escapeHtml(h.city)} ${escapeHtml(h.address)}</div>
+              <div><strong>最近軌道：</strong>🚇 ${escapeHtml(h.station)}</div>
+              <div><strong>機場接駁：</strong>✈️ ${escapeHtml(h.airportRoute)}</div>
+              <div><strong>外客熱評：</strong>${escapeHtml(h.whyForeignersLove)}</div>
+            </div>
+          </div>
+
+          <div class="fp-detail-two-col">
+            <div class="fp-detail-card is-pro">
+              <div class="fp-detail-card-head">✅ 各國住客最常狂讚亮點</div>
+              <ul class="fp-detail-ul">
+                ${(h.praisePoints || []).map((pt) => `<li>${escapeHtml(pt)}</li>`).join('')}
+              </ul>
+            </div>
+            <div class="fp-detail-card is-con">
+              <div class="fp-detail-card-head">⚠️ 挑剔住客實測提醒（訂房避雷）</div>
+              <ul class="fp-detail-ul">
+                ${(h.watchoutPoints || []).map((pt) => `<li>${escapeHtml(pt)}</li>`).join('')}
+              </ul>
+            </div>
+          </div>
+
+          ${h.roomTips ? `
+            <div class="fp-detail-card is-tip">
+              <div class="fp-detail-card-head">🔑 內行選房與訂房秘訣</div>
+              <div style="font-size:0.84rem;line-height:1.6;">${escapeHtml(h.roomTips)}</div>
+            </div>
+          ` : ''}
+
+          <div class="fp-detail-card">
+            <div class="fp-detail-card-head">🛎️ 六大住宿訂房與真實評論網一鍵直連（查最新外籍評論 ＆ 即時房價）</div>
+            <div class="fp-ota-btn-grid">
+              <a class="fp-ota-btn is-agoda" href="${escapeHtml(safeAgoda)}" target="_blank" rel="noopener noreferrer">🛎️ Agoda 最新評論／房價 ↗</a>
+              <a class="fp-ota-btn is-eztravel" href="${escapeHtml(safeEz)}" target="_blank" rel="noopener noreferrer">✈️ 易遊網 ezTravel 查房 ↗</a>
+              <a class="fp-ota-btn is-booking" href="${escapeHtml(safeBk)}" target="_blank" rel="noopener noreferrer">🛏️ Booking.com 住客評分 ↗</a>
+              <a class="fp-ota-btn is-trip" href="${escapeHtml(safeTrip)}" target="_blank" rel="noopener noreferrer">🧳 Trip.com 台灣館評價 ↗</a>
+              <a class="fp-ota-btn is-rakuten" href="${escapeHtml(safeRakuten)}" target="_blank" rel="noopener noreferrer">🏮 樂天旅遊日客口碑 ↗</a>
+              <a class="fp-ota-btn is-google" href="${escapeHtml(safeGm)}" target="_blank" rel="noopener noreferrer">🗺️ Google 最新實拍評論 ↗</a>
+            </div>
+          </div>
+
+          ${nearbyShops.length > 0 ? `
+            <div class="fp-detail-card">
+              <div class="fp-detail-card-head">☕ 同城市外國人最愛咖啡廳與特色名店（點擊看攻略）</div>
+              <div class="fp-detail-chips">
+                ${nearbyShops.map((s) => `<button type="button" class="fp-zone-link is-detail-btn fp-focusable" tabindex="0" data-fp-action="open-shop-detail" data-shop-id="${escapeHtml(s.id)}">${escapeHtml(s.name.split('（')[0])} ‧ ${escapeHtml(s.priceHint || '')}</button>`).join('')}
+                ${zone && zone.spotId ? `<button type="button" class="fp-spot-chip fp-focusable" tabindex="0" data-fp-action="open-spot" data-spot-id="${escapeHtml(zone.spotId)}">📍 看本區核心景點</button>` : ''}
+              </div>
+            </div>
+          ` : ''}
+
+          ${zoneFallbackPosts.length > 0 ? `
+            <div class="fp-detail-card">
+              <div class="fp-detail-card-head">💬 ${matchedPosts.length > 0 ? `本輪即時社群點名此飯店（${matchedPosts.length} 則）` : `近期同區外籍住宿實評動態（${zoneFallbackPosts.length} 則）`}</div>
+              <div class="fp-detail-rel-list">
+                ${zoneFallbackPosts.map((rp) => `
+                  <button type="button" class="fp-detail-rel-item fp-focusable" tabindex="0" data-fp-action="open-post-detail" data-post-id="${escapeHtml(rp.id)}">
+                    <span>${escapeHtml(rp.flag)} <strong>${escapeHtml(rp.platformLabel)}</strong> ‧ ${escapeHtml(formatRelativeTime(rp.timestampMs))}</span>
+                    <div class="fp-detail-rel-txt">${escapeHtml((rp.textZh || rp.title || rp.text || '').slice(0, 100))}</div>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      this._setDetailModal(
+        `🏨 ${h.name}`,
+        `${h.enName} ‧ ${h.city} ${h.address}`,
+        html
+      );
+    }
+
+    openStayZoneDetailModal(zoneId) {
+      const z = (this.intel?.stayZones || []).find((x) => x.id === zoneId);
+      if (!z) return;
+      const zoneHotels = (this.intel?.hotelShowcase || []).filter((h) => h.zoneId === zoneId);
+      const safeAg = sanitizeHttpUrl(`https://www.agoda.com/zh-tw/search?textToSearch=${encodeURIComponent(z.bookingQuery || z.name)}`);
+      const safeEz = sanitizeHttpUrl(`https://hotel.eztravel.com.tw/domestic/keywords?keywords=${encodeURIComponent(z.name.split('／')[0])}`);
+      const safeBk = sanitizeHttpUrl(`https://www.booking.com/searchresults.zh-tw.html?ss=${encodeURIComponent(z.bookingQuery || z.name)}`);
+      const safeTrip = sanitizeHttpUrl(`https://tw.trip.com/hotels/list?keyword=${encodeURIComponent(z.name.split('／')[0])}`);
+
+      const html = `
+        <div class="fp-detail-stack">
+          <div class="fp-detail-badges">
+            <span class="fp-heat-badge is-warm">${(z.flags || []).join(' ')} 主力客源</span>
+            <span class="fp-detail-price">💰 ${escapeHtml(z.priceTier || '')}</span>
+            <span class="fp-zone-tag is-stay">✈️ ${escapeHtml(z.airportTime || '')}</span>
+          </div>
+          <div class="fp-detail-card">
+            <div class="fp-detail-card-head">🚇 商圈定位與交通樞紐</div>
+            <div class="fp-detail-kv-list">
+              <div><strong>核心車站：</strong>${escapeHtml(z.station || '')}</div>
+              <div><strong>選區特色：</strong>${(z.highlights || []).map((h) => escapeHtml(h)).join(' ‧ ')}</div>
+            </div>
+          </div>
+          ${zoneHotels.length > 0 ? `
+            <div class="fp-detail-card">
+              <div class="fp-detail-card-head">🏆 本區外國人指名必住飯店（共 ${zoneHotels.length} 間 ‧ 點擊看優缺點與訂房網）</div>
+              <div class="fp-detail-rel-list">
+                ${zoneHotels.map((h) => `
+                  <button type="button" class="fp-detail-rel-item fp-focusable" tabindex="0" data-fp-action="open-hotel-detail" data-hotel-id="${escapeHtml(h.id)}">
+                    <span><strong>🏨 ${escapeHtml(h.name)}</strong> (${escapeHtml(h.tierLabel)}) ‧ ${(h.flags || []).join(' ')}</span>
+                    <div class="fp-detail-rel-txt">${escapeHtml(h.priceRangeTwd)} ‧ ${escapeHtml(h.ratingBenchmark)} ‧ ${escapeHtml(h.station)}</div>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+          <div class="fp-detail-card">
+            <div class="fp-detail-card-head">🛎️ 立即檢視本區四大訂房網即時空房與評論</div>
+            <div class="fp-ota-btn-grid">
+              <a class="fp-ota-btn is-agoda" href="${escapeHtml(safeAg)}" target="_blank" rel="noopener noreferrer">🛎️ Agoda 本區評論 ↗</a>
+              <a class="fp-ota-btn is-eztravel" href="${escapeHtml(safeEz)}" target="_blank" rel="noopener noreferrer">✈️ 易遊網本區旅宿 ↗</a>
+              <a class="fp-ota-btn is-booking" href="${escapeHtml(safeBk)}" target="_blank" rel="noopener noreferrer">🛏️ Booking.com ↗</a>
+              <a class="fp-ota-btn is-trip" href="${escapeHtml(safeTrip)}" target="_blank" rel="noopener noreferrer">🧳 Trip.com ↗</a>
+            </div>
+          </div>
+        </div>
+      `;
+      this._setDetailModal(`🏨 ${z.name}`, `${z.city} ‧ ${z.priceTier}`, html);
+    }
+
+    openShopDetailModal(shopId) {
+      const s = (this.intel?.favoriteShops || []).find((x) => x.id === shopId);
+      if (!s) {
+        showToastMsg('找不到該名店資料', 'warning');
+        return;
+      }
+      const gm = sanitizeHttpUrl(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.googleQuery || s.name)}`);
+      const ig = sanitizeHttpUrl(`https://www.instagram.com/explore/tags/${encodeURIComponent(s.igTag || s.name)}/`);
+      const naver = sanitizeHttpUrl(`https://search.naver.com/search.naver?query=${encodeURIComponent(s.naverQuery || s.name)}`);
+      const tabelog = sanitizeHttpUrl(`https://www.google.com/search?q=${encodeURIComponent('site:tabelog.com ' + (s.tabelogQuery || s.name))}`);
+      const matchedPosts = (s.matchedPostIds || []).map((pid) => this.postsById.get(pid)).filter(Boolean);
+      const nearbyHotels = (this.intel?.hotelShowcase || []).filter((h) => h.city === s.city).slice(0, 4);
+      const searchKw = (s.keywords && s.keywords[0]) || s.name.split('（')[0];
+
+      const html = `
+        <div class="fp-detail-stack">
+          <div class="fp-detail-badges">
+            <span class="fp-zone-tag is-food">${escapeHtml(s.categoryLabel || '人氣名店')}</span>
+            <span class="fp-heat-badge is-warm">${(s.flags || []).join(' ')} 主力朝聖客群</span>
+            <span class="fp-detail-price">💰 ${escapeHtml(s.priceHint || '現場計價')}</span>
+          </div>
+
+          <div class="fp-detail-card">
+            <div class="fp-detail-card-head">📍 店鋪位址與交通攻略</div>
+            <div class="fp-detail-kv-list">
+              <div><strong>詳細地址：</strong>${escapeHtml(s.city)} ${escapeHtml(s.area)}</div>
+              <div><strong>捷運交通：</strong>🚇 ${escapeHtml(s.station)}</div>
+              <div><strong>熱門尖峰：</strong>⏰ ${escapeHtml(s.peakHours || '建議避開正餐與週末午後')}</div>
+              <div><strong>必點必買：</strong>✨ ${escapeHtml(s.signature)}</div>
+            </div>
+          </div>
+
+          <div class="fp-detail-card is-pro">
+            <div class="fp-detail-card-head">🌏 為什麼各國旅客必訪朝聖？</div>
+            <div style="font-size:0.86rem;line-height:1.65;">${escapeHtml(s.whyForeignersLove)}</div>
+          </div>
+
+          <div class="fp-detail-card">
+            <div class="fp-detail-card-head">🔍 多國實評與地圖直連（查看最新排隊現況與外國人實拍）</div>
+            <div class="fp-ota-btn-grid">
+              <a class="fp-ota-btn is-google" href="${escapeHtml(gm)}" target="_blank" rel="noopener noreferrer">🗺️ Google 最新評論＆營業狀態 ↗</a>
+              <a class="fp-ota-btn is-agoda" href="${escapeHtml(ig)}" target="_blank" rel="noopener noreferrer">📷 Instagram 現場實拍標籤 ↗</a>
+              <a class="fp-ota-btn is-booking" href="${escapeHtml(naver)}" target="_blank" rel="noopener noreferrer">🇰🇷 韓國 Naver 實測食記 ↗</a>
+              <a class="fp-ota-btn is-rakuten" href="${escapeHtml(tabelog)}" target="_blank" rel="noopener noreferrer">🇯🇵 日本 Tabelog 評分 ↗</a>
+            </div>
+            <div style="margin-top:10px;">
+              <button type="button" class="fp-btn fp-btn-sm fp-btn-primary fp-focusable" tabindex="0" data-fp-action="shop-jump-posts" data-kw="${escapeHtml(searchKw)}">🔎 在站內動態牆搜尋「${escapeHtml(searchKw)}」相關貼文 →</button>
+            </div>
+          </div>
+
+          ${nearbyHotels.length > 0 ? `
+            <div class="fp-detail-card">
+              <div class="fp-detail-card-head">🏨 同城市推薦下榻飯店（點擊展開住宿詳情）</div>
+              <div class="fp-detail-chips">
+                ${nearbyHotels.map((h) => `<button type="button" class="fp-zone-link is-detail-btn fp-focusable" tabindex="0" data-fp-action="open-hotel-detail" data-hotel-id="${escapeHtml(h.id)}">🏨 ${escapeHtml(h.name)}</button>`).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          ${matchedPosts.length > 0 ? `
+            <div class="fp-detail-card">
+              <div class="fp-detail-card-head">🔥 本輪站內外國人點名貼文（${matchedPosts.length} 則）</div>
+              <div class="fp-detail-rel-list">
+                ${matchedPosts.map((rp) => `
+                  <button type="button" class="fp-detail-rel-item fp-focusable" tabindex="0" data-fp-action="open-post-detail" data-post-id="${escapeHtml(rp.id)}">
+                    <span>${escapeHtml(rp.flag)} <strong>${escapeHtml(rp.author?.name || rp.platformLabel)}</strong> ‧ ${escapeHtml(formatRelativeTime(rp.timestampMs))}</span>
+                    <div class="fp-detail-rel-txt">${escapeHtml((rp.textZh || rp.title || rp.text || '').slice(0, 100))}</div>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      this._setDetailModal(`☕ ${s.name}`, `${s.enName || ''} ‧ ${s.city} ${s.area}`, html);
+    }
+
+    openFlightDetailModal(flightNo, dir) {
+      const fl = this.intel?.flights || {};
+      const list = dir === 'out' ? (fl.departures || []) : (fl.arrivals || []);
+      let f = list.find((x) => x.flightNo === flightNo);
+      if (!f) {
+        const tl = this.intel?.nowAndNext?.flightTimeline || [];
+        f = tl.find((x) => x.flightNo === flightNo);
+      }
+      if (!f) {
+        showToastMsg(`找不到班機 ${flightNo} 的最新即時資料`, 'warning');
+        return;
+      }
+      const isIn = dir !== 'out';
+      const estTime = f.estimatedTime || f.timeStr || '--:--';
+      const schedTime = f.scheduledTime || '--:--';
+      const isNightClosed = Boolean((fl.airportTransitSurge || [])[0]?.isNightClosed);
+      const cCode = f.countryCode || '';
+      const mappedCountry = cCode === 'US' || cCode === 'CA' || cCode === 'GB' || cCode === 'FR' || cCode === 'DE' || cCode === 'AU' ? 'US' : (cCode === 'SG' || cCode === 'MY' || cCode === 'TH' || cCode === 'VN' || cCode === 'PH' || cCode === 'ID' ? 'SEA' : cCode);
+      const recHotels = (this.intel?.hotelShowcase || []).filter((h) => (h.countries || []).includes(mappedCountry)).slice(0, 4);
+      const recShops = (this.intel?.favoriteShops || []).filter((s) => (s.countries || []).includes(mappedCountry)).slice(0, 4);
+
+      const html = `
+        <div class="fp-detail-stack">
+          <div class="fp-detail-badges">
+            <span class="fp-nn-dir ${isIn ? 'is-in' : 'is-out'}">${isIn ? '🛬 國際入境班機' : '🛫 國際出境班機'}</span>
+            <span class="fp-flt-status-chip">${escapeHtml(f.status || '監測中')}</span>
+            ${this._formatFlightDelayPill(f.delayMin, f.status)}
+            ${f.radarLive ? `<span class="fp-flt-src is-radar">📡 ADS-B 雷達鎖定${f.altFt > 0 ? ` ‧ ${f.altFt.toLocaleString()} ft` : ''}</span>` : '<span class="fp-flt-src is-official">📋 機場官方即時班表</span>'}
+          </div>
+
+          <div class="fp-detail-card">
+            <div class="fp-detail-card-head">✈️ 完整起降時刻與航廈登機門明細</div>
+            <div class="fp-detail-kv-list">
+              <div><strong>航班編號：</strong>${escapeHtml(f.flag)} ${escapeHtml(f.flightNo)} ‧ ${escapeHtml(f.airline)}${f.aircraft ? `（機型 ${escapeHtml(f.aircraft)}）` : ''}</div>
+              <div><strong>航線起迄：</strong>${isIn ? `${escapeHtml(f.city)}（${escapeHtml(f.remoteAirport || '')}）➔ 台灣 ${escapeHtml(f.twAirport)}` : `台灣 ${escapeHtml(f.twAirport)} ➔ ${escapeHtml(f.city)}（${escapeHtml(f.remoteAirport || '')}）`}</div>
+              <div><strong>表定 vs 預估：</strong>表定 ${escapeHtml(schedTime)} ／ ${isIn ? '預估／實際落地' : '預估／實際起飛'} <strong style="color:var(--fp-accent);">${escapeHtml(estTime)}</strong></div>
+              <div><strong>航廈設施：</strong>${[f.terminal ? `🏢 ${f.terminal}` : '', f.gate ? `🚪 ${f.gate} 登機門` : '', f.baggageCarousel ? `🧳 ${f.baggageCarousel} 號行李轉盤` : '', f.checkInCounter ? `🎫 ${f.checkInCounter} 報到櫃檯` : ''].filter(Boolean).join(' ‧ ') || '依機場現場看板為準'}</div>
+            </div>
+          </div>
+
+          <div class="fp-detail-card ${isNightClosed ? 'is-tip' : 'is-pro'}">
+            <div class="fp-detail-card-head">${isIn ? '🚇 通關領行李 ➔ 進城大眾運輸時間軸推演' : '🚌 離台前赴機場報到與交通動線'}</div>
+            <div class="fp-detail-kv-list">
+              ${f.mrtWindow ? `<div><strong>軌道／機場動線：</strong>${escapeHtml(f.mrtWindow)}</div>` : ''}
+              ${f.taipeiWindow ? `<div><strong>市區抵達區間：</strong>${escapeHtml(f.taipeiWindow)}</div>` : ''}
+              ${isNightClosed ? '<div><strong>🌙 深夜停駛即時提醒：</strong>目前台灣軌道（桃園機捷 23:35–05:55、北捷 00:35–06:00、高鐵 23:35–06:15）皆已收班，本班機旅客全數改搭 24H 國光客運 1819、排班計程車或預約專車進出桃園機場。</div>' : '<div><strong>🚆 即時聯外建議：</strong>桃園機場（TPE）直達車 35 分直抵台北車站 A1；松山機場（TSA）文湖線直通市區；小港機場（KHH）紅線 15–20 分直達市中心。</div>'}
+            </div>
+          </div>
+
+          ${recHotels.length > 0 ? `
+            <div class="fp-detail-card">
+              <div class="fp-detail-card-head">🏨 ${escapeHtml(f.flag)} ${escapeHtml(f.countryName)} 旅客來台最常入住飯店（點擊展開詳情）</div>
+              <div class="fp-detail-chips">
+                ${recHotels.map((h) => `<button type="button" class="fp-zone-link is-detail-btn fp-focusable" tabindex="0" data-fp-action="open-hotel-detail" data-hotel-id="${escapeHtml(h.id)}">🏨 ${escapeHtml(h.name)}</button>`).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          ${recShops.length > 0 ? `
+            <div class="fp-detail-card">
+              <div class="fp-detail-card-head">☕ ${escapeHtml(f.flag)} ${escapeHtml(f.countryName)} 旅客落地最愛去的名店與咖啡廳</div>
+              <div class="fp-detail-chips">
+                ${recShops.map((s) => `<button type="button" class="fp-zone-link is-detail-btn fp-focusable" tabindex="0" data-fp-action="open-shop-detail" data-shop-id="${escapeHtml(s.id)}">☕ ${escapeHtml(s.name.split('（')[0])}</button>`).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      this._setDetailModal(
+        `✈️ ${f.flag} ${f.flightNo} ${f.airline}`,
+        `${isIn ? '入境來台' : '出境離台'} ‧ ${f.city} (${f.countryName}) ‧ ${f.twAirport} ${f.terminal || ''}`,
+        html
+      );
+    }
+
+    openForumDetailModal(countryCode) {
+      const dirs = Array.isArray(this.regionalForums) && this.regionalForums.length > 0 ? this.regionalForums : FALLBACK_REGIONAL_FORUMS;
+      const cur = dirs.find((d) => d.countryCode === countryCode) || dirs[0];
+      if (!cur) return;
+      const ccPosts = this.posts.filter((p) => p.platform === 'forum' && p.forumCountry === cur.countryCode);
+
+      const html = `
+        <div class="fp-detail-stack">
+          <div class="fp-pill-strip" style="margin-bottom:4px;">
+            ${dirs.map((d) => {
+              const cnt = this.posts.filter((p) => p.platform === 'forum' && p.forumCountry === d.countryCode).length;
+              return `<button type="button" class="fp-pill fp-focusable ${d.countryCode === cur.countryCode ? 'active' : ''}" tabindex="0" data-fp-action="open-forum-detail" data-cc="${escapeHtml(d.countryCode)}">${escapeHtml(d.flag)} ${escapeHtml(d.countryName)} (${cnt})</button>`;
+            }).join('')}
+          </div>
+
+          <div class="fp-detail-card">
+            <div class="fp-detail-card-head">🛰️ 即時自動串接資料源（${(cur.liveFeeds || []).length} 組）</div>
+            <div class="fp-detail-chips">
+              ${(cur.liveFeeds || []).map((lf) => `<span class="fp-zone-tag is-stay">● LIVE ${escapeHtml(lf)}</span>`).join('')}
+            </div>
+          </div>
+
+          <div class="fp-detail-card">
+            <div class="fp-detail-card-head">🌐 當地熱門論壇 ＆ 住宿訂房網直達入口</div>
+            <div class="fp-ota-btn-grid">
+              ${(cur.explorerLinks || []).map((lk) => {
+                const safeU = sanitizeHttpUrl(lk.url);
+                return safeU ? `<a class="fp-ota-btn ${lk.live ? 'is-agoda' : 'is-google'}" href="${escapeHtml(safeU)}" target="_blank" rel="noopener noreferrer">${lk.live ? '● ' : '↗ '}${escapeHtml(lk.label)}</a>` : '';
+              }).join('')}
+            </div>
+          </div>
+
+          <div class="fp-detail-card">
+            <div class="fp-detail-card-head">📰 本輪即時抓回最新文章（共 ${ccPosts.length} 則 ‧ 點擊展開全文詳情）</div>
+            ${ccPosts.length > 0 ? `
+              <div class="fp-detail-rel-list">
+                ${ccPosts.slice(0, 14).map((rp) => `
+                  <button type="button" class="fp-detail-rel-item fp-focusable" tabindex="0" data-fp-action="open-post-detail" data-post-id="${escapeHtml(rp.id)}">
+                    <span>${escapeHtml(rp.flag)} <strong>${escapeHtml(rp.platformLabel)}</strong>${rp.otaPlatform ? ` ‧ 🏨 ${escapeHtml(rp.otaPlatform)}` : ''} ‧ ${escapeHtml(formatRelativeTime(rp.timestampMs))}</span>
+                    <div class="fp-detail-rel-txt">${escapeHtml((rp.textZh || rp.title || rp.text || '').slice(0, 110))}</div>
+                  </button>
+                `).join('')}
+              </div>
+            ` : '<div class="fp-honest-note">本輪更新暫無符合此區條件的新貼文，您可直接點擊上方當地論壇與訂房網連結檢視即時討論。</div>'}
+          </div>
+        </div>
+      `;
+
+      this._setDetailModal(
+        `💬 ${cur.flag} ${cur.countryName} 論壇＆旅遊網即時明細`,
+        `共串接 ${dirs.length} 大國際論壇／住宿訂房板塊 ‧ 點擊上方膠囊可快速切換國家`,
+        html
+      );
+    }
+
+    /* ==========================================================================
      * 十六B、六大子分頁全維度渲染引擎 (總覽情報卡 / 北部專區 / 航班 / 飲食 / 住宿 / 搜尋需求)
      * ========================================================================== */
     _renderSubNavBadges() {
@@ -7237,14 +7847,15 @@
       const intel = this.intel || normalizeIntelPayload(null, this.posts, this.spotStatsMap);
       const fl = intel.flights.summary;
       const shopCnt = Array.isArray(intel.favoriteShops) && intel.favoriteShops.length > 0 ? intel.favoriteShops.length : 32;
-      const stayCnt = this.posts.filter((p) => p.category === 'stay').length;
+      const hotelCnt = Array.isArray(intel.hotelShowcase) && intel.hotelShowcase.length > 0 ? intel.hotelShowcase.length : 24;
+      const stayCnt = this.posts.filter((p) => p.category === 'stay' || p.otaPlatform).length;
       const wikiCnt = intel.searchDemand.wikiTrends.length;
 
       setB('overview', `${this.posts.length}`);
       setB('north', `${intel.northernHub.stations.length} 站`);
       setB('flights', fl.isLive ? `${fl.arrivalsCount + fl.departuresCount} 班` : '4 機場');
       setB('food', `${shopCnt} 名店`);
-      setB('stay', stayCnt > 0 ? `${stayCnt} 則` : '12 區');
+      setB('stay', `${hotelCnt} 飯店`);
       setB('demand', wikiCnt > 0 ? `${wikiCnt} 榜` : '8 國');
       const nbCnt = (intel.deepTaiwan && Array.isArray(intel.deepTaiwan.expatNeighborhoods) && intel.deepTaiwan.expatNeighborhoods.length) || 14;
       setB('deep', `${nbCnt} 圈`);
@@ -7320,7 +7931,9 @@
                       : `${ft.twAirport} ➔ ${ft.remoteName || ft.city}`;
                     const gateTxt = [ft.terminal, ft.gate ? `${ft.gate}門` : ''].filter(Boolean).join(' ');
                     return `
-                      <div class="fp-nn-ticker-row">
+                      <div class="fp-nn-ticker-row is-clickable fp-focusable" tabindex="0" role="button"
+                        data-fp-action="open-flight-detail" data-flight-no="${escapeHtml(ft.flightNo)}" data-flight-dir="${isIn ? 'in' : 'out'}"
+                        title="點擊展開此航班通關時間軸、進城交通與該國旅客落地熱門飯店／名店">
                         <span class="fp-nn-dir ${isIn ? 'is-in' : 'is-out'}">${isIn ? '🛬 落地' : '🛫 起飛'}</span>
                         <span class="fp-nn-time">${escapeHtml(mainTime)}</span>
                         <span class="fp-nn-flt">${escapeHtml(ft.flag)} <strong>${escapeHtml(ft.flightNo)}</strong> ${escapeHtml(ft.airline)} ‧ ${escapeHtml(routeTxt)}${gateTxt ? ` (${escapeHtml(gateTxt)})` : ''}</span>
@@ -7328,6 +7941,7 @@
                           ${schedNote ? `<small>${escapeHtml(schedNote)}</small>` : ''}
                           ${this._formatFlightDelayPill(ft.delayMin, ft.status)}
                           ${ft.radarLive ? '<span class="fp-radar-dot" title="ADS-B 空中雷達即時鎖定">📡</span>' : ''}
+                          <span class="fp-tap-hint">🔎</span>
                         </span>
                       </div>
                     `;
@@ -7984,7 +8598,9 @@
                   ? `<span class="fp-flt-src is-radar">📡 雷達即時${f.altFt > 0 ? ` ‧ ${f.altFt.toLocaleString()} ft` : ''}</span>`
                   : `<span class="fp-flt-src is-official">📋 官方班表</span>`;
                 return `
-                  <div class="fp-flight-item">
+                  <div class="fp-flight-item is-clickable fp-focusable" tabindex="0" role="button"
+                    data-fp-action="open-flight-detail" data-flight-no="${escapeHtml(f.flightNo)}" data-flight-dir="in"
+                    title="點擊檢視此班機完整通關時間軸、進城交通與該國旅客愛住飯店／名店">
                     <div class="fp-flight-item-top">
                       <span class="fp-flight-code">${escapeHtml(f.flag)} ${escapeHtml(f.flightNo)} ${escapeHtml(f.airline)}${f.aircraft ? ` <small class="fp-flt-ac">${escapeHtml(f.aircraft)}</small>` : ''}</span>
                       <span class="fp-airport-pill ${apPillCls(f.twAirport)}">${escapeHtml(f.remoteAirport || f.city)} ➔ ${escapeHtml(f.twAirport)}</span>
@@ -8006,7 +8622,8 @@
                       ${f.terminal ? `<span>🏢 ${escapeHtml(f.terminal)}</span>` : ''}
                       ${f.gate ? `<span>🚪 ${escapeHtml(f.gate)} 登機門</span>` : ''}
                       ${f.baggageCarousel ? `<span>🧳 ${escapeHtml(f.baggageCarousel)} 號轉盤</span>` : ''}
-                      ${f.radarLive && Number.isFinite(Number(f.etaMin)) && Number(f.etaMin) > 0 ? `<span>⏳ 約 ${f.etaMin} 分落地</span>` : ''}
+                      ${f.radarLive && Number.isFinite(Number(f.etaMin)) && Number.isFinite(Number(f.etaMin)) && Number(f.etaMin) > 0 ? `<span>⏳ 約 ${f.etaMin} 分落地</span>` : ''}
+                      <span class="fp-flt-detail-cta">🔎 看通關與動向 →</span>
                     </div>
                     <div class="fp-flight-windows">
                       ${f.mrtWindow ? `<span>🚇 ${escapeHtml(f.mrtWindow)}</span>` : ''}
@@ -8035,7 +8652,9 @@
                   ? `<span class="fp-flt-src is-radar">📡 雷達即時${f.altFt > 0 ? ` ‧ ${f.altFt.toLocaleString()} ft` : ''}</span>`
                   : `<span class="fp-flt-src is-official">📋 官方班表</span>`;
                 return `
-                  <div class="fp-flight-item">
+                  <div class="fp-flight-item is-clickable fp-focusable" tabindex="0" role="button"
+                    data-fp-action="open-flight-detail" data-flight-no="${escapeHtml(f.flightNo)}" data-flight-dir="out"
+                    title="點擊檢視此離境班機報到時程、往機場交通與該國客群動態">
                     <div class="fp-flight-item-top">
                       <span class="fp-flight-code">${escapeHtml(f.flag)} ${escapeHtml(f.flightNo)} ${escapeHtml(f.airline)}${f.aircraft ? ` <small class="fp-flt-ac">${escapeHtml(f.aircraft)}</small>` : ''}</span>
                       <span class="fp-airport-pill ${apPillCls(f.twAirport)}">${escapeHtml(f.twAirport)} ➔ ${escapeHtml(f.remoteAirport || f.city)}</span>
@@ -8057,6 +8676,7 @@
                       ${f.terminal ? `<span>🏢 ${escapeHtml(f.terminal)}</span>` : ''}
                       ${f.gate ? `<span>🚪 ${escapeHtml(f.gate)} 登機門</span>` : ''}
                       ${f.checkInCounter ? `<span>🎫 ${escapeHtml(f.checkInCounter)} 報到櫃檯</span>` : ''}
+                      <span class="fp-flt-detail-cta">🔎 看報到與動向 →</span>
                     </div>
                   </div>
                 `;
@@ -8101,7 +8721,7 @@
           <article class="fp-shop-card is-cat-${escapeHtml(s.category || 'cafe')}">
             <div class="fp-shop-head">
               <div style="min-width:0;flex:1;">
-                <div class="fp-shop-name">${escapeHtml(s.name)}</div>
+                <div class="fp-shop-name is-clickable" tabindex="0" role="button" data-fp-action="open-shop-detail" data-shop-id="${escapeHtml(s.id)}" title="點擊展開必點攻略、周邊景點與站內相關貼文">${escapeHtml(s.name)}</div>
                 <div class="fp-shop-en">${escapeHtml(s.enName || '')}</div>
               </div>
               <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
@@ -8120,6 +8740,7 @@
               <span>⏰ ${escapeHtml(s.peakHours || '')}</span>
             </div>
             <div class="fp-zone-links">
+              <button type="button" class="fp-zone-link is-detail-btn fp-focusable" tabindex="0" data-fp-action="open-shop-detail" data-shop-id="${escapeHtml(s.id)}">🔎 完整攻略與細節</button>
               <a class="fp-zone-link is-live" href="${escapeHtml(gm)}" target="_blank" rel="noopener noreferrer">🗺️ Google 評論</a>
               <a class="fp-zone-link" href="${escapeHtml(ig)}" target="_blank" rel="noopener noreferrer">📷 IG 實拍</a>
               <a class="fp-zone-link" href="${escapeHtml(naver)}" target="_blank" rel="noopener noreferrer">🇰🇷 Naver</a>
@@ -8307,7 +8928,84 @@
       `;
     }
 
-    /* ---------------- 子分頁 5：在台住宿即時情報 ---------------- */
+    /* ---------------- 子分頁 5：在台住宿＆六大訂房網實評中心 ---------------- */
+    _getFilteredHotelShowcase() {
+      const allHotels = Array.isArray(this.intel?.hotelShowcase) ? this.intel.hotelShowcase : [];
+      const q = String(this.hotelQuery || '').trim().toLowerCase();
+      return allHotels
+        .filter((h) => {
+          if (this.stayRegion === 'north' && h.region !== 'north') return false;
+          if (this.stayRegion === 'central_south' && h.region === 'north') return false;
+          if (this.stayCountry !== 'all' && !(h.countries || []).includes(this.stayCountry)) return false;
+          if (this.hotelTier !== 'all' && h.tier !== this.hotelTier) return false;
+          if (q) {
+            const hay = `${h.name} ${h.enName} ${h.city} ${h.address} ${h.station} ${h.whyForeignersLove} ${(h.praisePoints || []).join(' ')} ${(h.keywords || []).join(' ')}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => (Number(b.liveMentions || 0) - Number(a.liveMentions || 0)));
+    }
+
+    _renderHotelShowcaseCardsHtml(hotels) {
+      if (!hotels || hotels.length === 0) {
+        return '<div class="fp-honest-note">找不到符合條件的飯店，請清除搜尋關鍵字或切換上方類型／國籍篩選。</div>';
+      }
+      return hotels.map((h) => {
+        const ota = h.otaLinks || {};
+        const ag = sanitizeHttpUrl(ota.agoda || `https://www.agoda.com/zh-tw/search?textToSearch=${encodeURIComponent(h.enName || h.name)}`);
+        const ez = sanitizeHttpUrl(ota.eztravel || `https://hotel.eztravel.com.tw/domestic/keywords?keywords=${encodeURIComponent(h.name)}`);
+        const bk = sanitizeHttpUrl(ota.booking || `https://www.booking.com/searchresults.zh-tw.html?ss=${encodeURIComponent(h.enName || h.name)}`);
+        const tp = sanitizeHttpUrl(ota.trip || `https://tw.trip.com/hotels/list?keyword=${encodeURIComponent(h.name)}`);
+        const gm = sanitizeHttpUrl(ota.googleMaps || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(h.name + ' ' + h.city)}`);
+        const liveCnt = Number(h.liveMentions || 0);
+        return `
+          <article class="fp-hotel-card">
+            <div class="fp-shop-head">
+              <div style="min-width:0;flex:1;">
+                <div class="fp-shop-name is-clickable" tabindex="0" role="button" data-fp-action="open-hotel-detail" data-hotel-id="${escapeHtml(h.id)}" title="點擊展開優缺點避雷、選房秘訣與六大訂房網">${escapeHtml(h.name)}</div>
+                <div class="fp-shop-en">${escapeHtml(h.enName || '')}</div>
+              </div>
+              <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
+                <span class="fp-zone-tag is-stay">${escapeHtml(h.tierLabel || '精選旅宿')}</span>
+                ${liveCnt > 0
+                  ? `<button type="button" class="fp-heat-badge is-hot fp-focusable" tabindex="0" data-fp-action="open-hotel-detail" data-hotel-id="${escapeHtml(h.id)}">🔥 本輪點名 ${liveCnt} 則 →</button>`
+                  : `<span class="fp-shop-flags">${(h.flags || []).join(' ')}</span>`}
+              </div>
+            </div>
+            <div class="fp-hotel-score-row">
+              <span class="fp-hotel-rating">⭐ ${escapeHtml(h.ratingBenchmark || '')}</span>
+              <span class="fp-hotel-price">💰 ${escapeHtml(h.priceRangeTwd || '')}</span>
+            </div>
+            <div class="fp-shop-loc">📍 ${escapeHtml(h.city)} ‧ ${escapeHtml(h.address)}</div>
+            <div class="fp-shop-loc">🚇 ${escapeHtml(h.station)}</div>
+            <div class="fp-shop-why">${escapeHtml(h.whyForeignersLove)}</div>
+            ${h.praisePoints && h.praisePoints[0] ? `<div class="fp-hotel-quick-pro">✅ ${escapeHtml(h.praisePoints[0])}</div>` : ''}
+            ${h.watchoutPoints && h.watchoutPoints[0] ? `<div class="fp-hotel-quick-con">⚠️ ${escapeHtml(h.watchoutPoints[0])}</div>` : ''}
+            <div class="fp-zone-links">
+              <button type="button" class="fp-zone-link is-detail-btn fp-focusable" tabindex="0" data-fp-action="open-hotel-detail" data-hotel-id="${escapeHtml(h.id)}">🔎 優缺點＆選房秘訣</button>
+              <a class="fp-zone-link is-live" href="${escapeHtml(ag)}" target="_blank" rel="noopener noreferrer">🛎️ Agoda</a>
+              <a class="fp-zone-link is-live" href="${escapeHtml(ez)}" target="_blank" rel="noopener noreferrer">✈️ 易遊網</a>
+              <a class="fp-zone-link" href="${escapeHtml(bk)}" target="_blank" rel="noopener noreferrer">🛏️ Booking</a>
+              <a class="fp-zone-link" href="${escapeHtml(tp)}" target="_blank" rel="noopener noreferrer">🧳 Trip.com</a>
+              <a class="fp-zone-link" href="${escapeHtml(gm)}" target="_blank" rel="noopener noreferrer">🗺️ Google</a>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    _updateHotelShowcaseInPlace() {
+      const grid = document.getElementById('fpHotelShowcaseGrid');
+      const cntEl = document.getElementById('fpHotelShowcaseCount');
+      const clrBtn = document.getElementById('fpHotelSearchClear');
+      const allHotels = Array.isArray(this.intel?.hotelShowcase) ? this.intel.hotelShowcase : [];
+      const filtered = this._getFilteredHotelShowcase();
+      if (grid) grid.innerHTML = this._renderHotelShowcaseCardsHtml(filtered);
+      if (cntEl) cntEl.textContent = `顯示 ${filtered.length} / ${allHotels.length} 間指標旅宿`;
+      if (clrBtn) clrBtn.hidden = !String(this.hotelQuery || '').trim();
+    }
+
     _renderStayView() {
       const container = document.getElementById('fpSubView_stay');
       if (!container) return;
@@ -8317,11 +9015,28 @@
         if (this.stayCountry !== 'all' && !(z.countries || []).includes(this.stayCountry)) return false;
         return true;
       });
+
+      const allHotels = Array.isArray(this.intel?.hotelShowcase) ? this.intel.hotelShowcase : [];
+      const filteredHotels = this._getFilteredHotelShowcase();
+      const otaPulse = this.intel?.otaReviewPulse || null;
+
       const stayLangMap = { JP: ['ja'], KR: ['ko'], HK: ['zh'], US: ['en', 'eu'], SEA: ['th', 'vi', 'id', 'en'] };
       const allStayPosts = this.posts
-        .filter((p) => p.category === 'stay')
+        .filter((p) => p.category === 'stay' || p.otaPlatform || p.forumCountry === 'OTA_STAY')
         .sort((a, b) => b.timestampMs - a.timestampMs);
+
+      const otaMatchFn = (p, key) => {
+        const hay = `${p.otaPlatform || ''} ${p.platformLabel || ''} ${p.forumSite || ''} ${p.title || ''} ${p.text || ''}`;
+        if (key === 'agoda') return /agoda|아고다/i.test(hay);
+        if (key === 'eztravel') return /易遊網|eztravel/i.test(hay);
+        if (key === 'booking') return /booking\.com|國際訂房評測/i.test(hay);
+        if (key === 'trip') return /trip\.com|港客宿評|runhotel/i.test(hay);
+        if (key === 'rakuten') return /楽天|樂天|note\.com.*ホテル|台北飯店實住/i.test(hay);
+        return true;
+      };
+
       const stayPosts = allStayPosts.filter((p) => {
+        if (this.stayOtaFilter !== 'all' && !otaMatchFn(p, this.stayOtaFilter)) return false;
         if (this.stayRegion === 'north' && p.spots.length > 0 && !p.spots.some((s) => s.region === 'north')) return false;
         if (this.stayRegion === 'central_south' && !p.spots.some((s) => s.region === 'central' || s.region === 'south')) return false;
         if (this.stayCountry !== 'all') {
@@ -8334,8 +9049,8 @@
         return true;
       });
       const displayedStayPosts = stayPosts.length > 0 ? stayPosts : allStayPosts;
-      const stayFilterNotice = stayPosts.length === 0 && (this.stayRegion !== 'all' || this.stayCountry !== 'all')
-        ? '（此篩選條件暫無精準相符貼文，以下顯示全台最新住宿相關動態）'
+      const stayFilterNotice = stayPosts.length === 0 && (this.stayRegion !== 'all' || this.stayCountry !== 'all' || this.stayOtaFilter !== 'all')
+        ? '（此篩選條件暫無精準相符貼文，以下顯示全台最新住宿與訂房網動態）'
         : '';
 
       const staySuggestChips = [];
@@ -8354,18 +9069,28 @@
         { id: 'SEA', label: '🇹🇭🇸🇬 東南亞房客' }
       ];
 
+      const tierOpts = [
+        { id: 'all', label: `🏨 全部類型 (${allHotels.length})` },
+        { id: 'jp_chain', label: '🇯🇵 日系連鎖' },
+        { id: 'luxury', label: '👑 國際奢華五星' },
+        { id: 'boutique', label: '🎨 設計精品＆民宿' },
+        { id: 'value_biz', label: '💰 高 CP 商旅' },
+        { id: 'onsen', label: '♨️ 溫泉名宿' },
+        { id: 'hostel', label: '🎒 頂尖青旅' }
+      ];
+
       container.innerHTML = `
         <div class="fp-subview-banner">
           <div class="fp-subview-banner-top">
             <div>
-              <div class="fp-subview-heading">🏨 外國人在台住宿地點即時情報（北部 9 大住宿熱區 ＋ 中南 3 區）</div>
-              <div class="fp-subview-desc">剖析外國自由行最集中入住之雙北桃與全台旅宿聚落，提供桃園機場聯外耗時、最近軌道車站、主力房客國籍、各國 Google 住宿熱搜詞與最新住宿評論。</div>
+              <div class="fp-subview-heading">🏨 外國人在台住宿 ＆ 六大訂房網即時實評中心（TOP ${allHotels.length || 24} 真實飯店 × Agoda × 易遊網 × Booking × Trip.com）</div>
+              <div class="fp-subview-desc">整合 Agoda、易遊網 ezTravel、Booking.com、Trip.com、日本樂天旅遊與 note.com 實住開箱，提供外國人最愛入住的 24 間真實飯店優缺點避雷、選房秘訣、機場交通與最新外籍住客評論（點擊任一飯店或評論即可展開最完整細節）。</div>
             </div>
           </div>
           <div class="fp-filter-row">
             <span class="fp-filter-row-label">📍 區域篩選</span>
             <div class="fp-pill-strip">
-              <button type="button" class="fp-pill fp-focusable ${this.stayRegion === 'all' ? 'active' : ''}" tabindex="0" data-fp-action="stay-region" data-val="all">全台灣 (12)</button>
+              <button type="button" class="fp-pill fp-focusable ${this.stayRegion === 'all' ? 'active' : ''}" tabindex="0" data-fp-action="stay-region" data-val="all">全台灣 (12 區 ‧ ${allHotels.length} 飯店)</button>
               <button type="button" class="fp-pill fp-focusable ${this.stayRegion === 'north' ? 'active' : ''}" tabindex="0" data-fp-action="stay-region" data-val="north">北部 9 大住宿熱區</button>
               <button type="button" class="fp-pill fp-focusable ${this.stayRegion === 'central_south' ? 'active' : ''}" tabindex="0" data-fp-action="stay-region" data-val="central_south">台中／台南／高雄</button>
             </div>
@@ -8381,6 +9106,69 @@
           </div>
         </div>
 
+        ${otaPulse && Array.isArray(otaPulse.platforms) ? `
+          <section class="fp-panel" style="padding:14px 16px;margin-bottom:16px;" aria-label="六大訂房與住宿評論網即時追蹤">
+            <div class="fp-panel-header" style="padding:0 0 10px 0;border:none;">
+              <div>
+                <div class="fp-panel-title">🛎️ 六大住宿訂房網即時情報與實評直達（Agoda ‧ 易遊網 ezTravel ‧ Booking ‧ Trip.com ‧ 樂天 ‧ Google）</div>
+                <div class="fp-panel-sub">本輪共即時抓回 ${allStayPosts.length} 則住宿實評與飯店榜單 ‧ 點擊「篩選動態」可只看該平台最新情報，或一鍵直連查即時房價與住客評論</div>
+              </div>
+            </div>
+            <div class="fp-ota-platform-grid">
+              ${otaPulse.platforms.map((pf) => {
+                const safeUrl = sanitizeHttpUrl(pf.url);
+                const isAct = this.stayOtaFilter === pf.id;
+                return `
+                  <article class="fp-ota-platform-card ${isAct ? 'is-active' : ''}">
+                    <div class="fp-ota-pf-head">
+                      <span class="fp-ota-pf-name">${escapeHtml(pf.icon)} ${escapeHtml(pf.name)}</span>
+                      <span class="fp-feed-count-badge">${pf.liveCount} 則動態</span>
+                    </div>
+                    <div class="fp-ota-pf-desc">${escapeHtml(pf.strength)}</div>
+                    <div class="fp-zone-links" style="margin-top:8px;">
+                      <button type="button" class="fp-zone-link ${isAct ? 'is-detail-btn' : ''} fp-focusable" tabindex="0" data-fp-action="stay-ota-filter" data-val="${escapeHtml(pf.id)}">${isAct ? '✓ 篩選中（點此取消）' : '🔎 看站內實評'}</button>
+                      ${safeUrl ? `<a class="fp-zone-link is-live" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">↗ 官網最新房價評論</a>` : ''}
+                    </div>
+                  </article>
+                `;
+              }).join('')}
+            </div>
+            <div class="fp-honest-note" style="margin-top:10px;font-size:0.74rem;">ℹ️ ${escapeHtml(otaPulse.honestNote || '')}</div>
+          </section>
+        ` : ''}
+
+        ${allHotels.length > 0 ? `
+          <section class="fp-panel" id="fpHotelShowcaseSection" style="padding:14px 16px;margin-bottom:16px;" aria-label="外國人最愛台灣 TOP 24 指標飯店實評庫">
+            <div class="fp-panel-header" style="padding:0 0 10px 0;border:none;flex-wrap:wrap;gap:8px;">
+              <div>
+                <div class="fp-panel-title">🏆 外國人最愛入住台灣 TOP ${allHotels.length} 飯店＆設計旅店＆青旅（直接真店名 ‧ 點擊看最細節）</div>
+                <div class="fp-panel-sub">涵蓋西門日系新開幕、台北車站地下直達、中山頂級五星、信義 101 景觀、北投原湯名宿與中南部頂尖設計旅店</div>
+              </div>
+              <span class="fp-feed-count-badge" id="fpHotelShowcaseCount">顯示 ${filteredHotels.length} / ${allHotels.length} 間指標旅宿</span>
+            </div>
+
+            <div class="fp-shop-controls">
+              <div class="fp-shop-search-wrap">
+                <input type="search" id="fpHotelSearchInput" class="fp-search-input fp-focusable" tabindex="0"
+                  value="${escapeHtml(this.hotelQuery)}"
+                  placeholder="搜尋飯店真名、捷運站或特色（例如：相鐵、索拉利亞、晶華、格拉斯麗、世民、友愛街、浴缸、101）..."
+                  aria-label="搜尋外國人最愛台灣飯店" />
+                <button type="button" id="fpHotelSearchClear" class="fp-search-clear fp-focusable" tabindex="0" data-fp-action="hotel-clear-search" ${this.hotelQuery ? '' : 'hidden'}>&times;</button>
+              </div>
+              <div class="fp-pill-strip" style="margin-top:8px;">
+                ${tierOpts.map((t) => `
+                  <button type="button" class="fp-pill fp-focusable ${this.hotelTier === t.id ? 'active' : ''}" tabindex="0"
+                    data-fp-action="hotel-tier" data-val="${escapeHtml(t.id)}">${escapeHtml(t.label)}</button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="fp-shop-grid" id="fpHotelShowcaseGrid" style="margin-top:12px;">
+              ${this._renderHotelShowcaseCardsHtml(filteredHotels)}
+            </div>
+          </section>
+        ` : ''}
+
         ${staySuggestChips.length > 0 ? `
           <section class="fp-panel" style="padding:13px 16px;margin-bottom:16px;">
             <div class="fp-panel-title" style="margin-bottom:8px;">🔍 各國旅客此刻在 Google 搜尋的台灣住宿熱詞</div>
@@ -8395,18 +9183,24 @@
           </section>
         ` : ''}
 
+        <div class="fp-section-heading-row">
+          <div class="fp-feed-title">🗺️ 全台 12 大外籍自由行住宿熱區（點擊展開本區精選飯店與交通詳情）</div>
+          <div class="fp-panel-sub">整合桃園機場聯外耗時、最近軌道車站與五大訂房網直連</div>
+        </div>
         <section class="fp-zone-grid">
           ${zones.map((z) => {
-            const gm = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(z.googleQuery || z.name)}`;
-            const bk = `https://www.booking.com/searchresults.zh-tw.html?ss=${encodeURIComponent(z.bookingQuery || z.name)}`;
-            const ag = `https://www.agoda.com/zh-tw/search?textToSearch=${encodeURIComponent(z.bookingQuery || z.name)}`;
-            const ta = `https://www.tripadvisor.com/Search?q=${encodeURIComponent(z.googleQuery || z.name)}`;
+            const gm = sanitizeHttpUrl(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(z.googleQuery || z.name)}`);
+            const bk = sanitizeHttpUrl(`https://www.booking.com/searchresults.zh-tw.html?ss=${encodeURIComponent(z.bookingQuery || z.name)}`);
+            const ag = sanitizeHttpUrl(`https://www.agoda.com/zh-tw/search?textToSearch=${encodeURIComponent(z.bookingQuery || z.name)}`);
+            const ez = sanitizeHttpUrl(`https://hotel.eztravel.com.tw/domestic/keywords?keywords=${encodeURIComponent(z.name.split('／')[0])}`);
+            const tp = sanitizeHttpUrl(`https://tw.trip.com/hotels/list?keyword=${encodeURIComponent(z.name.split('／')[0])}`);
+            const zHotelCnt = allHotels.filter((h) => h.zoneId === z.id).length;
             return `
               <article class="fp-zone-card">
                 <div class="fp-zone-head">
                   <div>
-                    <div class="fp-zone-name">🏨 ${escapeHtml(z.name)}</div>
-                    <div class="fp-zone-sub">${escapeHtml(z.city)} ‧ ${escapeHtml(z.priceTier)}</div>
+                    <div class="fp-zone-name is-clickable" tabindex="0" role="button" data-fp-action="open-stay-zone-detail" data-zone-id="${escapeHtml(z.id)}">🏨 ${escapeHtml(z.name)}</div>
+                    <div class="fp-zone-sub">${escapeHtml(z.city)} ‧ ${escapeHtml(z.priceTier)}${zHotelCnt > 0 ? ` ‧ 收錄 ${zHotelCnt} 間代表飯店` : ''}</div>
                   </div>
                   <span class="fp-heat-badge is-warm">${(z.flags || []).slice(0, 4).join(' ')}</span>
                 </div>
@@ -8418,25 +9212,27 @@
                   <span>🚇 ${escapeHtml(z.station)}</span>
                 </div>
                 <div class="fp-zone-links">
-                  ${z.spotId ? `<button type="button" class="fp-zone-link fp-focusable" tabindex="0" data-fp-action="open-spot" data-spot-id="${escapeHtml(z.spotId)}">🔍 周邊景點</button>` : ''}
-                  <a class="fp-zone-link" href="${escapeHtml(gm)}" target="_blank" rel="noopener noreferrer">🗺️ Google 評論</a>
+                  <button type="button" class="fp-zone-link is-detail-btn fp-focusable" tabindex="0" data-fp-action="open-stay-zone-detail" data-zone-id="${escapeHtml(z.id)}">🔎 本區飯店＆詳情</button>
+                  ${z.spotId ? `<button type="button" class="fp-zone-link fp-focusable" tabindex="0" data-fp-action="open-spot" data-spot-id="${escapeHtml(z.spotId)}">📍 周邊景點</button>` : ''}
+                  <a class="fp-zone-link is-live" href="${escapeHtml(ag)}" target="_blank" rel="noopener noreferrer">🛎️ Agoda</a>
+                  <a class="fp-zone-link is-live" href="${escapeHtml(ez)}" target="_blank" rel="noopener noreferrer">✈️ 易遊網</a>
                   <a class="fp-zone-link" href="${escapeHtml(bk)}" target="_blank" rel="noopener noreferrer">🛏️ Booking</a>
-                  <a class="fp-zone-link" href="${escapeHtml(ag)}" target="_blank" rel="noopener noreferrer">🛎️ Agoda</a>
-                  <a class="fp-zone-link" href="${escapeHtml(ta)}" target="_blank" rel="noopener noreferrer">🦉 TripAdvisor</a>
+                  <a class="fp-zone-link" href="${escapeHtml(tp)}" target="_blank" rel="noopener noreferrer">🧳 Trip.com</a>
+                  <a class="fp-zone-link" href="${escapeHtml(gm)}" target="_blank" rel="noopener noreferrer">🗺️ Google</a>
                 </div>
               </article>
             `;
           }).join('')}
         </section>
 
-        <div class="fp-section-heading-row">
-          <div class="fp-feed-title">📸 最新外國人在台住宿相關評論與動態（依最新時間排序 ‧ ${displayedStayPosts.length} 則）</div>
-          <div class="fp-panel-sub">${escapeHtml(stayFilterNotice || '涵蓋飯店開箱、住宿區域選擇與溫泉民宿體驗')}</div>
+        <div class="fp-section-heading-row" id="fpStayReviewsSection">
+          <div class="fp-feed-title">📸 最新外國人在台住宿評論 ＆ 訂房網實評動態（依最新時間排序 ‧ ${displayedStayPosts.length} 則）</div>
+          <div class="fp-panel-sub">${escapeHtml(stayFilterNotice || '涵蓋 Agoda／易遊網／Booking／Trip.com／note.com 台北飯店實住與溫泉民宿開箱，點擊任一卡片可看最完整細節')}</div>
         </div>
         <div class="fp-feed-grid">
           ${displayedStayPosts.length > 0
-            ? displayedStayPosts.slice(0, 12).map((p) => this._renderPostCardHtml(p)).join('')
-            : '<div class="fp-honest-note">近期公開社群中明確提及住宿的貼文較少，您可直接點擊上方 12 大熱區的 Google 地圖／Booking／Agoda／TripAdvisor 連結檢視最新外國住客評價。</div>'
+            ? displayedStayPosts.slice(0, 18).map((p) => this._renderPostCardHtml(p)).join('')
+            : '<div class="fp-honest-note">近期公開社群中明確提及住宿的貼文較少，您可直接點擊上方 24 間飯店或 12 大熱區的 Agoda／易遊網／Booking／Trip.com／Google 連結檢視最新外國住客評價。</div>'
           }
         </div>
       `;
