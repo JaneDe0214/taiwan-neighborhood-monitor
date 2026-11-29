@@ -531,7 +531,8 @@
     [/内存/g, '記憶體'], [/內存/g, '記憶體'],
     [/网络/g, '網路'], [/網絡/g, '網路'],
     [/默认/g, '預設'], [/默認/g, '預設'],
-    [/支持/g, '支援'], [/联系/g, '聯絡'], [/聯繫/g, '聯絡'],
+    [/支持(中|英|日|韓|繁|簡|退稅|刷卡|行動支付|線上|離線|多語|系統|功能|裝置|格式|語音|翻譯|信用卡|Apple|Google|LINE)/gi, '支援$1'],
+    [/联系/g, '聯絡'], [/聯繫/g, '聯絡'],
     [/质量/g, '品質'], [/質量/g, '品質'],
     [/公交车/g, '公車'], [/公交/g, '公車'],
     [/地铁/g, '捷運'], [/地鐵/g, '捷運'],
@@ -548,6 +549,17 @@
     [/项目/g, '專案'], [/項目/g, '專案'],
     [/代码/g, '程式碼'], [/代碼/g, '程式碼'],
     [/数据/g, '資料'], [/數據/g, '資料'],
+    [/台灣觀光局|臺灣觀光局|台觀光局/g, '台灣觀光署'],
+    [/中央氣象局/g, '中央氣象署'],
+    [/薄皮寮/g, '剝皮寮'], [/蔣介石紀念館|蔣介石紀念堂/g, '中正紀念堂'],
+    [/青天崗/g, '擎天崗'], [/板橋展雅夜市|展雅夜市/g, '板橋湳雅夜市'],
+    [/爆生小籠包/g, '爆漿小籠包'], [/台北大步道/g, '台北大縱走'],
+    [/白沙家/g, '白沙岬'], [/魚翁島/g, '漁翁島'],
+    [/米克夏|米爾克夏/g, '迷客夏'], [/鳳梨蛋糕/g, '鳳梨酥'],
+    [/千與千尋/g, '神隱少女'], [/羊角麵包/g, '可頌'],
+    [/誠品光譜/g, '誠品生活'], [/立交橋/g, '陸橋'],
+    [/原始文件/g, '原始檔案'], [/發帖/g, '發文'], [/點評/g, '評價'],
+    [/意大利/g, '義大利'], [/攝氏度/g, '°C'], [/紅燒肉蓋飯/g, '滷肉飯'],
     [/富航豆沙|阜杭豆沙|富航黃豆醬|阜杭黃豆醬/g, '阜杭豆漿'],
     [/豆沙愛好者|黃豆醬愛好者/g, '豆漿愛好者'],
     [/台北的豆沙店|豆沙店/g, '豆漿店'],
@@ -573,7 +585,7 @@
   function detectLanguage(text, hint) {
     const h = String(hint || '').toLowerCase().split(/[-_]/)[0];
     const s = String(text || '');
-    if (/[\u3040-\u309f\u30a0-\u30ff]/.test(s)) return 'ja';
+    if (/[\u3041-\u3096\u30a1-\u30fa]/.test(s)) return 'ja';
     if (/[\uac00-\ud7af\u1100-\u11ff]/.test(s)) return 'ko';
     if (/[\u0e00-\u0e7f]/.test(s)) return 'th';
     if (/[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(s)) return 'vi';
@@ -3073,7 +3085,9 @@
     });
 
     // 6. 「此刻正在發生什麼」＋「未來 2-6 小時外國人接下來做什麼」雙卡與推演表
-    const rawNN = src.nowAndNext && typeof src.nowAndNext === 'object' ? src.nowAndNext : {};
+    // 若後端快照產出時段與目前台灣時間已跨時段（例如午間快照於深夜開啟），改以目前真實台灣時段即時計算，絕不出現時間錯位
+    const backendSlotMatchesNow = !src.activeSlot || src.activeSlot === currentSlotId;
+    const rawNN = (backendSlotMatchesNow && src.nowAndNext && typeof src.nowAndNext === 'object') ? src.nowAndNext : {};
     const topStationsNow = stations
       .map((st) => ({ st, score: Math.min(100, (st.bySlot[currentSlotId] || 50) + st.flightBoost + st.livePostBoost) }))
       .sort((a, b) => b.score - a.score)
@@ -3242,8 +3256,12 @@
       this.demandCategory = 'all';
       this.deepRegion = 'all';
       this.deepGroup = 'all';
+      this.deepNbSort = 'heat'; // 'heat' | 'order'
       this.deepShopCountry = 'JP';
       this.deepFxTwd = 1000;
+      this.deepFxDirection = 'twd_to_foreign'; // 'twd_to_foreign' | 'foreign_to_twd'
+      this.deepFxForeignCode = 'JPY';
+      this.deepFxForeignAmt = 10000;
 
       this.filters = {
         region: 'all',
@@ -3252,7 +3270,9 @@
         platform: 'all',
         forumCountry: 'all',
         spotId: '',
+        neighborhoodId: '',
         onlyPhotos: false,
+        onlyWithSpots: false,
         onlyTrackable: false,
         onlyBookmarked: false,
         sort: 'latest', // 預設嚴格依最新時間排序
@@ -3280,7 +3300,12 @@
       this.northTileLayer = null;
       this.northOverlayLayer = null;
       this.northMapInteractive = false;
+      this._mainMapInFlight = false;
+      this._northMapInFlight = false;
+      this._intelEnrichInFlight = false;
       this._activeSpotModalToken = 0;
+      this._activeAuthorModalToken = 0;
+      this._navResizeObserver = null;
 
       this.authorMap = null;
       this.authorTileLayer = null;
@@ -3329,6 +3354,15 @@
       if (!root) return;
       this.active = true;
 
+      let requestedSub = '';
+      try {
+        const sp = new URLSearchParams(window.location.search || '');
+        const rawSub = String(sp.get('sub') || '').trim();
+        if (rawSub && SUBVIEW_DEFS.some((s) => s.id === rawSub)) {
+          requestedSub = rawSub;
+        }
+      } catch (_) {}
+
       if (!this.mounted) {
         this.mounted = true;
         this._renderSkeletonDom(root);
@@ -3336,10 +3370,17 @@
         this._bindEvents(root);
         this._observeThemeChanges();
         this._initMainMap();
+        if (requestedSub && requestedSub !== 'overview') {
+          this.switchSubView(requestedSub, { skipScroll: true, skipUrlSync: true });
+        }
         this.loadFeed(false);
       } else {
+        if (requestedSub && requestedSub !== this.activeSubView) {
+          this.switchSubView(requestedSub, { skipScroll: true, skipUrlSync: true });
+        }
         // 再次切回分頁：修復 Leaflet 尺寸並同步狀態
         requestAnimationFrame(() => {
+          if (typeof this._syncStickyTop === 'function') this._syncStickyTop();
           if (this.mainMap) {
             try { this.mainMap.invalidateSize(true); } catch (_) {}
           }
@@ -3357,6 +3398,28 @@
     unmount() {
       this.active = false;
       this._stopAutoRefresh();
+      // 離開外國人分頁時自動關閉所有殘留彈窗並解除 body 捲動鎖定
+      while (this.closeActiveModal()) {}
+      document.body.classList.remove('fp-modal-open');
+      const fab = document.getElementById('fpFabGroup');
+      if (fab) fab.hidden = true;
+    }
+
+    // 供 Android 返回鍵依序消費：關彈窗 ➔ 非總覽子分頁回總覽 ➔ 收合手機篩選抽屜
+    handleBackNavigation() {
+      if (this.closeActiveModal()) return true;
+      if (this.active && this.activeSubView !== 'overview') {
+        this.switchSubView('overview');
+        return true;
+      }
+      if (this.active && this.mobileFiltersOpen) {
+        this.mobileFiltersOpen = false;
+        const panel = document.getElementById('fpFilterPanel');
+        if (panel) panel.classList.remove('is-mobile-open');
+        this._renderFilterBars();
+        return true;
+      }
+      return false;
     }
 
     _startAutoRefresh() {
@@ -3701,34 +3764,82 @@
 
       const searchInput = document.getElementById('fpSearchInput');
       if (searchInput) {
-        searchInput.addEventListener('input', () => {
+        const applySearch = () => {
           const val = searchInput.value;
           const clr = document.getElementById('fpSearchClear');
           if (clr) clr.hidden = !val;
+          this.filters.query = val.trim();
+          this.activeScenario = '';
+          this.visibleLimit = PAGE_SIZE;
+          if (this.filters.query && this.activeSubView !== 'overview') {
+            this.switchSubView('overview', { skipScroll: true });
+          }
+          this._renderScenarioBar();
+          this._renderFilterBars();
+          this._renderFeed();
+        };
+        searchInput.addEventListener('input', () => {
+          const clr = document.getElementById('fpSearchClear');
+          if (clr) clr.hidden = !searchInput.value;
           clearTimeout(this._searchDebounce);
-          this._searchDebounce = setTimeout(() => {
-            this.filters.query = val.trim();
-            this.activeScenario = '';
-            this.visibleLimit = PAGE_SIZE;
-            this._renderScenarioBar();
-            this._renderFilterBars();
-            this._renderFeed();
-          }, 180);
+          this._searchDebounce = setTimeout(applySearch, 180);
+        });
+        searchInput.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter') {
+            clearTimeout(this._searchDebounce);
+            applySearch();
+            const fg = document.getElementById('fpFeedSection') || document.getElementById('fpFeedGrid');
+            if (fg) fg.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
         });
       }
 
-      // 動態對齊 Sticky 子分頁列與主導覽列高度，杜絕任何寬度下之上下重疊或縫隙
+      // 匯率雙向試算器輸入事件委派（局部更新 DOM，絕不整頁重繪導致焦點遺失）
+      root.addEventListener('input', (ev) => {
+        const t = ev.target;
+        if (!t) return;
+        if (t.id === 'fpFxCustomInput') {
+          const raw = Number(t.value);
+          if (Number.isFinite(raw) && raw >= 0 && raw <= 99999999) {
+            this.deepFxTwd = raw;
+            this._updateDeepFxValuesInPlace();
+          }
+        } else if (t.id === 'fpFxForeignInput') {
+          const raw = Number(t.value);
+          if (Number.isFinite(raw) && raw >= 0 && raw <= 999999999) {
+            this.deepFxForeignAmt = raw;
+            this._updateDeepFxValuesInPlace();
+          }
+        }
+      });
+      root.addEventListener('change', (ev) => {
+        const t = ev.target;
+        if (!t) return;
+        if (t.id === 'fpFxForeignSelect') {
+          this.deepFxForeignCode = String(t.value || 'JPY');
+          this._updateDeepFxValuesInPlace();
+        }
+      });
+
+      // 動態對齊 Sticky 子分頁列與主導覽列高度（使用 ResizeObserver 杜絕 1024px 換行遮擋）
       const syncStickyTop = () => {
         const topNav = document.querySelector('.top-nav');
         const rootEl = document.getElementById('foreignPulseSection');
         if (topNav && rootEl) {
-          const h = Math.floor(topNav.getBoundingClientRect().height || 54);
+          const h = Math.ceil(topNav.getBoundingClientRect().height || 54);
           rootEl.style.setProperty('--fp-sticky-top', `${Math.max(44, h)}px`);
         }
       };
       this._syncStickyTop = syncStickyTop;
       syncStickyTop();
       requestAnimationFrame(syncStickyTop);
+      if (typeof ResizeObserver !== 'undefined' && !this._navResizeObserver) {
+        const topNav = document.querySelector('.top-nav');
+        if (topNav) {
+          this._navResizeObserver = new ResizeObserver(syncStickyTop);
+          this._navResizeObserver.observe(topNav);
+        }
+      }
       if (!this._boundResizeSticky) {
         this._boundResizeSticky = syncStickyTop;
         window.addEventListener('resize', this._boundResizeSticky, { passive: true });
@@ -3805,6 +3916,11 @@
       if (closeBtn) {
         const targetModalId = closeBtn.getAttribute('data-fp-close-modal') || (e.currentTarget && e.currentTarget.id) || '';
         if (targetModalId) this._closeModal(targetModalId);
+        return;
+      }
+      // 放行標準外部超連結，避免外層卡片的 data-fp-action 搶先攔截
+      const anchorEl = e.target.closest('a[href]');
+      if (anchorEl && !anchorEl.hasAttribute('data-fp-action')) {
         return;
       }
       const actionEl = e.target.closest('[data-fp-action]');
@@ -3972,19 +4088,61 @@
           this.deepGroup = el.getAttribute('data-val') || 'all';
           this._renderDeepTaiwanView();
           break;
+        case 'deep-nb-sort':
+          this.deepNbSort = el.getAttribute('data-val') === 'order' ? 'order' : 'heat';
+          this._renderDeepTaiwanView();
+          break;
+        case 'deep-weather-filter': {
+          const rid = el.getAttribute('data-region') || 'all';
+          this.deepRegion = this.deepRegion === rid ? 'all' : rid;
+          this._renderDeepTaiwanView();
+          const nbSec = document.getElementById('fpDeepSec_neighborhoods');
+          if (nbSec) nbSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          break;
+        }
         case 'deep-shop-country':
           this.deepShopCountry = el.getAttribute('data-val') || 'JP';
           this._renderDeepTaiwanView();
           break;
-        case 'deep-fx-amount': {
-          const amt = Number(el.getAttribute('data-val')) || 1000;
-          this.deepFxTwd = amt;
+        case 'deep-fx-direction': {
+          const dir = el.getAttribute('data-val') === 'foreign_to_twd' ? 'foreign_to_twd' : 'twd_to_foreign';
+          this.deepFxDirection = dir;
           this._renderDeepTaiwanView();
           break;
         }
+        case 'deep-fx-amount': {
+          const amt = Number(el.getAttribute('data-val')) || 1000;
+          this.deepFxDirection = 'twd_to_foreign';
+          this.deepFxTwd = amt;
+          const inp = document.getElementById('fpFxCustomInput');
+          if (inp) {
+            inp.value = String(amt);
+            this._updateDeepFxValuesInPlace();
+          } else {
+            this._renderDeepTaiwanView();
+          }
+          break;
+        }
+        case 'deep-anchor-jump': {
+          const targetId = el.getAttribute('data-target') || '';
+          const sec = targetId ? document.getElementById(targetId) : null;
+          if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          break;
+        }
+        case 'copy-hotline': {
+          const phone = String(el.getAttribute('data-phone') || '').trim();
+          const label = String(el.getAttribute('data-label') || phone);
+          if (phone) this._copyPlainText(phone, `已複製電話號碼「${phone}」（${label}）`);
+          break;
+        }
         case 'deep-nb-search': {
+          const nbId = String(el.getAttribute('data-nb-id') || '').trim();
           const kw = String(el.getAttribute('data-kw') || '').trim();
-          if (kw) this._smartJumpFromSearchTerm(kw, kw, '');
+          if (nbId) {
+            this._filterByNeighborhoodId(nbId);
+          } else if (kw) {
+            this._smartJumpFromSearchTerm(kw, kw, '');
+          }
           break;
         }
         case 'search-term-jump': {
@@ -4015,7 +4173,13 @@
           break;
         }
         case 'jump-filter-drawer': {
-          if (this.activeSubView !== 'overview') this.switchSubView('overview');
+          if (this.activeSubView !== 'overview') {
+            // 非總覽子分頁不把使用者踢回總覽，改平滑捲至當前子分頁頂部篩選／快速定位列
+            const subPanel = document.getElementById(`fpSubView_${this.activeSubView}`);
+            const subTarget = subPanel && (subPanel.querySelector('.fp-deep-anchor-bar, .fp-subview-banner') || subPanel);
+            if (subTarget) subTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            break;
+          }
           this.mobileFiltersOpen = true;
           const panel = document.getElementById('fpFilterPanel');
           if (panel) {
@@ -4089,6 +4253,7 @@
               b.classList.toggle('active', b.getAttribute('data-mode') === mode);
             });
             this._renderFeed();
+            this._renderActiveSubView();
           }
           break;
         }
@@ -4099,6 +4264,7 @@
           if (clr) clr.hidden = true;
           this.filters.query = '';
           this.visibleLimit = PAGE_SIZE;
+          this._renderFilterBars();
           this._renderFeed();
           break;
         }
@@ -4173,6 +4339,12 @@
           this._renderFilterBars();
           this._renderFeed();
           break;
+        case 'toggle-with-spots':
+          this.filters.onlyWithSpots = !this.filters.onlyWithSpots;
+          this.visibleLimit = PAGE_SIZE;
+          this._renderFilterBars();
+          this._renderFeed();
+          break;
         case 'toggle-trackable':
           this.filters.onlyTrackable = !this.filters.onlyTrackable;
           this.visibleLimit = PAGE_SIZE;
@@ -4212,7 +4384,7 @@
           break;
         }
         case 'reset-filters':
-          this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', onlyPhotos: false, onlyTrackable: false, onlyBookmarked: false, sort: 'latest', query: '' };
+          this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', neighborhoodId: '', onlyPhotos: false, onlyWithSpots: false, onlyTrackable: false, onlyBookmarked: false, sort: 'latest', query: '' };
           this.activeScenario = '';
           const inp2 = document.getElementById('fpSearchInput');
           if (inp2) inp2.value = '';
@@ -4532,41 +4704,59 @@
     }
 
     async _enrichIntelLiveAsync() {
-      let needReRender = false;
-      if (isLocalNode && !this.rawIntel) {
-        try {
-          const resp = await fetchWithTimeout('/api/foreign-pulse/intel', { method: 'GET' }, 12000);
-          if (resp.ok) {
-            const j = await resp.json();
-            if (j && j.intel) {
-              this.rawIntel = j.intel;
-              needReRender = true;
+      if (this._intelEnrichInFlight) return;
+      this._intelEnrichInFlight = true;
+      try {
+        let needReRender = false;
+        if (isLocalNode && !this.rawIntel) {
+          try {
+            const resp = await fetchWithTimeout('/api/foreign-pulse/intel', { method: 'GET' }, 12000);
+            if (resp.ok) {
+              const j = await resp.json();
+              if (j && j.intel) {
+                this.rawIntel = j.intel;
+                needReRender = true;
+              }
             }
-          }
-        } catch (_) {}
-      }
-      const tasks = [];
-      if (!this.intel.taipeiWeather || !this.intel.taipeiWeather.isLive) {
-        tasks.push(fetchLiveTaipeiWeather().then((w) => { if (w) needReRender = true; }));
-      }
-      if (!this.intel.searchDemand || !this.intel.searchDemand.wikiTrends || this.intel.searchDemand.wikiTrends.length === 0) {
-        tasks.push(fetchLiveWikiTrendsClient().then((wt) => { if (wt && wt.length > 0) needReRender = true; }));
-      }
-      if (tasks.length > 0) {
-        await Promise.allSettled(tasks);
-      }
-      if (needReRender && this.active) {
-        this.intel = normalizeIntelPayload(this.rawIntel, this.posts, this.spotStatsMap);
-        this._renderSubNavBadges();
-        this._renderOverviewTopCards();
-        this._renderActiveSubView();
+          } catch (_) {}
+        }
+        const tasks = [];
+        if (!this.intel.taipeiWeather || !this.intel.taipeiWeather.isLive) {
+          tasks.push(fetchLiveTaipeiWeather().then((w) => { if (w) needReRender = true; }));
+        }
+        if (!this.intel.searchDemand || !this.intel.searchDemand.wikiTrends || this.intel.searchDemand.wikiTrends.length === 0) {
+          tasks.push(fetchLiveWikiTrendsClient().then((wt) => { if (wt && wt.length > 0) needReRender = true; }));
+        }
+        if (tasks.length > 0) {
+          await Promise.allSettled(tasks);
+        }
+        if (needReRender && this.active) {
+          this.intel = normalizeIntelPayload(this.rawIntel, this.posts, this.spotStatsMap);
+          this._renderSubNavBadges();
+          this._renderOverviewTopCards();
+          this._renderActiveSubView();
+        }
+      } finally {
+        this._intelEnrichInFlight = false;
       }
     }
 
-    switchSubView(viewId) {
+    switchSubView(viewId, opts = {}) {
       if (!SUBVIEW_DEFS.some((s) => s.id === viewId)) return;
-      triggerHapticFeedback();
+      if (!opts.skipScroll) triggerHapticFeedback();
       this.activeSubView = viewId;
+
+      // 子分頁 2–7 進入緊湊 Hero 模式，省下 ~380px 讓該頁核心內容首屏即見；回到總覽展開完整 KPI Hero
+      const heroEl = document.querySelector('#foreignPulseSection .fp-hero');
+      if (heroEl) heroEl.classList.toggle('is-subview-compact', viewId !== 'overview');
+
+      // 依子分頁更新 FAB 篩選鍵語意
+      const fabFilterBtn = document.querySelector('#fpFabGroup .fp-fab-btn.is-filter');
+      if (fabFilterBtn) {
+        fabFilterBtn.title = viewId === 'overview' ? '開啟快速篩選' : '回到本頁快速定位／篩選列';
+        fabFilterBtn.setAttribute('aria-label', fabFilterBtn.title);
+      }
+
       for (let i = 0; i < SUBVIEW_DEFS.length; i++) {
         const id = SUBVIEW_DEFS[i].id;
         const isAct = id === viewId;
@@ -4579,6 +4769,26 @@
         if (panel) panel.hidden = !isAct;
       }
       this._renderActiveSubView();
+
+      if (!opts.skipUrlSync && global.monitorApp && typeof global.monitorApp.syncUrlQueryState === 'function') {
+        global.monitorApp.syncUrlQueryState();
+      }
+
+      // 從底部黏性子分頁切換 Tab 時自動捲至子分頁列頂端，避免停在舊頁尾空看
+      if (!opts.skipScroll) {
+        requestAnimationFrame(() => {
+          const subnavWrap = document.querySelector('#foreignPulseSection .fp-subnav-wrap');
+          const topNav = document.querySelector('.top-nav');
+          if (subnavWrap) {
+            const navH = topNav ? Math.ceil(topNav.getBoundingClientRect().height || 54) : 54;
+            const targetY = Math.max(0, subnavWrap.getBoundingClientRect().top + window.scrollY - navH - 6);
+            if (Math.abs(window.scrollY - targetY) > 40) {
+              window.scrollTo({ top: targetY, behavior: 'smooth' });
+            }
+          }
+        });
+      }
+
       if (viewId === 'overview' && this.mainMap) {
         requestAnimationFrame(() => { try { this.mainMap.invalidateSize(true); } catch (_) {} });
       }
@@ -5000,6 +5210,90 @@
       }, 110);
     }
 
+    _filterByNeighborhoodId(nbId) {
+      const nbs = (this.intel && this.intel.deepTaiwan && Array.isArray(this.intel.deepTaiwan.expatNeighborhoods))
+        ? this.intel.deepTaiwan.expatNeighborhoods
+        : [];
+      const nb = nbs.find((x) => x.id === nbId);
+      if (!nb) return;
+      this.filters = {
+        region: 'all',
+        category: 'all',
+        lang: 'all',
+        platform: 'all',
+        forumCountry: 'all',
+        spotId: '',
+        neighborhoodId: nbId,
+        onlyPhotos: false,
+        onlyWithSpots: false,
+        onlyTrackable: false,
+        onlyBookmarked: false,
+        sort: 'latest',
+        query: ''
+      };
+      this.activeScenario = '';
+      const sInp = document.getElementById('fpSearchInput');
+      const sClr = document.getElementById('fpSearchClear');
+      if (sInp) sInp.value = '';
+      if (sClr) sClr.hidden = true;
+      this.visibleLimit = PAGE_SIZE;
+      this.switchSubView('overview', { skipScroll: true });
+      this._renderScenarioBar();
+      this._renderFilterBars();
+      this._renderRegionalForumsBar();
+      this._renderFeed();
+      showToastMsg(`已篩選「${nb.name}」站內多語提及動態`, 'info');
+      setTimeout(() => {
+        const fg = document.getElementById('fpFeedSection') || document.getElementById('fpFeedGrid');
+        if (fg) fg.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+    }
+
+    _matchNeighborhoodPost(nb, p) {
+      if (!nb || !Array.isArray(nb.keywords)) return false;
+      const hayRaw = `${p.title || ''} ${p.text || ''} ${p.textZh || ''} ${(p.spots || []).map((s) => s.name).join(' ')}`;
+      const hayLow = hayRaw.toLowerCase();
+      for (let i = 0; i < nb.keywords.length; i++) {
+        const kw = String(nb.keywords[i] || '');
+        const kLow = kw.toLowerCase();
+        if (!kLow) continue;
+        if (kLow === '師大') {
+          if (/(?:^|[^設工建料攝營護律會老國中大小])師大/.test(hayRaw)) return true;
+          continue;
+        }
+        if (/^[a-z0-9\s.-]+$/i.test(kLow)) {
+          const esc = kLow.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          if (new RegExp(`\\b${esc}\\b`, 'i').test(hayLow)) return true;
+        } else if (hayLow.includes(kLow)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    async _copyPlainText(text, successMsg) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          showToastMsg(successMsg || '已複製至剪貼簿', 'success');
+          return;
+        }
+      } catch (_) {}
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToastMsg(successMsg || '已複製至剪貼簿', 'success');
+      } catch (_) {
+        showToastMsg('瀏覽器不支援自動複製，請手動複製', 'warning');
+      }
+    }
+
     _countActiveFilters() {
       const f = this.filters;
       let n = 0;
@@ -5009,7 +5303,9 @@
       if (f.platform && f.platform !== 'all') n += 1;
       if (f.forumCountry && f.forumCountry !== 'all') n += 1;
       if (f.spotId) n += 1;
+      if (f.neighborhoodId) n += 1;
       if (f.onlyPhotos) n += 1;
+      if (f.onlyWithSpots) n += 1;
       if (f.onlyTrackable) n += 1;
       if (f.onlyBookmarked) n += 1;
       if (f.query) n += 1;
@@ -5023,7 +5319,9 @@
       else if (key === 'platform') { this.filters.platform = 'all'; this.filters.forumCountry = 'all'; }
       else if (key === 'forumCountry') this.filters.forumCountry = 'all';
       else if (key === 'spotId') this.filters.spotId = '';
+      else if (key === 'neighborhoodId') this.filters.neighborhoodId = '';
       else if (key === 'onlyPhotos') this.filters.onlyPhotos = false;
+      else if (key === 'onlyWithSpots') this.filters.onlyWithSpots = false;
       else if (key === 'onlyTrackable') this.filters.onlyTrackable = false;
       else if (key === 'onlyBookmarked') this.filters.onlyBookmarked = false;
       else if (key === 'query') {
@@ -5187,6 +5485,7 @@
           : '';
         quickWrap.innerHTML = `
           <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyPhotos ? 'active' : ''}" tabindex="0" data-fp-action="toggle-photos">📷 僅看有實拍照片</button>
+          <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyWithSpots ? 'active' : ''}" tabindex="0" data-fp-action="toggle-with-spots">📍 僅看有景點標記</button>
           <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyTrackable ? 'active' : ''}" tabindex="0" data-fp-action="toggle-trackable">🌍 僅看可追蹤世界動向</button>
           <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyBookmarked ? 'active' : ''}" tabindex="0" data-fp-action="toggle-only-bookmarked">⭐ 我的收藏 (${this.bookmarks.size})</button>
           <button type="button" class="fp-pill fp-focusable ${this.filters.sort === 'latest' ? 'active' : ''}" tabindex="0" data-fp-action="set-sort" data-val="latest">🕒 依最新排序</button>
@@ -5218,7 +5517,7 @@
             <span class="fp-feed-count-badge">${forumPosts.length} 則即時遊記</span>
           </div>
           <button type="button" class="fp-btn fp-btn-sm fp-forum-dir-btn fp-focusable" tabindex="0" data-fp-action="open-forums-directory">
-            🌐 8 國論壇直達入口 →
+            🌐 ${dirs.length} 區論壇直達入口 →
           </button>
         </div>
         <div class="fp-forum-chips-scroll">
@@ -5248,12 +5547,13 @@
     /* ---------------- 初始化與更新 Leaflet 台灣主地圖 ---------------- */
     async _initMainMap() {
       const container = document.getElementById('fpTaiwanMap');
-      if (!container || this.mainMap) return;
+      if (!container || this.mainMap || this._mainMapInFlight) return;
+      this._mainMapInFlight = true;
       try {
         const L = typeof global.ensureLeafletLoaded === 'function'
           ? await global.ensureLeafletLoaded()
           : global.L;
-        if (!L) return;
+        if (!L || this.mainMap) return;
 
         const isTouchCoarse = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
         this.mainMapInteractive = !isTouchCoarse;
@@ -5287,6 +5587,8 @@
         }, 220);
       } catch (err) {
         console.warn('[ForeignPulse] Leaflet 載入失敗:', err);
+      } finally {
+        this._mainMapInFlight = false;
       }
     }
 
@@ -5488,6 +5790,9 @@
     _getFilteredPosts() {
       const f = this.filters;
       const q = f.query.toLowerCase();
+      const activeNb = f.neighborhoodId && this.intel && this.intel.deepTaiwan && Array.isArray(this.intel.deepTaiwan.expatNeighborhoods)
+        ? this.intel.deepTaiwan.expatNeighborhoods.find((x) => x.id === f.neighborhoodId)
+        : null;
       const filtered = this.posts.filter((p) => {
         if (f.category && f.category !== 'all' && p.category !== f.category) return false;
         if (f.region !== 'all') {
@@ -5505,7 +5810,9 @@
           if (p.platform !== 'forum' || p.forumCountry !== f.forumCountry) return false;
         }
         if (f.spotId && !p.spots.some((s) => s.id === f.spotId)) return false;
+        if (activeNb && !this._matchNeighborhoodPost(activeNb, p)) return false;
         if (f.onlyPhotos && p.images.length === 0) return false;
+        if (f.onlyWithSpots && p.spots.length === 0) return false;
         if (f.onlyTrackable && !p.author.trackable) return false;
         if (f.onlyBookmarked && !this.bookmarks.has(p.id)) return false;
         if (q) {
@@ -5550,7 +5857,12 @@
       if (f.spotId && SPOTS_BY_ID.has(f.spotId)) {
         chips.push({ key: 'spotId', label: `📍 ${SPOTS_BY_ID.get(f.spotId).name}` });
       }
+      if (f.neighborhoodId && this.intel && this.intel.deepTaiwan && Array.isArray(this.intel.deepTaiwan.expatNeighborhoods)) {
+        const nb = this.intel.deepTaiwan.expatNeighborhoods.find((x) => x.id === f.neighborhoodId);
+        if (nb) chips.push({ key: 'neighborhoodId', label: `🏘️ ${nb.name}` });
+      }
       if (f.onlyPhotos) chips.push({ key: 'onlyPhotos', label: '📷 僅看實拍' });
+      if (f.onlyWithSpots) chips.push({ key: 'onlyWithSpots', label: '📍 僅看有景點標記' });
       if (f.onlyTrackable) chips.push({ key: 'onlyTrackable', label: '🌍 可追蹤世界動向' });
       if (f.onlyBookmarked) chips.push({ key: 'onlyBookmarked', label: '⭐ 我的收藏' });
       if (f.query) chips.push({ key: 'query', label: `🔍「${f.query}」` });
@@ -5650,7 +5962,11 @@
         origBodyText = origBodyText.slice(p.title.length).replace(/^[\s\n\-–—|｜:：]+/, '').trim();
       }
       const isLongText = (p.textZh && p.textZh.length > 135) || (origBodyText && origBodyText.length > 165);
-      const showZh = this.displayMode !== 'orig';
+      // 若原文與繁中譯文內容相同（例如原文即繁體中文），雙語模式自動不重複印出兩份相同文字
+      const normCmp = (s) => String(s || '').replace(/[\s\p{P}]+/gu, '').toLowerCase();
+      const zhSameAsOrig = Boolean(p.textZh && origBodyText && normCmp(p.textZh) === normCmp(origBodyText));
+      const zhSameAsTitle = Boolean(p.textZh && hasTitle && !origBodyText && normCmp(p.textZh) === normCmp(p.title));
+      const showZh = this.displayMode !== 'orig' && !(this.displayMode === 'bilingual' && (zhSameAsOrig || zhSameAsTitle));
       const showOrig = this.displayMode !== 'zh' || !p.textZh;
 
       const titleHtml = hasTitle
@@ -5663,7 +5979,7 @@
                 <div class="fp-text-label"><span>🇹🇼 繁體中文（台灣）翻譯</span></div>
                 <div class="fp-text-zh-content ${isLongText ? 'fp-text-clamped' : ''}">${escapeHtml(p.textZh)}</div>
               </div>`
-            : `<div id="fpPostZh_${safePostId}"></div>`)
+            : `<div class="fp-post-zh-slot" id="fpPostZh_${safePostId}"></div>`)
         : '';
 
       const origBlockHtml = showOrig && origBodyText
@@ -5757,7 +6073,19 @@
       const zh = await translateText(post.text, post.lang);
       if (zh) {
         post.textZh = zh;
+        // 同步更新總覽與北/食/宿子分頁中所有對應貼文卡，確保任何子分頁點擊皆立即顯示譯文不卡頓
         this._renderFeed();
+        if (this.activeSubView === 'north' || this.activeSubView === 'food' || this.activeSubView === 'stay') {
+          this._renderActiveSubView();
+        }
+        document.querySelectorAll(`.fp-post-card[data-post-id="${CSS.escape ? CSS.escape(postId) : postId}"]`).forEach((card) => {
+          const slot = card.querySelector('.fp-post-zh-slot');
+          if (slot) {
+            slot.outerHTML = `<div class="fp-text-zh-box"><div class="fp-text-label"><span>🇹🇼 繁體中文（台灣）翻譯</span></div><div class="fp-text-zh-content">${escapeHtml(zh)}</div></div>`;
+          }
+          const tBtn = card.querySelector('[data-fp-action="translate-post"]');
+          if (tBtn) tBtn.remove();
+        });
       } else {
         if (btnEl) {
           btnEl.disabled = false;
@@ -5792,6 +6120,7 @@
      * -------------------------------------------------------------------------- */
     async openAuthorFootprint(author, seedPost) {
       triggerHapticFeedback();
+      const token = ++this._activeAuthorModalToken;
       const titleEl = document.getElementById('fpAuthorModalTitle');
       const subEl = document.getElementById('fpAuthorModalSubtitle');
       const bodyEl = document.getElementById('fpAuthorModalBody');
@@ -5801,12 +6130,15 @@
       if (subEl) subEl.textContent = `${seedPost ? seedPost.platformIcon + ' ' + seedPost.platformLabel : ''} ${author.handle ? '@' + author.handle.replace(/^@/, '') : ''} ‧ 正在即時解析公開動態與全球城市座標...`;
 
       bodyEl.innerHTML = `
-        <div class="fp-honest-note">⏳ 正在從公開社群抓取該旅人近期貼文並以球面大圓演算法推論「來台前 ➔ 台灣境內 ➔ 離台後」全球航跡...</div>
-        <div class="fp-skeleton-card" style="height:340px;"></div>
+        <div class="fp-honest-note">⏳ 正在從公開社群抓取該旅人近期貼文並以球面大圓演算法推論「來台前 ➔ 台灣境內 ➔ 離台後」全球航跡，請稍候...</div>
+        <div class="fp-skeleton-card fp-loading-box" style="height:260px;display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-weight:700;font-size:0.86rem;">🌐 正在繪製跨國大圓航跡地圖與時間軸...</div>
       `;
       this._openModal('fpAuthorModal');
 
       const data = await fetchAuthorFootprint(author, seedPost);
+      if (token !== this._activeAuthorModalToken) return;
+      const modalEl = document.getElementById('fpAuthorModal');
+      if (!modalEl || !modalEl.classList.contains('active')) return;
       this.activeAuthorData = data;
       this.activeAuthorSubTab = 'timeline';
       this._renderAuthorModalContent(data);
@@ -6048,8 +6380,8 @@
                 </div>
               ` : ''}
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
-                ${!st.textZh ? `<button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="translate-inline" data-target-id="${trBoxId}" data-src-lang="${escapeHtml(st.lang)}" data-raw-text="${escapeHtml(st.text)}" onclick="event.stopPropagation()">✨ 即時翻譯繁中</button>` : ''}
-                ${st.url ? `<a class="fp-btn fp-btn-sm fp-focusable" tabindex="0" href="${escapeHtml(st.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">↗ 原貼文</a>` : ''}
+                ${!st.textZh ? `<button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="translate-inline" data-target-id="${trBoxId}" data-src-lang="${escapeHtml(st.lang)}" data-raw-text="${escapeHtml(st.text)}">✨ 即時翻譯繁中</button>` : ''}
+                ${sanitizeHttpUrl(st.url) ? `<a class="fp-btn fp-btn-sm fp-focusable" tabindex="0" href="${escapeHtml(sanitizeHttpUrl(st.url))}" target="_blank" rel="noopener noreferrer">↗ 原貼文</a>` : ''}
               </div>
             </article>
           `;
@@ -6172,11 +6504,11 @@
             <div class="fp-cam-grid">
               ${matchedCams.map(({ cam, distKm }) => `
                 <button type="button" class="fp-cam-btn fp-focusable" tabindex="0" data-fp-action="open-cam" data-cam-id="${escapeHtml(cam.id)}">
-                  <div style="min-width:0;">
-                    <div style="font-weight:800;font-size:0.83rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📹 ${escapeHtml(cam.name)}</div>
-                    <div style="font-size:0.72rem;color:var(--text-muted);">${distKm !== null ? `距景點約 ${distKm.toFixed(1)} 公里` : escapeHtml(cam.district || spot.city)}</div>
+                  <div class="fp-cam-info">
+                    <div class="fp-cam-name">📹 ${escapeHtml(cam.name)}</div>
+                    <div class="fp-cam-dist">${distKm !== null ? `距景點約 ${distKm.toFixed(1)} 公里` : escapeHtml(cam.district || spot.city)}</div>
                   </div>
-                  <span style="font-size:0.74rem;font-weight:800;color:var(--fp-accent);flex-shrink:0;">開啟實況 ↗</span>
+                  <span class="fp-cam-cta">開啟實況 ↗</span>
                 </button>
               `).join('')}
             </div>
@@ -7058,10 +7390,11 @@
 
     async _initNorthMap() {
       const el = document.getElementById('fpNorthStationMap');
-      if (!el || this.northMap) return;
+      if (!el || this.northMap || this._northMapInFlight) return;
+      this._northMapInFlight = true;
       try {
         const L = typeof global.ensureLeafletLoaded === 'function' ? await global.ensureLeafletLoaded() : global.L;
-        if (!L) return;
+        if (!L || this.northMap) return;
         const isTouchCoarse = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
         this.northMapInteractive = !isTouchCoarse;
         this.northMap = L.map(el, {
@@ -7089,6 +7422,8 @@
         setTimeout(() => { try { this.northMap.invalidateSize(true); } catch (_) {} }, 200);
       } catch (err) {
         console.warn('[ForeignPulse] North map init failed:', err);
+      } finally {
+        this._northMapInFlight = false;
       }
     }
 
@@ -7739,7 +8074,57 @@
       `;
     }
 
-    /* ---------------- 子分頁 7：在台外國人深度情報（生活聚落 × 居留結構 × 退稅伴手禮 × 匯率氣象 × 活動） ---------------- */
+    /* ---------------- 子分頁 7 匯率雙向試算就地局部更新（輸入時絕不丟失焦點） ---------------- */
+    _updateDeepFxValuesInPlace() {
+      const dt = (this.intel && this.intel.deepTaiwan) || {};
+      const fx = dt.liveFx && Array.isArray(dt.liveFx.items) ? dt.liveFx : { ok: false, items: [] };
+      const items = fx.items || [];
+      if (this.deepFxDirection === 'twd_to_foreign') {
+        const amt = Number.isFinite(Number(this.deepFxTwd)) && Number(this.deepFxTwd) >= 0 ? Number(this.deepFxTwd) : 0;
+        items.forEach((it) => {
+          const el = document.querySelector(`[data-fx-val-code="${it.code}"]`);
+          const rate = Number(it.per1Twd);
+          if (el && Number.isFinite(rate) && rate > 0) {
+            const dec = Number.isFinite(Number(it.decimals)) ? Number(it.decimals) : 0;
+            const conv = Number((rate * amt).toFixed(dec));
+            el.textContent = `${it.symbol || ''}${conv.toLocaleString()}`;
+          }
+        });
+        document.querySelectorAll('[data-fp-action="deep-fx-amount"]').forEach((btn) => {
+          btn.classList.toggle('active', Number(btn.getAttribute('data-val')) === amt);
+        });
+        const taxBox = document.getElementById('fpFxTaxHint');
+        if (taxBox) {
+          if (amt >= 2000) {
+            const refundTwd = Math.round(amt * 0.04);
+            const netTwd = Math.max(0, Math.round(amt - refundTwd));
+            taxBox.innerHTML = `🧾 <strong>符合外籍旅客退稅門檻（滿 NT$2,000）</strong>：實退約 4% 預估可退 <strong class="fp-tabular">NT$ ${refundTwd.toLocaleString()}</strong>，實付約 <strong class="fp-tabular">NT$ ${netTwd.toLocaleString()}</strong>`;
+            taxBox.classList.add('is-eligible');
+          } else {
+            const needMore = Math.max(0, Math.ceil(2000 - amt));
+            taxBox.innerHTML = `🧾 距離同店當日退稅門檻 NT$2,000 尚差 <strong class="fp-tabular">NT$ ${needMore.toLocaleString()}</strong>（滿額享 5% 營業稅實退約 4%）`;
+            taxBox.classList.remove('is-eligible');
+          }
+        }
+      } else {
+        const fCode = this.deepFxForeignCode || 'JPY';
+        const fAmt = Number.isFinite(Number(this.deepFxForeignAmt)) && Number(this.deepFxForeignAmt) >= 0 ? Number(this.deepFxForeignAmt) : 0;
+        const spec = items.find((x) => x.code === fCode) || items[0];
+        const resEl = document.getElementById('fpFxReverseResult');
+        const subEl = document.getElementById('fpFxReverseSub');
+        if (spec && Number.isFinite(Number(spec.per1Twd)) && Number(spec.per1Twd) > 0) {
+          const twdVal = Math.round(fAmt / Number(spec.per1Twd));
+          if (resEl) resEl.textContent = `NT$ ${twdVal.toLocaleString()}`;
+          if (subEl) {
+            const bobaCnt = (twdVal / 65).toFixed(1);
+            const beefCnt = (twdVal / 180).toFixed(1);
+            subEl.textContent = `≈ 可買 ${bobaCnt} 杯手搖珍奶 (NT$65) 或 ${beefCnt} 碗台北紅燒牛肉麵 (NT$180)`;
+          }
+        }
+      }
+    }
+
+    /* ---------------- 子分頁 7：在台外國人深度情報（V5 全面升級版） ---------------- */
     _renderDeepTaiwanView() {
       const container = document.getElementById('fpSubView_deep');
       if (!container) return;
@@ -7753,17 +8138,43 @@
       const briefings = Array.isArray(dt.expatBriefings) ? dt.expatBriefings : [];
       const guide = Array.isArray(dt.practicalGuide) ? dt.practicalGuide : [];
       const budgets = Array.isArray(dt.dailyBudgetTwd) ? dt.dailyBudgetTwd : [];
+      const priceBenchmarks = Array.isArray(dt.priceBenchmarks) ? dt.priceBenchmarks : [
+        { id: 'boba', icon: '🧋', name: '珍奶', twd: 65 },
+        { id: 'mrt_airport', icon: '🚇', name: '機捷', twd: 160 },
+        { id: 'beef_noodle', icon: '🍜', name: '牛肉麵', twd: 180 },
+        { id: 'night_market', icon: '🍢', name: '夜市組', twd: 350 },
+        { id: 'hsr_south', icon: '🚅', name: '高鐵北高', twd: 1490 },
+        { id: 'tax_refund', icon: '🧾', name: '退稅門檻', twd: 2000 }
+      ];
+      const visaMatrix = Array.isArray(dt.visaEntryMatrix) ? dt.visaEntryMatrix : [];
+      const livingSurvival = Array.isArray(dt.livingSurvival) ? dt.livingSurvival : [];
 
-      const filteredNbs = allNbs.filter((nb) => {
-        if (this.deepRegion !== 'all' && nb.region !== this.deepRegion) return false;
-        if (this.deepGroup !== 'all' && nb.group !== this.deepGroup) return false;
-        return true;
-      });
+      let filteredNbs = allNbs
+        .filter((nb) => {
+          if (this.deepRegion !== 'all' && nb.region !== this.deepRegion) return false;
+          if (this.deepGroup !== 'all' && nb.group !== this.deepGroup) return false;
+          return true;
+        })
+        .map((nb) => {
+          const exactLiveCnt = this.posts.filter((p) => this._matchNeighborhoodPost(nb, p)).length;
+          return {
+            ...nb,
+            _exactLiveCnt: exactLiveCnt,
+            _displayMentions: exactLiveCnt > 0 ? exactLiveCnt : Number(nb.liveMentions || 0)
+          };
+        });
+      if (this.deepNbSort === 'heat') {
+        filteredNbs = filteredNbs.slice().sort((a, b) => (b._displayMentions - a._displayMentions) || (b._exactLiveCnt - a._exactLiveCnt));
+      }
 
       const shopCountries = (shop && Array.isArray(shop.byCountry)) ? shop.byCountry : [];
       const activeShop = shopCountries.find((c) => c.code === this.deepShopCountry) || shopCountries[0] || null;
-      const fxAmt = Number(this.deepFxTwd) || 1000;
-      const fxPresetAmounts = [100, 500, 1000, 3000, 10000];
+      const fxAmt = Number.isFinite(Number(this.deepFxTwd)) && Number(this.deepFxTwd) >= 0 ? Number(this.deepFxTwd) : 1000;
+      const fxPresetAmounts = [100, 500, 1000, 2000, 5000, 10000];
+      const activeForeignSpec = fx.items.find((x) => x.code === this.deepFxForeignCode) || fx.items[0] || null;
+      const reverseTwdVal = activeForeignSpec && Number(activeForeignSpec.per1Twd) > 0
+        ? Math.round((Number(this.deepFxForeignAmt) || 0) / Number(activeForeignSpec.per1Twd))
+        : 0;
 
       const regTabs = [
         { id: 'all', label: `全台灣 (${allNbs.length})` },
@@ -7776,95 +8187,207 @@
         { id: 'all', label: '🌐 全部族群' },
         { id: 'expat_pro', label: '💼 僑民與外商白領' },
         { id: 'student_nomad', label: '🎓 留學與數位遊牧' },
-        { id: 'sea_community', label: '🌏 東南亞移工與新住民社群' },
+        { id: 'sea_community', label: '🌏 東南亞移工與新住民' },
         { id: 'tourist_hub', label: '🧳 國際觀光潮旅' }
       ];
+      const anchorItems = [
+        { id: 'fpDeepSec_weather', label: '🌤️ 氣象空品' },
+        { id: 'fpDeepSec_fx', label: '💱 匯率物價' },
+        { id: 'fpDeepSec_neighborhoods', label: '🏘️ 14聚落' },
+        { id: 'fpDeepSec_demo', label: '🏛️ 居留結構' },
+        { id: 'fpDeepSec_shopping', label: '🛍️ 退稅伴手禮' },
+        { id: 'fpDeepSec_visa', label: '🛂 免簽與生存' },
+        { id: 'fpDeepSec_events', label: '🎉 活動節慶' },
+        { id: 'fpDeepSec_guide', label: '☎️ 緊急撥打' }
+      ];
+
+      const fmtDeltaBadge = (pct, periodLabel) => {
+        if (!Number.isFinite(Number(pct))) return '';
+        const n = Number(pct);
+        const cls = n > 0.15 ? 'is-up' : (n < -0.15 ? 'is-down' : 'is-flat');
+        const arrow = n > 0.15 ? '▲' : (n < -0.15 ? '▼' : '•');
+        const sign = n > 0 ? '+' : '';
+        return `<span class="fp-fx-delta ${cls}" title="${periodLabel}外幣換新台幣購買力變動（正值表示外幣來台變划算）">${arrow} ${sign}${n.toFixed(1)}% (${periodLabel})</span>`;
+      };
+
+      const taxHintHtml = fxAmt >= 2000
+        ? `🧾 <strong>符合外籍旅客退稅門檻（滿 NT$2,000）</strong>：實退約 4% 預估可退 <strong class="fp-tabular">NT$ ${Math.round(fxAmt * 0.04).toLocaleString()}</strong>，實付約 <strong class="fp-tabular">NT$ ${Math.round(fxAmt * 0.96).toLocaleString()}</strong>`
+        : `🧾 距離同店當日退稅門檻 NT$2,000 尚差 <strong class="fp-tabular">NT$ ${Math.ceil(2000 - fxAmt).toLocaleString()}</strong>（滿額享 5% 營業稅實退約 4%）`;
 
       container.innerHTML = `
         <div class="fp-subview-banner">
           <div class="fp-subview-banner-top">
             <div>
-              <div class="fp-subview-heading">🧭 在台外國人全維度深度情報（居留生活圈 × 消費退稅 × 即時匯率與 4 區氣象 × 在台活動）</div>
-              <div class="fp-subview-desc">不只看短期觀光打卡，全面掌握<strong>全台約 88 萬名常住外籍人士＋國際自由行客群</strong>的 14 大生活聚落、北中南東即時天候溫差、9 國即時台幣匯率購買力、各國必買伴手禮與退稅動線、最新外僑現場活動與全年高峰節慶。</div>
+              <div class="fp-subview-heading">🧭 在台外國人全維度深度情報（氣象空品 × 雙向匯率 × 14聚落 × 免簽生存 × 緊急熱線）</div>
+              <div class="fp-subview-desc">整合<strong>全台約 88–92 萬名常住外籍人士＋國際自由行客群</strong>的北中南東即時氣象與 AQI 空品、雙向即時台幣匯率購買力與 7日／30日趨勢、14 大外國人生活聚落、12 國免簽入境與台灣生活生存錦囊。</div>
             </div>
-            <span class="fp-status-pill ${fx.ok || regWeather.length > 0 ? 'is-on' : 'is-off'}">${fx.ok ? '● 即時匯率 ＆ 4 區氣象已同步' : '● 深度情報庫已就緒'}</span>
+            <span class="fp-status-pill ${fx.ok || regWeather.length > 0 ? 'is-on' : 'is-off'}">${fx.ok ? '● 即時匯率 ‧ AQI ‧ 氣象已同步' : '● 深度情報庫已就緒'}</span>
           </div>
+          <nav class="fp-deep-anchor-bar" aria-label="在台深度情報區塊快速導覽">
+            ${anchorItems.map((a) => `
+              <button type="button" class="fp-pill fp-anchor-pill fp-focusable" tabindex="0"
+                data-fp-action="deep-anchor-jump" data-target="${a.id}">${a.label}</button>
+            `).join('')}
+          </nav>
         </div>
 
-        <!-- 區塊 1：全台 4 大區即時天氣對照 ＋ 跨區天候移動洞察 -->
-        <div class="fp-section-heading-row">
-          <div class="fp-feed-title">🌤️ 全台北・中・南・東即時氣象對照（Open-Meteo 實測）</div>
-          <div class="fp-panel-sub">${escapeHtml(dt.weatherFlowSummary || '即時對照全台天候與南北溫差，掌握旅客跨縣市移動誘因')}</div>
+        <!-- 區塊 1：全台 4 大區即時氣象 ＋ AQI 空品 ＋ 日落時刻 ＋ 3 日預報（可點擊篩選下方聚落） -->
+        <div class="fp-section-heading-row fp-deep-section-anchor" id="fpDeepSec_weather">
+          <div class="fp-feed-title">🌤️ 全台北・中・南・東即時氣象、AQI 空品與 3 日預報（Open-Meteo 實測）</div>
+          <div class="fp-panel-sub">${escapeHtml(dt.weatherFlowSummary || '點擊任一區域氣象卡可立即篩選該區外國人生活聚落')}</div>
         </div>
         <section class="fp-deep-weather-grid">
-          ${regWeather.length > 0 ? regWeather.map((w) => `
-            <article class="fp-deep-weather-card ${w.isRainy ? 'is-rainy' : 'is-clear'}">
-              <div class="fp-dw-top">
-                <span class="fp-dw-city">${escapeHtml(w.icon || '🌤️')} ${escapeHtml(w.city)}（${escapeHtml(w.regionName)}）</span>
-                <span class="fp-dw-temp">${w.tempC !== null ? `${escapeHtml(String(w.tempC))}°C` : '--'}</span>
-              </div>
-              <div class="fp-dw-meta">
-                <span>${escapeHtml(w.conditionLabel)}</span>
-                <span>💧 降雨 ${w.rainProb !== null ? `${w.rainProb}%` : '--'}</span>
-                ${w.humidity !== null ? `<span>濕度 ${w.humidity}%</span>` : ''}
-              </div>
-              <div class="fp-dw-spots">📍 ${escapeHtml(w.spotsHint || '')}</div>
-            </article>
-          `).join('') : '<div class="fp-honest-note">正在同步全台北中南東 4 大區即時氣象...</div>'}
+          ${regWeather.length > 0 ? regWeather.map((w) => {
+            const isSelReg = this.deepRegion === w.id;
+            const aqiCls = w.aqiLevel ? `aqi-${w.aqiLevel}` : 'aqi-unknown';
+            const f3 = Array.isArray(w.forecast3d) ? w.forecast3d.slice(0, 3) : [];
+            return `
+              <button type="button" class="fp-deep-weather-card is-interactive ${w.isRainy ? 'is-rainy' : 'is-clear'} ${isSelReg ? 'is-selected' : ''} fp-focusable" tabindex="0"
+                data-fp-action="deep-weather-filter" data-region="${escapeHtml(w.id)}" title="點擊篩選「${escapeHtml(w.regionName)}」外國人生活聚落">
+                <div class="fp-dw-top">
+                  <span class="fp-dw-city">${escapeHtml(w.icon || '🌤️')} ${escapeHtml(w.city)}（${escapeHtml(w.regionName)}）</span>
+                  <span class="fp-dw-temp">${w.tempC !== null && w.tempC !== undefined ? `${escapeHtml(String(w.tempC))}°C` : '--'}</span>
+                </div>
+                <div class="fp-dw-meta">
+                  <span>${escapeHtml(w.conditionLabel || '')}</span>
+                  ${Number.isFinite(Number(w.apparentTempC)) ? `<span>體感 ${escapeHtml(String(w.apparentTempC))}°C</span>` : ''}
+                  <span>💧 ${w.rainProb !== null && w.rainProb !== undefined ? `${w.rainProb}%` : '--'}</span>
+                  ${w.humidity !== null && w.humidity !== undefined ? `<span>濕度 ${w.humidity}%</span>` : ''}
+                </div>
+                <div class="fp-dw-env-row">
+                  ${Number.isFinite(Number(w.usAqi))
+                    ? `<span class="fp-aqi-badge ${aqiCls}">🍃 AQI ${w.usAqi} ${escapeHtml(w.aqiLabel || '')}${Number.isFinite(Number(w.pm25)) ? ` ‧ PM2.5 ${w.pm25}` : ''}</span>`
+                    : ''}
+                  ${w.sunset ? `<span class="fp-sunset-chip">🌇 日落 ${escapeHtml(w.sunset)}</span>` : ''}
+                </div>
+                ${f3.length > 0 ? `
+                  <div class="fp-dw-3d-row">
+                    ${f3.map((d) => `
+                      <span class="fp-dw-3d-item">
+                        <strong>${escapeHtml(d.label)}</strong> ${escapeHtml(d.icon)} ${d.minC ?? '--'}–${d.maxC ?? '--'}°
+                      </span>
+                    `).join('')}
+                  </div>
+                ` : ''}
+                <div class="fp-dw-spots">📍 ${escapeHtml(w.spotsHint || '')}</div>
+              </button>
+            `;
+          }).join('') : '<div class="fp-honest-note">正在同步全台北中南東 4 大區即時氣象與 AQI 空品...</div>'}
         </section>
 
-        <!-- 區塊 2：外國人來台即時匯率購買力試算 ＋ 日均預算 -->
-        <div class="fp-section-heading-row">
-          <div class="fp-feed-title">💱 國際旅人新台幣即時匯率購買力試算</div>
-          <div class="fp-panel-sub">${escapeHtml(fx.source || 'Open ExchangeRate API')} ‧ 點擊金額即時換算 9 大主要客源國幣別</div>
+        <!-- 區塊 2：國際旅人雙向即時匯率購買力試算 ＋ 台灣經典物價 ＋ 退稅即時預估 -->
+        <div class="fp-section-heading-row fp-deep-section-anchor" id="fpDeepSec_fx">
+          <div class="fp-feed-title">💱 國際旅人雙向即時匯率購買力 ＆ 台灣物價退稅試算</div>
+          <div class="fp-panel-sub">${escapeHtml(fx.source || 'Open ExchangeRate API')} ‧ 支援自由輸入與外幣 ⇄ 新台幣雙向換算</div>
         </div>
-        <section class="fp-panel" style="padding:14px 16px;margin-bottom:18px;">
-          <div class="fp-filter-row" style="margin-bottom:12px;">
-            <span class="fp-filter-row-label">💵 試算金額</span>
-            <div class="fp-pill-strip">
-              ${fxPresetAmounts.map((amt) => `
-                <button type="button" class="fp-pill fp-focusable ${fxAmt === amt ? 'active' : ''}" tabindex="0"
-                  data-fp-action="deep-fx-amount" data-val="${amt}">NT$ ${amt.toLocaleString()}</button>
-              `).join('')}
+        <section class="fp-panel fp-fx-panel" style="padding:14px 16px;margin-bottom:18px;">
+          <div class="fp-fx-toolbar">
+            <div class="fp-display-segmented" role="group" aria-label="匯率換算方向">
+              <button type="button" class="fp-seg-btn fp-focusable ${this.deepFxDirection === 'twd_to_foreign' ? 'active' : ''}" tabindex="0"
+                data-fp-action="deep-fx-direction" data-val="twd_to_foreign">🇹🇼 台幣 ➔ 9國貨幣</button>
+              <button type="button" class="fp-seg-btn fp-focusable ${this.deepFxDirection === 'foreign_to_twd' ? 'active' : ''}" tabindex="0"
+                data-fp-action="deep-fx-direction" data-val="foreign_to_twd">🌍 外幣 ➔ 新台幣</button>
             </div>
+            ${this.deepFxDirection === 'twd_to_foreign' ? `
+              <label class="fp-fx-input-wrap" for="fpFxCustomInput">
+                <span>NT$</span>
+                <input type="number" id="fpFxCustomInput" class="fp-fx-number-input" min="0" max="99999999" step="50" value="${fxAmt}" inputmode="numeric" aria-label="自由輸入新台幣金額" />
+              </label>
+            ` : `
+              <div class="fp-fx-reverse-controls">
+                <select id="fpFxForeignSelect" class="fp-fx-select" aria-label="選擇外幣幣別">
+                  ${fx.items.map((it) => `
+                    <option value="${escapeHtml(it.code)}" ${it.code === (activeForeignSpec ? activeForeignSpec.code : 'JPY') ? 'selected' : ''}>
+                      ${escapeHtml(it.flag)} ${escapeHtml(it.code)} ${escapeHtml(it.name)}
+                    </option>
+                  `).join('')}
+                </select>
+                <input type="number" id="fpFxForeignInput" class="fp-fx-number-input" min="0" max="999999999" step="100" value="${Number(this.deepFxForeignAmt) || 10000}" inputmode="numeric" aria-label="輸入外幣金額" />
+              </div>
+            `}
           </div>
-          ${fx.items.length > 0 ? `
-            <div class="fp-fx-grid">
-              ${fx.items.map((it) => {
-                const converted = Number((it.per1Twd * fxAmt).toFixed(it.decimals || 0));
-                return `
-                  <div class="fp-fx-card">
-                    <div class="fp-fx-head">
-                      <span>${escapeHtml(it.flag)} ${escapeHtml(it.name)}</span>
-                      <span class="fp-fx-code">${escapeHtml(it.code)}</span>
-                    </div>
-                    <div class="fp-fx-val">${escapeHtml(it.symbol)}${converted.toLocaleString()}</div>
-                    <div class="fp-fx-rate">1 TWD ≈ ${escapeHtml(it.symbol)}${it.per1Twd.toFixed(it.decimals >= 2 ? 4 : 2)}</div>
-                  </div>
-                `;
-              }).join('')}
+
+          ${this.deepFxDirection === 'twd_to_foreign' ? `
+            <div class="fp-filter-row" style="margin:10px 0 8px;">
+              <span class="fp-filter-row-label">💵 常用金額</span>
+              <div class="fp-pill-strip">
+                ${fxPresetAmounts.map((amt) => `
+                  <button type="button" class="fp-pill fp-focusable ${fxAmt === amt ? 'active' : ''}" tabindex="0"
+                    data-fp-action="deep-fx-amount" data-val="${amt}">NT$ ${amt.toLocaleString()}</button>
+                `).join('')}
+              </div>
             </div>
-          ` : '<div class="fp-honest-note">即時匯率載入中，請按頂部「🔄 即時更新」重新同步。</div>'}
+            <div class="fp-filter-row" style="margin-bottom:10px;">
+              <span class="fp-filter-row-label">🧋 台灣物價</span>
+              <div class="fp-pill-strip">
+                ${priceBenchmarks.map((pb) => `
+                  <button type="button" class="fp-pill fp-focusable ${fxAmt === pb.twd ? 'active' : ''}" tabindex="0"
+                    data-fp-action="deep-fx-amount" data-val="${pb.twd}" title="${escapeHtml(pb.note || pb.name)}">
+                    ${pb.icon} ${escapeHtml(pb.name)} ${Number(pb.twd).toLocaleString()}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+            <div id="fpFxTaxHint" class="fp-fx-tax-hint ${fxAmt >= 2000 ? 'is-eligible' : ''}">${taxHintHtml}</div>
+            ${fx.items.length > 0 ? `
+              <div class="fp-fx-grid">
+                ${fx.items.map((it) => {
+                  const rate = Number(it.per1Twd);
+                  const dec = Number.isFinite(Number(it.decimals)) ? Number(it.decimals) : 0;
+                  const converted = Number.isFinite(rate) && rate > 0 ? Number((rate * fxAmt).toFixed(dec)) : null;
+                  const deltaHtml = [
+                    fmtDeltaBadge(it.change7dPct, '7日'),
+                    fmtDeltaBadge(it.change30dPct, '30日')
+                  ].filter(Boolean).join('');
+                  return `
+                    <div class="fp-fx-card">
+                      <div class="fp-fx-head">
+                        <span>${escapeHtml(it.flag)} ${escapeHtml(it.name)}</span>
+                        <span class="fp-fx-code">${escapeHtml(it.code)}</span>
+                      </div>
+                      <div class="fp-fx-val" data-fx-val-code="${escapeHtml(it.code)}">${converted !== null ? `${escapeHtml(it.symbol)}${converted.toLocaleString()}` : '--'}</div>
+                      <div class="fp-fx-foot">
+                        <span class="fp-fx-rate">1 TWD ≈ ${Number.isFinite(rate) ? `${escapeHtml(it.symbol)}${rate.toFixed(dec >= 2 ? 4 : 2)}` : '--'}</span>
+                        <span class="fp-fx-deltas">${deltaHtml}</span>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : '<div class="fp-honest-note">即時匯率載入中，請按頂部「🔄 即時更新」重新同步。</div>'}
+          ` : `
+            <div class="fp-fx-reverse-box">
+              <div class="fp-fx-reverse-label">換算約合新台幣（台灣當地消費購買力）</div>
+              <div id="fpFxReverseResult" class="fp-fx-reverse-val">NT$ ${reverseTwdVal.toLocaleString()}</div>
+              <div id="fpFxReverseSub" class="fp-fx-reverse-sub">≈ 可買 ${(reverseTwdVal / 65).toFixed(1)} 杯手搖珍奶 (NT$65) 或 ${(reverseTwdVal / 180).toFixed(1)} 碗台北紅燒牛肉麵 (NT$180)</div>
+            </div>
+          `}
+
           ${budgets.length > 0 ? `
             <div class="fp-budget-row">
               ${budgets.map((b) => `
-                <div class="fp-budget-chip">
-                  <strong>${escapeHtml(b.tier)}：NT$ ${Number(b.twd).toLocaleString()}／日</strong>
+                <button type="button" class="fp-budget-chip is-interactive fp-focusable ${this.deepFxDirection === 'twd_to_foreign' && fxAmt === Number(b.twd) ? 'active' : ''}" tabindex="0"
+                  data-fp-action="deep-fx-amount" data-val="${Number(b.twd)}" title="點擊帶入此日均預算換算 9 國幣別">
+                  <strong>${escapeHtml(b.tier)}：NT$ ${Number(b.twd).toLocaleString()}／日 ↗</strong>
                   <span>${escapeHtml(b.desc)}</span>
-                </div>
+                </button>
               `).join('')}
             </div>
           ` : ''}
         </section>
 
         <!-- 區塊 3：全台 14 大在台外國人生活聚落與週末集散地雷達 -->
-        <div class="fp-subview-banner" style="margin-bottom:12px;">
+        <div class="fp-subview-banner fp-deep-section-anchor" id="fpDeepSec_neighborhoods" style="margin-bottom:12px;">
           <div class="fp-subview-banner-top">
             <div>
               <div class="fp-feed-title">🏘️ 全台 14 大在台外國人生活聚落 ＆ 週末集散地深度地圖</div>
-              <div class="fp-panel-sub">完整涵蓋日僑條通、天母使館區、師大永康外籍生、大安信義就業金卡、小菲律賓聖多福、北車大廳、中壢東南亞街、竹科工程師圈、台中東協廣場與台南高雄墾丁</div>
+              <div class="fp-panel-sub">精準對應多語商圈別名並自動去作者重複；點「🔍 查站內動態」將以完全一致的多語條件篩選動態牆</div>
             </div>
-            <span class="fp-feed-count-badge">顯示 ${filteredNbs.length} / ${allNbs.length} 聚落</span>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="fp-pill fp-focusable ${this.deepNbSort === 'heat' ? 'active' : ''}" tabindex="0" data-fp-action="deep-nb-sort" data-val="heat">🔥 站內熱度優先</button>
+              <button type="button" class="fp-pill fp-focusable ${this.deepNbSort === 'order' ? 'active' : ''}" tabindex="0" data-fp-action="deep-nb-sort" data-val="order">📍 北到南順序</button>
+              <span class="fp-feed-count-badge">顯示 ${filteredNbs.length} / ${allNbs.length} 聚落</span>
+            </div>
           </div>
           <div class="fp-filter-row">
             <span class="fp-filter-row-label">📍 地區篩選</span>
@@ -7887,10 +8410,12 @@
         </div>
         <section class="fp-nb-grid">
           ${filteredNbs.map((nb) => {
-            const gmUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${nb.name} ${nb.city}`)}`;
+            const gmUrl = sanitizeHttpUrl(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${nb.name} ${nb.city}`)}`);
             const igTag = encodeURIComponent((nb.keywords && nb.keywords[0]) || nb.name);
-            const igUrl = `https://www.instagram.com/explore/tags/${igTag}/`;
+            const igUrl = sanitizeHttpUrl(`https://www.instagram.com/explore/tags/${igTag}/`);
             const searchKw = (nb.keywords && nb.keywords[0]) || nb.city;
+            const exactLiveCnt = Number(nb._exactLiveCnt || 0);
+            const badgeCnt = Number(nb._displayMentions || 0);
             return `
               <article class="fp-zone-card">
                 <div class="fp-zone-head">
@@ -7898,8 +8423,8 @@
                     <div class="fp-zone-name">${(nb.flags || []).join(' ')} ${escapeHtml(nb.name)}</div>
                     <div class="fp-zone-sub">${escapeHtml(nb.city)} ‧ 🚇 ${escapeHtml(nb.station)}</div>
                   </div>
-                  ${nb.liveMentions > 0
-                    ? `<span class="fp-heat-badge is-hot">🔥 站內 ${nb.liveMentions} 則提及</span>`
+                  ${badgeCnt > 0
+                    ? `<span class="fp-heat-badge is-hot">🔥 站內 ${badgeCnt} 則提及</span>`
                     : `<span class="fp-heat-badge is-cool">${escapeHtml(nb.groupLabel)}</span>`}
                 </div>
                 <div style="font-size:0.77rem;color:var(--text-secondary);line-height:1.5;">${escapeHtml(nb.vibe)}</div>
@@ -7910,7 +8435,7 @@
                   <span>⏰ 聚集尖峰：${escapeHtml(nb.peakTime)}</span>
                 </div>
                 <div class="fp-zone-links">
-                  <button type="button" class="fp-zone-link fp-focusable" tabindex="0" data-fp-action="deep-nb-search" data-kw="${escapeHtml(searchKw)}">🔍 查站內動態</button>
+                  <button type="button" class="fp-zone-link fp-focusable" tabindex="0" data-fp-action="deep-nb-search" data-nb-id="${escapeHtml(nb.id)}" data-kw="${escapeHtml(searchKw)}">🔍 查站內動態${exactLiveCnt > 0 ? ` (${exactLiveCnt})` : ''}</button>
                   <a class="fp-zone-link" href="${escapeHtml(gmUrl)}" target="_blank" rel="noopener noreferrer">🗺️ Google 地圖</a>
                   <a class="fp-zone-link" href="${escapeHtml(igUrl)}" target="_blank" rel="noopener noreferrer">📷 IG 實拍</a>
                 </div>
@@ -7921,7 +8446,7 @@
 
         <!-- 區塊 4：在台外籍人口與居留結構（官方統計基準） -->
         ${demo ? `
-          <div class="fp-section-heading-row">
+          <div class="fp-section-heading-row fp-deep-section-anchor" id="fpDeepSec_demo">
             <div class="fp-feed-title">🏛️ 在台外籍居留人口與 4 大外籍身分結構</div>
             <div class="fp-panel-sub">${escapeHtml(demo.source)}（透明標示為官方統計結構基準）</div>
           </div>
@@ -7958,7 +8483,7 @@
 
         <!-- 區塊 5：各國旅客必買伴手禮矩陣 × 外國人退稅攻略與血拚熱區 -->
         ${shop ? `
-          <div class="fp-section-heading-row">
+          <div class="fp-section-heading-row fp-deep-section-anchor" id="fpDeepSec_shopping">
             <div class="fp-feed-title">🛍️ 各國旅客必買伴手禮矩陣 ＆ 外國人退稅血拚全攻略</div>
             <div class="fp-panel-sub">精準掌握不同國籍最愛掃貨清單、24H 補貨點與離境退稅動線</div>
           </div>
@@ -8008,10 +8533,45 @@
           </section>
         ` : ''}
 
-        <!-- 區塊 6：即時在台外僑英文活動／媒體頭條 ＋ 台灣年度外籍高峰節慶行事曆 -->
-        <div class="fp-section-heading-row">
+        <!-- 區塊 6：12 國免簽入境與 TWAC 線上入國登記表 ＋ 台灣生活生存必備錦囊 -->
+        ${(visaMatrix.length > 0 || livingSurvival.length > 0) ? `
+          <div class="fp-section-heading-row fp-deep-section-anchor" id="fpDeepSec_visa">
+            <div class="fp-feed-title">🛂 12 大客源國免簽入境矩陣 ＆ 在台生活生存必備錦囊</div>
+            <div class="fp-panel-sub">外交部領事事務局常規免簽天數、TWAC 線上入國登記表與旅人／新到外僑最常問 6 大生活須知</div>
+          </div>
+          ${visaMatrix.length > 0 ? `
+            <section class="fp-visa-grid" style="margin-bottom:14px;">
+              ${visaMatrix.map((v) => `
+                <article class="fp-visa-card">
+                  <div class="fp-visa-head">
+                    <strong>${escapeHtml(v.flag)} ${escapeHtml(v.country)}</strong>
+                    <span class="fp-zone-tag is-stay">${escapeHtml(v.badge)}</span>
+                  </div>
+                  <div class="fp-visa-days">${escapeHtml(v.days)}</div>
+                  <div class="fp-visa-rule">${escapeHtml(v.rule)}</div>
+                </article>
+              `).join('')}
+            </section>
+          ` : ''}
+          ${livingSurvival.length > 0 ? `
+            <section class="fp-living-grid" style="margin-bottom:18px;">
+              ${livingSurvival.map((lv) => `
+                <article class="fp-living-card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;">
+                    <strong style="font-size:0.85rem;color:var(--text-main);">${lv.icon} ${escapeHtml(lv.title)}</strong>
+                    <span class="fp-zone-tag">${escapeHtml(lv.tag)}</span>
+                  </div>
+                  <div style="font-size:0.75rem;color:var(--text-secondary);line-height:1.52;">${escapeHtml(lv.desc)}</div>
+                </article>
+              `).join('')}
+            </section>
+          ` : ''}
+        ` : ''}
+
+        <!-- 區塊 7：即時在台外僑英文活動／媒體頭條 ＋ 台灣年度 10 大外籍高峰節慶行事曆 -->
+        <div class="fp-section-heading-row fp-deep-section-anchor" id="fpDeepSec_events">
           <div class="fp-feed-title">🎉 即時在台外僑現場活動 ＆ 英文在台文化旅遊頭條（自動繁中翻譯）</div>
-          <div class="fp-panel-sub">來源：Forumosa 在台外僑活動版、Focus Taiwan 中央社英文、Taipei Times（已過濾非旅遊雜訊）</div>
+          <div class="fp-panel-sub">來源：Focus Taiwan 中央社英文、Taipei Times、Forumosa 在台活動（已自動剔除過期活動與政治雜訊）</div>
         </div>
         <section class="fp-briefing-grid">
           ${briefings.length > 0 ? briefings.map((b) => `
@@ -8027,7 +8587,7 @@
         </section>
 
         <div class="fp-section-heading-row">
-          <div class="fp-feed-title">📅 台灣年度外國旅客湧入高峰節慶與大型活動行事曆</div>
+          <div class="fp-feed-title">📅 台灣年度 10 大外國旅客湧入高峰節慶與大型活動行事曆</div>
           <div class="fp-panel-sub">系統依目前台灣月份自動置頂「🔥 本月進行中」與「⏳ 下月登場」外籍客流高峰事件</div>
         </div>
         <section class="fp-fest-grid">
@@ -8044,22 +8604,31 @@
           `).join('')}
         </section>
 
-        <!-- 區塊 7：在台外國人實用生活與緊急支援錦囊 -->
+        <!-- 區塊 8：在台外國人緊急支援熱線（一鍵撥打＋複製）與實用交通票卡 -->
         ${guide.length > 0 ? `
-          <div class="fp-section-heading-row">
-            <div class="fp-feed-title">☎️ 在台外國人實用生活、交通票卡與緊急支援錦囊</div>
-            <div class="fp-panel-sub">方便觀光業者、接待外國友人或旅台人士一秒查詢官方 7 語免費服務</div>
+          <div class="fp-section-heading-row fp-deep-section-anchor" id="fpDeepSec_guide">
+            <div class="fp-feed-title">☎️ 在台外國人緊急救援撥打、7 語免費熱線與交通票卡</div>
+            <div class="fp-panel-sub">點擊「📞 立即撥打」於手機直接開啟撥號畫面，或點「📋 複製號碼」分享給外國友人</div>
           </div>
           <section class="fp-guide-grid">
-            ${guide.map((g) => `
-              <article class="fp-guide-card">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;">
-                  <strong style="font-size:0.86rem;color:var(--text-main);">${g.icon} ${escapeHtml(g.title)}</strong>
-                  <span class="fp-status-pill is-on">${escapeHtml(g.badge)}</span>
-                </div>
-                <div style="font-size:0.76rem;color:var(--text-secondary);line-height:1.52;">${escapeHtml(g.desc)}</div>
-              </article>
-            `).join('')}
+            ${guide.map((g) => {
+              const cleanTel = String(g.phone || '').replace(/[^0-9+*#-]/g, '');
+              return `
+                <article class="fp-guide-card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;flex-wrap:wrap;">
+                    <strong style="font-size:0.86rem;color:var(--text-main);">${g.icon} ${escapeHtml(g.title)}</strong>
+                    <span class="fp-status-pill is-on">${escapeHtml(g.badge)}</span>
+                  </div>
+                  <div style="font-size:0.76rem;color:var(--text-secondary);line-height:1.52;">${escapeHtml(g.desc)}</div>
+                  ${cleanTel ? `
+                    <div class="fp-guide-actions">
+                      <a class="fp-btn fp-btn-sm fp-btn-primary fp-focusable" tabindex="0" href="tel:${escapeHtml(cleanTel)}">📞 立即撥打 ${escapeHtml(g.phone)}</a>
+                      <button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="copy-hotline" data-phone="${escapeHtml(g.phone)}" data-label="${escapeHtml(g.title)}">📋 複製號碼</button>
+                    </div>
+                  ` : ''}
+                </article>
+              `;
+            }).join('')}
           </section>
         ` : ''}
       `;
@@ -8084,6 +8653,9 @@
     mount: () => controller.mount(),
     unmount: () => controller.unmount(),
     closeActiveModal: () => controller.closeActiveModal(),
+    handleBackNavigation: () => controller.handleBackNavigation(),
+    getActiveSubView: () => controller.activeSubView || 'overview',
+    switchSubView: (viewId, opts) => controller.switchSubView(viewId, opts),
     refresh: () => controller.loadFeed(true),
     openSpotModal: (spotId) => controller.openSpotModal(spotId),
     openByokModal: () => controller.openByokModal(),

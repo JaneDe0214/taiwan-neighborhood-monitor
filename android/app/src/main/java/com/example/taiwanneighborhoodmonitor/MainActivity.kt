@@ -263,6 +263,11 @@ class MainActivity : ComponentActivity() {
                             document.getElementById('btnThemeToggle')?.setAttribute('aria-expanded', 'false');
                             return true;
                         }
+                        const gridMenu = document.getElementById('gridMorePopover');
+                        if (gridMenu && gridMenu.classList.contains('is-open')) {
+                            gridMenu.classList.remove('is-open');
+                            return true;
+                        }
                         const eqModal = document.getElementById('earthquakeModalOverlay');
                         if (eqModal && eqModal.classList.contains('active')) {
                             if (window.earthquakeMonitor && typeof window.earthquakeMonitor.dismissAlert === 'function') {
@@ -296,7 +301,9 @@ class MainActivity : ComponentActivity() {
                             if (closeBtn) closeBtn.click();
                             return true;
                         }
-                        if (window.ForeignPulseApp && typeof window.ForeignPulseApp.closeActiveModal === 'function') {
+                        if (window.ForeignPulseApp && typeof window.ForeignPulseApp.handleBackNavigation === 'function') {
+                            if (window.ForeignPulseApp.handleBackNavigation()) return true;
+                        } else if (window.ForeignPulseApp && typeof window.ForeignPulseApp.closeActiveModal === 'function') {
                             if (window.ForeignPulseApp.closeActiveModal()) return true;
                         }
                         const fpModalIds = ['fpPhotoModal', 'fpByokModal', 'fpAuthorModal', 'fpSpotModal'];
@@ -305,6 +312,7 @@ class MainActivity : ComponentActivity() {
                             if (fm && fm.classList.contains('active')) {
                                 fm.classList.remove('active');
                                 fm.setAttribute('aria-hidden', 'true');
+                                document.body.classList.remove('fp-modal-open');
                                 return true;
                             }
                         }
@@ -422,8 +430,12 @@ class MainActivity : ComponentActivity() {
                 resultMsg: android.os.Message?
             ): Boolean {
                 if (!isUserGesture) return false
-                val hitUrl = view?.hitTestResult?.extra
-                if (!hitUrl.isNullOrBlank() && (hitUrl.startsWith("https://", ignoreCase = true) || hitUrl.startsWith("http://", ignoreCase = true))) {
+                val hitRes = view?.hitTestResult
+                val hitType = hitRes?.type ?: WebView.HitTestResult.UNKNOWN_TYPE
+                val hitUrl = hitRes?.extra
+                if ((hitType == WebView.HitTestResult.SRC_ANCHOR_TYPE || hitType == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) &&
+                    !hitUrl.isNullOrBlank() && (hitUrl.startsWith("https://", ignoreCase = true) || hitUrl.startsWith("http://", ignoreCase = true))
+                ) {
                     if (!openExternalUri(hitUrl.toUri())) {
                         Toast.makeText(this@MainActivity, "此裝置未安裝可開啟外部連結的應用程式", Toast.LENGTH_SHORT).show()
                     }
@@ -650,6 +662,12 @@ class MainActivity : ComponentActivity() {
                 ) {
                     return false
                 }
+                if (url.startsWith("tel:", ignoreCase = true)) {
+                    if (!openExternalUri(uri)) {
+                        Toast.makeText(this@MainActivity, "此裝置未安裝支援撥號的應用程式", Toast.LENGTH_SHORT).show()
+                    }
+                    return true
+                }
                 if (url.startsWith("https://www.google.com/maps") ||
                     url.startsWith("https://maps.google.com") ||
                     url.startsWith("http://maps.google.com") ||
@@ -767,6 +785,21 @@ class MainActivity : ComponentActivity() {
 
     private fun openExternalUri(uri: Uri): Boolean {
         val scheme = uri.scheme?.lowercase(Locale.US)
+        if (scheme == "tel") {
+            val rawTel = uri.toString().trim()
+            if (!Regex("^tel:[0-9+*#-]{3,20}$", RegexOption.IGNORE_CASE).matches(rawTel)) {
+                return false
+            }
+            return try {
+                val dialIntent = Intent(Intent.ACTION_DIAL, rawTel.toUri()).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                startActivity(dialIntent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
         if (scheme !in setOf("https", "http", "geo", "google.navigation")) {
             return false
         }
@@ -783,7 +816,7 @@ class MainActivity : ComponentActivity() {
 
     private fun corsHeaders(): MutableMap<String, String> = mutableMapOf(
         "Access-Control-Allow-Origin" to "*",
-        "Access-Control-Allow-Methods" to "GET, HEAD, OPTIONS",
+        "Access-Control-Allow-Methods" to "GET, POST, HEAD, OPTIONS",
         "Access-Control-Allow-Headers" to "*",
         "Access-Control-Expose-Headers" to "Content-Length, Content-Range, Content-Type"
     )
@@ -3092,7 +3125,7 @@ internal object WebAssetRouting {
     fun buildDeepLinkAppUrl(rawEncodedQuery: String?): String {
         val base = "https://appassets.androidplatform.net/index.html"
         if (rawEncodedQuery.isNullOrBlank()) return base
-        val allowedKeys = setOf("center", "tag", "q", "grid", "cam", "view")
+        val allowedKeys = setOf("center", "tag", "q", "grid", "cam", "view", "sub")
         val kept = rawEncodedQuery.split('&').mapNotNull { pair ->
             val eqIdx = pair.indexOf('=')
             if (eqIdx <= 0) return@mapNotNull null
@@ -3337,7 +3370,9 @@ internal object WebAssetRouting {
         "api.mymemory.translated.net",
         "places.googleapis.com",
         "suggestqueries.google.com",
-        "tiktok.com"
+        "tiktok.com",
+        "noembed.com",
+        "cdn.jsdelivr.net"
     )
 
     fun isNativeInterceptHost(rawHost: String?): Boolean {

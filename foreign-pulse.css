@@ -4255,30 +4255,422 @@ html[data-theme="light"] .fp-fab-btn {
     padding: 0 5px !important;
     line-height: 1.35;
   }
-  /* 第 7 顆「在台深度情報」於 3 欄手機格線獨占滿寬高亮列，避免落單空格 */
+  /* 第 7 顆「在台深度情報」於 3 欄手機格線獨占滿寬高亮列，避免落單空格；:not(.active) 確保選中態背景明確高亮！ */
   .fp-subnav-btn:nth-child(7) {
     grid-column: 1 / -1;
     flex-direction: row;
     gap: 6px !important;
-    min-height: 36px !important;
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(14, 165, 233, 0.14));
-    border-color: rgba(52, 211, 153, 0.42);
+    min-height: 44px !important;
+  }
+  .fp-subnav-btn:nth-child(7):not(.active) {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(14, 165, 233, 0.16));
+    border-color: rgba(52, 211, 153, 0.45);
+  }
+  .fp-subnav-btn:nth-child(7).active {
+    background: linear-gradient(135deg, #0ea5e9, #10b981) !important;
+    border-color: #34d399 !important;
+    color: #ffffff !important;
+    box-shadow: 0 6px 18px rgba(16, 185, 129, 0.34);
+  }
+  .fp-subnav-btn:nth-child(7).active .fp-subnav-badge {
+    background: rgba(255, 255, 255, 0.24) !important;
+    color: #ffffff !important;
+  }
+  html[data-theme="light"] .fp-subnav-btn:nth-child(7):not(.active) {
+    background: linear-gradient(135deg, #ecfdf5, #e0f2fe);
+    border-color: #34d399;
+    color: #0f172a;
+  }
+  .fp-pill {
+    min-height: 40px;
+  }
+  #foreignPulseSection {
+    padding-bottom: 112px;
+  }
+  .fp-phase-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+  .fp-phase-card {
+    padding: 8px 6px !important;
+    text-align: center;
+  }
+  .fp-phase-title {
+    font-size: 0.68rem !important;
+  }
+  .fp-phase-count {
+    font-size: 1rem !important;
+  }
+  .fp-cam-btn {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 6px !important;
   }
 }
 
 /* ============================================================================
- * 十四、第 7 子分頁「在台深度情報」與景點多語客源細節樣式（深／亮雙主題）
+ * 十四、第 7 子分頁「在台深度情報」與 V5 專業測試優化樣式（深／亮雙主題）
  * ============================================================================ */
+
+/* 子分頁 2–7 緊湊 Hero 模式：省去 ~380px 讓核心內容首屏立刻呈現 */
+.fp-hero.is-subview-compact {
+  padding: 14px 18px;
+  margin-bottom: 10px;
+}
+.fp-hero.is-subview-compact .fp-hero-eyebrow,
+.fp-hero.is-subview-compact .fp-hero-sub,
+.fp-hero.is-subview-compact .fp-source-strip,
+.fp-hero.is-subview-compact .fp-kpi-grid {
+  display: none;
+}
+.fp-hero.is-subview-compact .fp-hero-top {
+  margin-bottom: 0;
+  align-items: center;
+}
+.fp-hero.is-subview-compact .fp-hero-title {
+  font-size: clamp(1.04rem, 1.5vw, 1.24rem);
+  margin: 0;
+}
+
+/* 桌機黏性子分頁不浮空透字、1024–1280px 7 顆完整容納不右側裁切 */
+.fp-subnav-wrap {
+  background: var(--bg-dark, #0b1120);
+  padding: 4px 0 6px;
+}
+html[data-theme="light"] .fp-subnav-wrap {
+  background: var(--bg-dark, #f1f5f9);
+}
+
 @media (min-width: 641px) {
   .fp-subnav-bar {
-    gap: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
     padding: 6px;
+    overflow-x: visible;
   }
   .fp-subnav-btn {
-    padding: 0 8px;
-    font-size: 0.77rem;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 9px;
+    font-size: 0.76rem;
+    white-space: nowrap;
   }
 }
+
+@media (min-width: 1024px) {
+  .fp-surge-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Light Mode 世界動向按鈕強化對比度 */
+html[data-theme="light"] .fp-btn-footprint {
+  background: linear-gradient(135deg, #0284c7, #0d9488);
+  color: #ffffff;
+  border-color: #0369a1;
+}
+html[data-theme="light"] .fp-btn-footprint:hover {
+  background: linear-gradient(135deg, #0369a1, #0f766e);
+  color: #ffffff;
+}
+
+/* 景點彈窗 4K 實況鏡頭兩行無截斷排版 */
+.fp-cam-info {
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+}
+.fp-cam-name {
+  font-weight: 800;
+  font-size: 0.83rem;
+  color: var(--text-main);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.fp-cam-dist {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.fp-cam-cta {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--fp-accent);
+  flex-shrink: 0;
+}
+
+/* 子分頁 7 頂部區塊快速定位錨點列 */
+.fp-deep-anchor-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--fp-hairline);
+}
+.fp-anchor-pill {
+  font-size: 0.74rem;
+  padding: 5px 10px;
+  min-height: 34px;
+}
+.fp-deep-section-anchor {
+  scroll-margin-top: calc(var(--fp-sticky-top, 56px) + 64px);
+}
+
+/* 4 區氣象卡互動態 + AQI / 日落 / 3 日迷你預報 */
+.fp-deep-weather-card.is-interactive {
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  font-family: inherit;
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.fp-deep-weather-card.is-interactive:hover {
+  transform: translateY(-2px);
+  border-color: rgba(56, 189, 248, 0.65);
+}
+.fp-deep-weather-card.is-selected {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
+}
+.fp-dw-env-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.fp-aqi-badge {
+  font-size: 0.69rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+}
+.fp-aqi-badge.aqi-good { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.4); }
+.fp-aqi-badge.aqi-moderate { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.42); }
+.fp-aqi-badge.aqi-sensitive { background: rgba(249, 115, 22, 0.22); color: #fb923c; border: 1px solid rgba(251, 146, 60, 0.48); }
+.fp-aqi-badge.aqi-unhealthy { background: rgba(244, 63, 94, 0.22); color: #fb7185; border: 1px solid rgba(251, 113, 133, 0.5); }
+.fp-aqi-badge.aqi-unknown { background: rgba(148, 163, 184, 0.16); color: var(--text-muted); }
+.fp-sunset-chip {
+  font-size: 0.69rem;
+  font-weight: 700;
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.12);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.fp-dw-3d-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--fp-hairline);
+  font-size: 0.69rem;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+}
+.fp-dw-3d-item strong {
+  color: var(--text-main);
+  font-family: inherit;
+}
+
+/* 雙向即時匯率工具列、輸入框、退稅即時提示與 7日趨勢 */
+.fp-fx-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.fp-fx-input-wrap,
+.fp-fx-reverse-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(15, 23, 42, 0.6);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  border-radius: 10px;
+  padding: 4px 10px;
+}
+.fp-fx-input-wrap span {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 0.86rem;
+  color: var(--fp-accent);
+}
+.fp-fx-number-input,
+.fp-fx-select {
+  background: transparent;
+  border: none;
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 0.94rem;
+  min-height: 34px;
+  outline: none;
+}
+.fp-fx-number-input {
+  width: 118px;
+}
+.fp-fx-select {
+  font-family: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.fp-fx-select option {
+  background: #0f172a;
+  color: #f8fafc;
+}
+.fp-fx-tax-hint {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  background: rgba(148, 163, 184, 0.1);
+  border: 1px solid var(--fp-hairline);
+  border-radius: 10px;
+  padding: 8px 11px;
+  margin-bottom: 12px;
+  line-height: 1.45;
+}
+.fp-fx-tax-hint.is-eligible {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: var(--text-main);
+}
+.fp-fx-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.fp-fx-deltas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.fp-fx-delta {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 6px;
+}
+.fp-fx-delta.is-up { background: rgba(16, 185, 129, 0.18); color: #34d399; }
+.fp-fx-delta.is-down { background: rgba(244, 63, 94, 0.18); color: #fb7185; }
+.fp-fx-delta.is-flat { background: rgba(148, 163, 184, 0.15); color: var(--text-muted); }
+
+.fp-fx-reverse-box {
+  margin: 12px 0;
+  padding: 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.14), rgba(16, 185, 129, 0.12));
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  text-align: center;
+}
+.fp-fx-reverse-label {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  font-weight: 700;
+}
+.fp-fx-reverse-val {
+  font-family: var(--font-mono);
+  font-size: 1.75rem;
+  font-weight: 900;
+  color: #38bdf8;
+  margin: 6px 0 4px;
+}
+.fp-fx-reverse-sub {
+  font-size: 0.78rem;
+  color: var(--text-main);
+}
+.fp-budget-chip.is-interactive {
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.14s ease, border-color 0.16s ease;
+}
+.fp-budget-chip.is-interactive:hover,
+.fp-budget-chip.is-interactive.active {
+  transform: translateY(-1px);
+  border-color: #34d399;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.22);
+}
+
+/* 12 國免簽矩陣 & 6 張生活生存卡 & 緊急撥打按鈕列 */
+.fp-visa-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+.fp-visa-card {
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: 12px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.fp-visa-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.83rem;
+  color: var(--text-main);
+}
+.fp-visa-days {
+  font-weight: 900;
+  font-size: 0.88rem;
+  color: var(--fp-accent);
+}
+.fp-visa-rule {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+.fp-living-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.fp-living-card {
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: 13px;
+  padding: 12px 14px;
+}
+.fp-guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+/* Light Mode V5 新元件完整高對比適配 */
+html[data-theme="light"] .fp-fx-input-wrap,
+html[data-theme="light"] .fp-fx-reverse-controls {
+  background: #f8fafc;
+  border-color: #0284c7;
+}
+html[data-theme="light"] .fp-fx-select option {
+  background: #ffffff;
+  color: #0f172a;
+}
+html[data-theme="light"] .fp-aqi-badge.aqi-good { background: #d1fae5; color: #065f46; border-color: #6ee7b7; }
+html[data-theme="light"] .fp-aqi-badge.aqi-moderate { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+html[data-theme="light"] .fp-aqi-badge.aqi-sensitive { background: #ffedd5; color: #9a3412; border-color: #fdba74; }
+html[data-theme="light"] .fp-aqi-badge.aqi-unhealthy { background: #ffe4e6; color: #9f1239; border-color: #fda4af; }
+html[data-theme="light"] .fp-sunset-chip { background: #fef3c7; color: #b45309; }
+html[data-theme="light"] .fp-fx-delta.is-up { background: #d1fae5; color: #065f46; }
+html[data-theme="light"] .fp-fx-delta.is-down { background: #ffe4e6; color: #9f1239; }
+html[data-theme="light"] .fp-fx-tax-hint { background: #f1f5f9; border-color: rgba(15, 23, 42, 0.14); }
+html[data-theme="light"] .fp-fx-tax-hint.is-eligible { background: #ecfdf5; border-color: #34d399; }
+html[data-theme="light"] .fp-fx-reverse-box { background: linear-gradient(135deg, #e0f2fe, #ecfdf5); border-color: #38bdf8; }
+html[data-theme="light"] .fp-fx-reverse-val { color: #0369a1; }
 
 .fp-demo-role-card .fp-zone-tag {
   white-space: nowrap;
@@ -4600,11 +4992,13 @@ html[data-theme="light"] .fp-fest-card.is-now {
 @media (max-width: 1160px) {
   .fp-deep-weather-grid,
   .fp-demo-roles-grid,
-  .fp-shop-zones-grid {
+  .fp-shop-zones-grid,
+  .fp-visa-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .fp-nb-grid,
-  .fp-fest-grid {
+  .fp-fest-grid,
+  .fp-living-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -4620,10 +5014,26 @@ html[data-theme="light"] .fp-fest-card.is-now {
   .fp-shop-zones-grid,
   .fp-briefing-grid,
   .fp-fest-grid,
-  .fp-guide-grid {
+  .fp-guide-grid,
+  .fp-visa-grid,
+  .fp-living-grid {
     grid-template-columns: 1fr;
   }
-  .fp-fx-grid {
+  .fp-fx-grid,
+  .fp-visa-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fp-deep-anchor-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+  }
+  .fp-deep-anchor-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .fp-anchor-pill {
+    flex-shrink: 0;
   }
 }

@@ -979,7 +979,7 @@ const TAIWAN_SPOTS = [
     category: '南國海岸',
     lat: 21.94538,
     lon: 120.79886,
-    aliases: ['kenting', 'hengchun', 'eluanbi', 'nanwan', 'xiaoliuqiu', '墾丁', '墾丁大街', '南灣', '船帆石', '鵝鑾鼻', '恆春', '小琉球', '컨딩', 'เขิ่นติง', 'khẩn đinh'],
+    aliases: ['kenting', 'hengchun', 'eluanbi', 'nanwan', '墾丁', '墾丁大街', '南灣', '船帆石', '鵝鑾鼻', '恆春', '컨딩', 'เขิ่นติง', 'khẩn đinh'],
     camKeywords: ['墾丁', '南灣', '船帆石', '屏東'],
     centerHint: 'tw_pingtung',
     googleQuery: 'Kenting Night Market and National Park, Pingtung, Taiwan',
@@ -1537,8 +1537,11 @@ const TRAVEL_CONTEXT_RE = /(travel|trip|visit|visiting|visited|arrived|landing|f
 const NOISE_SPAM_RE = /(crypto\s*airdrop|buy\s+followers|onlyfans\.com|casino\s+bonus|forex\s+signal|t\.me\/.*invest|whatsapp\s*\+\d{8,}|porn|nsfw|xxx|escort)/i;
 const POLITICS_HEAVY_RE = /(senate|congress|pentagon|missile|warship|pla\s+navy|invasion|sanctions|tariffs|geopolitic|diplomatic\s+cable|election\s+poll|parliament\s+vote|weapon\s+sales|arms\s+sale|中共|軍演|飛彈|制裁|大選民調|立法院衝突|關稅戰)/i;
 
-// 強效非旅遊噪音黑名單（100% 攔截政治、選舉、政黨、軍事、財經晶片股匯、地震機器人、體育賽事比分、B2B 商務簽約與社會案件）
-const NON_TRAVEL_NOISE_RE = /(\belection\b|\belections\b|\bmayor\b|\bmayoral\b|\breferendum\b|\bkmt\b|\bdpp\b|\btpp\b|\bkuomintang\b|\blegislature\b|\blegislative\s+yuan\b|\bipac\b|\bccp\b|\bpla\b|\bprc\b|\btariff\b|\btariffs\b|\bsemiconductor\b|\bsemiconductors\b|\btsmc\b|\bchipmaker\b|\bwafer\b|\bstock\s+market\b|\bstocks\b|\bnasdaq\b|\bcrypto\b|\bbitcoin\b|\bethereum\b|\bcambot\b|\bearthquake\b|\bearthquakes\b|\bquake\b|\bseismic\b|\baftershock\b|\bmagnitude\s+\d|\bmissile\b|\bwarship\b|\binvasion\b|\bblockade\b|\bsanction\b|\bsanctions\b|\bgeopolitic|\bdiplomat|\bembassy\b|\bsenate\b|\bcongress\b|\bparliament\b|\bcross-strait\b|\breunification\b|\bmilitary\s+drill|\bairspace\s+incursion|\bdefense\s+budget|\barms\s+sale|\bweapons?\b|\btrade\s+war\b|\bpresident\s+lai\b|\bpresident\s+trump\b|\bxi\s+jinping\b|\bcentral\s+bank\b|\bafc\s+u\d+\b|\bworld\s+cup\s+qualif|\basian\s+cup\s+qualif|\bhalf\s*time\b|\bfull\s*time\b|\bpremier\s+league\b|\bdavinci\s+resolve\b|#taiwanhistory|dl\.lib\.ntu\.edu\.tw|國立台灣大學圖書館藏書|選舉|大選|縣市長|市長參選|市長選|公投|國民黨|民進黨|民眾黨|時代力量|立法院|立委|國會改革|行政院|總統府|軍演|共機|共艦|飛彈|導彈|軍售|國防預算|外交|邦交|斷交|政治|政壇|政黨|罷免|民調|中共|國台辦|兩岸統一|台獨|關稅|貿易戰|制裁|半導體|台積電|台股|股市|股價|漲停|跌停|法說會|財報|升息|地震速報|地震報告|有感地震|震央|餘震|震度\d|亞青賽|資格賽|命案|車禍身亡|詐欺案|遭判刑|執屍|韓國樂團|男團來台|女團來台|見面會門票|選挙|総統選|軍事演習|半導体|地震速報|テロップ素材|素材集|선거|총통|반도체|지진|공급망\s*협력|업무협약|mou\s*체결)/i;
+// 強效非旅遊噪音黑名單（100% 攔截政治、選舉、政黨、軍事、財經晶片股匯、地震機器人、體育賽事比分、業配合作、純氣象紀錄與社會案件）
+const NON_TRAVEL_NOISE_RE = /(\belection\b|\belections\b|\bpolling\s+station\b|cec\.gov\.tw|\bpremier\s+cho\b|\bsubmarine\b|\bmayor\b|\bmayoral\b|\breferendum\b|\bkmt\b|\bdpp\b|\btpp\b|\bkuomintang\b|\blegislature\b|\blegislative\s+yuan\b|\bipac\b|\bccp\b|\bpla\b|\bprc\b|\btariff\b|\btariffs\b|\bsemiconductor\b|\bsemiconductors\b|\btsmc\b|\bchipmaker\b|\bwafer\b|\bstock\s+market\b|\bstocks\b|\bnasdaq\b|\bcrypto\b|\bbitcoin\b|\bethereum\b|\bcambot\b|\bearthquake\b|\bearthquakes\b|\bquake\b|\bseismic\b|\baftershock\b|\bmagnitude\s+\d|\bmissile\b|\bwarship\b|\binvasion\b|\bblockade\b|\bsanction\b|\bsanctions\b|\bgeopolitic|\bdiplomat|\bembassy\b|\bsenate\b|\bcongress\b|\bparliament\b|\bcross-strait\b|\breunification\b|\bmilitary\s+drill|\bairspace\s+incursion|\bdefense\s+budget|\barms\s+sale|\bweapons?\b|\btrade\s+war\b|\bpresident\s+lai\b|\bpresident\s+trump\b|\bxi\s+jinping\b|\bcentral\s+bank\b|\bafc\s+u\d+\b|\bworld\s+cup\s+qualif|\basian\s+cup\s+qualif|\bhalf\s*time\b|\bfull\s*time\b|\bpremier\s+league\b|\bdavinci\s+resolve\b|\bopen\s+for\s+collaboration\b|\bplease\s+dm\b|\bnew\s+orleans\b|\bissuewire\b|\brecords\s+\d+(?:\.\d+)?\s*°?\s*c\b|kpop@wakoka|\brunning\s+man\b|sex\s+virgin\s+killer|#taiwanhistory|dl\.lib\.ntu\.edu\.tw|國立台灣大學圖書館藏書|【PR】|見本市出展|プロモーションを含|選舉|大選|投開票所|縣市長|市長參選|市長選|公投|國民黨|民進黨|民眾黨|時代力量|立法院|立委|國會改革|行政院|總統府|軍演|共機|共艦|飛彈|導彈|軍售|國防預算|外交|邦交|斷交|政治|政壇|政黨|罷免|民調|中共|國台辦|兩岸統一|台獨|關稅|貿易戰|制裁|半導體|台積電|台股|股市|股價|漲停|跌停|法說會|財報|升息|地震速報|地震報告|有感地震|震央|餘震|震度\d|亞青賽|資格賽|命案|車禍身亡|詐欺案|遭判刑|執屍|韓國樂團|男團來台|女團來台|見面會門票|選挙|総統選|軍事演習|半導体|地震速報|テロップ素材|素材集|선거|총통|반도체|지진|독립국가|자필\s*서약|방한\s*대만|한국\s*찾는\s*대만|공급망\s*협력|업무협약|mou\s*체결)/i;
+
+// 攔截「台灣人出國遊玩」或「身在海外（新加坡／日本／巴黎／泰國）的台灣餐廳」非在台現場貼文
+const OUTBOUND_OR_ABROAD_RE = /(\bin\s+singapore\b|\bngee\s+ann\s+city\b|\borchard\s+road\b|\bmarina\s+bay\b|\bchangi\b|\bs\$\s*\d+|\bwithout\s+leaving\s+japan\b|\beslite\s+spectrum\s+nihonbashi\b|\bshibuya\b.*\btaiwanese\b|\bin\s+paris\b|\bà\s+paris\b|\blos\s+angeles\b.*\btaiwanese\b|\bnew\s+york\b.*\btaiwanese\b|誠品生活日本橋|日本にいながら|台灣人去(日本|沖繩|東京|大阪|韓國|首爾|釜山|泰國|越南)|飛往(沖繩|東京|大阪|首爾)|沖繩自駕|สมุทรปราการ|หาดใหญ่|กรุงเทพฯ?)/i;
 
 // 機器人與歷史典藏帳號過濾（攔截監視器截圖機器人、地震通報機器人、新聞自動推播機器人、歷史老照片自動發文帳號）
 const BOT_AUTHOR_RE = /(cambot|quakebot|newsbot|alertsbot|earthquakebot|eqbot|weatherbot|stockbot|cryptobot|rssbot|feedbot|autoblog|taiwaninmchrome|taiwan\s+in\s+monochrome|_bot\b|\.bot\b|\bbot\d+$)/i;
@@ -1690,7 +1693,8 @@ function detectLanguage(text, hintLang = '') {
     .trim();
 
   if (cleaned) {
-    const kanaCount = (cleaned.match(/[\u3040-\u309f\u30a0-\u30ff]/g) || []).length;
+    // 排除片假名中黑點 U+30FB（・）與長音符 U+30FC（ー），避免純中文「開山・清水」誤判為日語
+    const kanaCount = (cleaned.match(/[\u3041-\u3096\u30a1-\u30fa]/g) || []).length;
     if (kanaCount >= 2) return 'ja';
 
     const hangulCount = (cleaned.match(/[\uac00-\ud7af\u1100-\u11ff]/g) || []).length;
@@ -1709,18 +1713,21 @@ function detectLanguage(text, hintLang = '') {
       return 'zh';
     }
 
+    if (latinCount >= 8) {
+      if (/\b(wisata|liburan|kuliner|jalan-jalan|mengunjungi|di taiwan|ke taipei|enak|murah|seru|bandara|penginapan)\b/i.test(cleaned)) return 'id';
+      if (/\b(voyage|séjour|découvrir|quartier|marché de nuit|taïwan|à taipei|très|avec|dans|pour|cette|chez|meilleur)\b/i.test(cleaned)) return 'fr';
+      if (/\b(reise|urlaub|nachtmarkt|sehenswürdigkeiten|taipeh|und|nicht|mit|für|einem|einer|über|schön)\b/i.test(cleaned)) return 'de';
+      if (/\b(viaje|viajar|turismo|mercado nocturno|taiwán|ciudad|comida|para|con|muy|mejor|donde|hacer)\b/i.test(cleaned)) return 'es';
+      const enFuncWords = (cleaned.match(/\b(the|and|with|for|this|that|from|was|were|have|has|been|are|you|your|our|about|into|over|just|more|what|when|where|best|very|trip|guide|hotel|food|night|market|street)\b/gi) || []).length;
+      if (enFuncWords >= 2) return 'en';
+    }
+
     const hintNorm = normalizeLangCode(hintLang);
     if (hintNorm && hintNorm !== 'zh' && latinCount >= 6) {
       return hintNorm;
     }
 
-    if (latinCount >= 8) {
-      if (/\b(wisata|liburan|kuliner|jalan-jalan|mengunjungi|di taiwan|ke taipei)\b/i.test(cleaned)) return 'id';
-      if (/\b(voyage|séjour|découvrir|quartier|marché de nuit|taïwan|à taipei|très)\b/i.test(cleaned)) return 'fr';
-      if (/\b(reise|urlaub|nachtmarkt|sehenswürdigkeiten|taipeh|und|nicht|mit|für)\b/i.test(cleaned)) return 'de';
-      if (/\b(viaje|viajar|turismo|mercado nocturno|taiwán|ciudad|comida|para|con)\b/i.test(cleaned)) return 'es';
-      return 'en';
-    }
+    if (latinCount >= 8) return 'en';
   }
 
   return normalizeLangCode(hintLang) || 'en';
@@ -1749,8 +1756,11 @@ function matchTaiwanSpots(text, tags = []) {
   const lower = combined.toLowerCase();
   const matched = [];
   const seen = new Set();
+  const isComicsMuseumOnly = /(國家漫畫博物館|國立台灣漫畫博物館|national\s+taiwan\s+museum\s+of\s+comics)/i.test(combined) &&
+    !/(逢甲|fengjia|feng\s*chia)/i.test(combined);
 
   for (const m of COMPILED_SPOT_MATCHERS) {
+    if (isComicsMuseumOnly && m.entry.id === 'fengjia-night-market') continue;
     const r = matchCompiledEntry(m, combined, lower);
     if (r.matched && !seen.has(m.entry.id)) {
       seen.add(m.entry.id);
@@ -1778,12 +1788,20 @@ function isBotAuthor(author) {
   return BOT_AUTHOR_RE.test(check);
 }
 
+const MAX_POST_AGE_DAYS = 180;
+
 function scorePostRelevance(post, nowMs) {
   const text = `${post.title || ''} ${post.text || ''}`;
-  // 1. 垃圾廣告、機器人帳號、政治選舉/軍事/財經晶片/地震噪音 100% 直接封殺
+  // 1. 垃圾廣告、機器人帳號、政治選舉/軍事/財經晶片/地震噪音、海外餐廳/台灣人出國文 100% 直接封殺
   if (NOISE_SPAM_RE.test(text)) return -999;
   if (isBotAuthor(post.author)) return -999;
-  if (NON_TRAVEL_NOISE_RE.test(text) || POLITICS_HEAVY_RE.test(text)) return -999;
+  if (NON_TRAVEL_NOISE_RE.test(text) || POLITICS_HEAVY_RE.test(text) || OUTBOUND_OR_ABROAD_RE.test(text)) return -999;
+
+  // 1.5 硬性新鮮度門檻：剔除超過 180 天之過時舊文（如 2020–2025 舊文章）
+  const tsCheck = new Date(post.createdAt || 0).getTime();
+  if (Number.isFinite(tsCheck) && tsCheck > 0 && (nowMs - tsCheck) > MAX_POST_AGE_DAYS * 86400 * 1000) {
+    return -999;
+  }
 
   const hasPositiveTravel = POSITIVE_TRAVEL_RE.test(text);
   const hasTravelCue = hasPositiveTravel || TRAVEL_CONTEXT_RE.test(text);
@@ -1999,8 +2017,9 @@ async function fetchMastodonSources() {
         const status = raw && raw.reblog ? raw.reblog : raw;
         if (!status || status.sensitive === true) continue;
         const text = stripHtmlToText(status.content || '');
+        const isBrokenImgUrl = (u) => /\/media_proxy\/|www\.travel\.taipei\/image\//i.test(String(u || ''));
         const images = (Array.isArray(status.media_attachments) ? status.media_attachments : [])
-          .filter((m) => m && m.type === 'image' && (m.preview_url || m.url))
+          .filter((m) => m && m.type === 'image' && (m.preview_url || m.url) && !isBrokenImgUrl(m.preview_url || m.url) && !isBrokenImgUrl(m.url || ''))
           .slice(0, 4)
           .map((m) => ({
             thumb: String(m.preview_url || m.url),
@@ -2143,12 +2162,16 @@ async function fetchFlickrSources() {
         const tagsArr = String(item.tags || '').trim().split(/\s+/).filter(Boolean);
         const tagText = tagsArr.slice(0, 8).map((t) => `#${t}`).join(' ');
         const displayBody = title && title !== ' ' ? `${title}${tagText ? ` ${tagText}` : ''}` : tagText || '台灣實拍風景攝影';
-        const lang = detectLanguage(title || tagsArr.join(' '), 'en');
+        const authorId = String(item.author_id || '').trim();
+        const authorName = parseFlickrAuthorName(item.author);
+        const titleWithoutFilePattern = title.replace(/\b(?:DSC|IMG|PXL|SAM|DJI|GOPR|RAW)[_-]?\d+\b/gi, '').replace(/\b\d{4}[\/._-]\d{1,2}[\/._-]\d{1,2}\b/g, '').trim();
+        const flickrLangProbe = titleWithoutFilePattern.length >= 6 && !/^[A-Za-z0-9\s/_.-]{1,12}$/.test(titleWithoutFilePattern)
+          ? `${titleWithoutFilePattern} ${tagsArr.slice(0, 12).join(' ')}`
+          : `${titleWithoutFilePattern} ${tagsArr.slice(0, 16).join(' ')} ${/[\u4e00-\u9fff]{2,}/.test(authorName) ? authorName : ''}`;
+        const lang = detectLanguage(flickrLangProbe, 'en');
         const langInfo = LANG_META[lang] || LANG_META.other;
         const matchedSpots = matchTaiwanSpots(`${title} ${def.key}`, tagsArr);
         const region = inferRegionFromPost(matchedSpots, `${title} ${tagsArr.join(' ')}`);
-        const authorId = String(item.author_id || '').trim();
-        const authorName = parseFlickrAuthorName(item.author);
 
         posts.push({
           id: `flickr_${sha1Short(item.link || mediaM)}`,
@@ -2235,7 +2258,7 @@ const GNEWS_FEEDS = [
   { key: 'gnews_fr', lang: 'fr', sourceType: 'gnews', query: 'voyage Taiwan OR Taipei tourisme', hl: 'fr', gl: 'FR', ceid: 'FR:fr' },
   { key: 'gnews_de', lang: 'de', sourceType: 'gnews', query: 'Taiwan Reise OR Taipeh Urlaub', hl: 'de', gl: 'DE', ceid: 'DE:de' },
   { key: 'gnews_es', lang: 'es', sourceType: 'gnews', query: 'viajar a Taiwan OR Taipei turismo', hl: 'es', gl: 'ES', ceid: 'ES:es' },
-  { key: 'reddit_taiwantravel', lang: 'en', sourceType: 'reddit_index', query: 'Taiwan itinerary OR "Taiwan travel" guide OR "Taipei" trip report', hl: 'en-US', gl: 'US', ceid: 'US:en' }
+  { key: 'reddit_taiwantravel', lang: 'en', sourceType: 'reddit_index', query: 'site:reddit.com/r/taiwantravel OR (site:reddit.com/r/taiwan (travel OR itinerary OR food OR hotel OR night market))', hl: 'en-US', gl: 'US', ceid: 'US:en' }
 ];
 
 function extractXmlTag(block, tagName) {
@@ -2292,13 +2315,14 @@ async function fetchGoogleNewsAndRedditSources() {
         const langInfo = LANG_META[lang] || LANG_META.other;
         const matchedSpots = matchTaiwanSpots(item.title);
         const region = inferRegionFromPost(matchedSpots, item.title);
-        const isReddit = def.sourceType === 'reddit_index';
-        const mediaLabel = isReddit ? 'Reddit r/taiwantravel' : (item.sourceName || `Google News (${langInfo.label})`);
+        const isRedditFeed = def.sourceType === 'reddit_index';
+        const isTrueReddit = isRedditFeed && (/reddit/i.test(item.sourceName || '') || /reddit\.com/i.test(item.link || ''));
+        const mediaLabel = isTrueReddit ? 'Reddit r/taiwantravel' : (item.sourceName || `Google News (${langInfo.label})`);
 
         posts.push({
           id: `${def.sourceType}_${sha1Short(item.link || item.title)}`,
-          source: def.sourceType,
-          sourceLabel: isReddit ? 'Reddit 討論索引' : `多語新聞 (${langInfo.label})`,
+          source: isTrueReddit ? 'reddit_index' : 'gnews',
+          sourceLabel: isTrueReddit ? 'Reddit 討論索引' : `多語新聞 (${langInfo.label})`,
           channel: def.key,
           url: item.link,
           createdAt: item.createdAt,
@@ -2319,7 +2343,7 @@ async function fetchGoogleNewsAndRedditSources() {
             handle: mediaLabel,
             name: mediaLabel,
             avatar: '',
-            profileUrl: isReddit ? 'https://www.reddit.com/r/taiwantravel/' : item.link,
+            profileUrl: isTrueReddit ? 'https://www.reddit.com/r/taiwantravel/' : item.link,
             trackable: false,
             trackPlatform: null
           }
@@ -2657,16 +2681,16 @@ const REGIONAL_FORUM_FEEDS = [
   { key: 'forum_hk_flyagain', type: 'wp_rss', country: 'HK', flag: '🇭🇰', lang: 'zh', forceForeign: true, langLabelOverride: '香港旅人', site: 'FlyAgain.la', sourceLabel: '🇭🇰 FlyAgain 港客攻略', url: 'https://flyagain.la/tag/%E5%8F%B0%E7%81%A3/feed/', limit: 8 },
   { key: 'forum_hk_local', type: 'gnews_local', country: 'HK', flag: '🇭🇰', lang: 'zh', forceForeign: true, langLabelOverride: '香港旅人', site: '香港旅遊討論', sourceLabel: '🇭🇰 香港旅台攻略', url: 'https://news.google.com/rss/search?q=%E5%8F%B0%E7%81%A3%E8%87%AA%E7%94%B1%E8%A1%8C+OR+%E5%8F%B0%E5%8C%97%E7%BE%8E%E9%A3%9F+OR+%E5%8F%B0%E5%8C%97%E9%85%92%E5%BA%97+OR+%E5%8F%B0%E5%8C%97%E5%A4%9C%E5%B8%82+when:14d&hl=zh-HK&gl=HK&ceid=HK:zh-Hant', limit: 10 },
   // 🇰🇷 韓國台灣自由行與美食住宿口碑
-  { key: 'forum_kr_local', type: 'gnews_local', country: 'KR', flag: '🇰🇷', lang: 'ko', site: '韓網旅記', sourceLabel: '🇰🇷 韓網旅台口碑', url: 'https://news.google.com/rss/search?q=%ED%83%80%EC%9D%B4%EB%B2%A0%EC%9D%B4+%EC%97%AC%ED%96%89+OR+%EB%8C%80%EB%A7%8C+%EC%97%AC%ED%96%89+%EB%A7%9B%EC%A7%91+OR+%EC%A7%80%EC%9A%B0%ED%8E%80+OR+%EB%8C%80%EB%A7%8C+%ED%98%B8%ED%85%94+when:30d&hl=ko&gl=KR&ceid=KR:ko', limit: 10 },
+  { key: 'forum_kr_local', type: 'gnews_local', country: 'KR', flag: '🇰🇷', lang: 'ko', site: '韓網旅記', sourceLabel: '🇰🇷 韓網旅台口碑', url: 'https://news.google.com/rss/search?q=%ED%83%80%EC%9D%B4%EB%B2%A0%EC%9D%B4+%EC%97%AC%ED%96%89+OR+%EB%8C%80%EB%A7%8C+%EC%97%AC%ED%96%89+%EB%A7%9B%EC%A7%91+OR+%EC%A7%80%EC%9A%B0%ED%8E%80+OR+%EB%8C%80%EB%A7%8C+%ED%98%B8%ED%85%94+when:30d&hl=ko&gl=KR&ceid=KR:ko', limit: 10, requireTaiwanMatch: true },
   // 🇹🇭 泰國旅台實評與美食討論
-  { key: 'forum_th_local', type: 'gnews_local', country: 'TH', flag: '🇹🇭', lang: 'th', site: '泰網旅記', sourceLabel: '🇹🇭 泰網旅台討論', url: 'https://news.google.com/rss/search?q=%E0%B9%80%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%A2%E0%B8%A7%E0%B9%84%E0%B8%95%E0%B9%89%E0%B8%AB%E0%B8%A7%E0%B8%B1%E0%B8%99+OR+%E0%B8%82%E0%B8%AD%E0%B8%87%E0%B8%81%E0%B8%B4%E0%B8%99+%E0%B9%84%E0%B8%97%E0%B9%80%E0%B8%9B+OR+%E0%B9%82%E0%B8%A3%E0%B8%87%E0%B9%81%E0%B8%A3%E0%B8%A1+%E0%B9%84%E0%B8%97%E0%B9%80%E0%B8%9B+when:30d&hl=th&gl=TH&ceid=TH:th', limit: 10 },
+  { key: 'forum_th_local', type: 'gnews_local', country: 'TH', flag: '🇹🇭', lang: 'th', site: '泰網旅記', sourceLabel: '🇹🇭 泰網旅台討論', url: 'https://news.google.com/rss/search?q=%E0%B9%80%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%A2%E0%B8%A7%E0%B9%84%E0%B8%95%E0%B9%89%E0%B8%AB%E0%B8%A7%E0%B8%B1%E0%B8%99+OR+%E0%B8%82%E0%B8%AD%E0%B8%87%E0%B8%81%E0%B8%B4%E0%B8%99+%E0%B9%84%E0%B8%97%E0%B9%80%E0%B8%9B+OR+%E0%B9%82%E0%B8%A3%E0%B8%87%E0%B9%81%E0%B8%A3%E0%B8%A1+%E0%B9%84%E0%B8%97%E0%B9%80%E0%B8%9B+when:30d&hl=th&gl=TH&ceid=TH:th', limit: 10, requireTaiwanMatch: true },
   // 🇻🇳 越南 VnExpress Du lịch + 越語旅台口碑
   { key: 'forum_vn_vnexpress', type: 'vnexpress', country: 'VN', flag: '🇻🇳', lang: 'vi', site: 'VnExpress Du lịch', sourceLabel: '🇻🇳 VnExpress 越南旅遊', url: 'https://vnexpress.net/rss/du-lich.rss', limit: 35, requireTaiwanMatch: true },
-  { key: 'forum_vn_local', type: 'gnews_local', country: 'VN', flag: '🇻🇳', lang: 'vi', site: '越網旅記', sourceLabel: '🇻🇳 越網旅台遊記', url: 'https://news.google.com/rss/search?q=%22%C4%90%C3%A0i+Loan%22+du+l%E1%BB%8Bch+OR+%22%C4%90%C3%A0i+B%E1%BA%AFc%22+%E1%BA%A9m+th%E1%BB%B1c+when:30d&hl=vi&gl=VN&ceid=VN:vi', limit: 10 },
+  { key: 'forum_vn_local', type: 'gnews_local', country: 'VN', flag: '🇻🇳', lang: 'vi', site: '越網旅記', sourceLabel: '🇻🇳 越網旅台遊記', url: 'https://news.google.com/rss/search?q=%22%C4%90%C3%A0i+Loan%22+du+l%E1%BB%8Bch+OR+%22%C4%90%C3%A0i+B%E1%BA%AFc%22+%E1%BA%A9m+th%E1%BB%B1c+when:30d&hl=vi&gl=VN&ceid=VN:vi', limit: 10, requireTaiwanMatch: true },
   // 🇸🇬🇲🇾🇮🇩 東南亞新馬印旅台攻略
   { key: 'forum_sg_sethlui', type: 'wp_rss', country: 'SGMY', flag: '🇸🇬', lang: 'en', site: 'SethLui', sourceLabel: '🇸🇬 SethLui 台灣美食', url: 'https://sethlui.com/tag/taiwan/feed/', limit: 6, requireTaiwanMatch: true },
-  { key: 'forum_sg_local', type: 'gnews_local', country: 'SGMY', flag: '🇸🇬', lang: 'en', site: '新加坡旅台', sourceLabel: '🇸🇬 新馬旅台攻略', url: 'https://news.google.com/rss/search?q=Taipei+food+OR+Taiwan+travel+guide+OR+Taipei+hotel+when:21d&hl=en-SG&gl=SG&ceid=SG:en', limit: 8 },
-  { key: 'forum_id_local', type: 'gnews_local', country: 'IDPH', flag: '🇮🇩', lang: 'id', site: '印尼旅台', sourceLabel: '🇮🇩 印尼旅台攻略', url: 'https://news.google.com/rss/search?q=wisata+Taiwan+OR+liburan+Taipei+OR+kuliner+Taipei+when:30d&hl=id&gl=ID&ceid=ID:id', limit: 8 },
+  { key: 'forum_sg_local', type: 'gnews_local', country: 'SGMY', flag: '🇸🇬', lang: 'en', site: '新加坡旅台', sourceLabel: '🇸🇬 新馬旅台攻略', url: 'https://news.google.com/rss/search?q=Taipei+food+OR+Taiwan+travel+guide+OR+Taipei+hotel+when:21d&hl=en-SG&gl=SG&ceid=SG:en', limit: 8, requireTaiwanMatch: true },
+  { key: 'forum_id_local', type: 'gnews_local', country: 'IDPH', flag: '🇮🇩', lang: 'id', site: '印尼旅台', sourceLabel: '🇮🇩 印尼旅台攻略', url: 'https://news.google.com/rss/search?q=wisata+Taiwan+OR+liburan+Taipei+OR+kuliner+Taipei+when:30d&hl=id&gl=ID&ceid=ID:id', limit: 8, requireTaiwanMatch: true },
   // 🇺🇸🇬🇧 歐美指標台灣自由行深度遊記社群
   { key: 'forum_us_taiwanobsessed', type: 'wp_rss', country: 'US', flag: '🇺🇸', lang: 'en', site: 'TaiwanObsessed', sourceLabel: '🇺🇸 TaiwanObsessed', url: 'https://www.taiwanobsessed.com/feed/', limit: 8 },
   { key: 'forum_us_taiwaneverything', type: 'wp_rss', country: 'US', flag: '🇺🇸', lang: 'en', site: 'TaiwanEverything', sourceLabel: '🇺🇸 TaiwanEverything', url: 'https://taiwaneverything.cc/feed/', limit: 8 }
@@ -2674,13 +2698,14 @@ const REGIONAL_FORUM_FEEDS = [
 
 const FORUM_TAIWAN_CHECK_RE = /(\btaiwan\b|\btaiwanese\b|\btaipei\b|\btainan\b|\btaichung\b|\bkaohsiung\b|\bjiufen\b|\bximending\b|\bshifen\b|\btamsui\b|\bbeitou\b|\bkeelung\b|\bhualien\b|\balishan\b|\bkenting\b|\bsun\s+moon\s+lake\b|\bguguan\b|台灣|臺灣|台北|臺北|九份|西門町|淡水|北投|台中|台南|高雄|花蓮|阿里山|日月潭|墾丁|台湾|타이베이|대만|지우펀|ไต้หวัน|ไทเป|đài\s*loan|đài\s*bắc|cao\s*hùng|cửu\s*phần)/i;
 const NOTE_HOME_RECIPE_ONLY_RE = /(レシピ|作り方|おうちごはん|自炊|お弁当|植物性レシピ|再現レシピ|作ってみた|冷凍食品|カルディ|業務スーパー|セブンイレブン.*新発売|テロップ素材|素材集|DaVinci\s*Resolve|無料お試し)/i;
+const BROKEN_IMG_HOST_RE = /(\/media_proxy\/|www\.travel\.taipei\/image\/|emoji|gravatar|pixel|1x1|avatar|badge|icon)/i;
 
 function extractFirstImgFromHtml(html) {
   const s = String(html || '');
   const m = s.match(/<img\b[^>]*\bsrc=["'](https:\/\/[^"']+)["']/i);
   if (!m || !m[1]) return '';
   const url = decodeHtmlEntities(m[1]).trim();
-  if (/emoji|gravatar|pixel|1x1|avatar|badge|icon/i.test(url)) return '';
+  if (BROKEN_IMG_HOST_RE.test(url)) return '';
   return url;
 }
 
@@ -2722,9 +2747,10 @@ function parseRegionalForumRss(xml, def) {
       .replace(/https?:\/\/\S+/gi, '')
       .trim();
 
-    const thumbUrl = mediaThumb || (enclosureM ? decodeHtmlEntities(enclosureM[1]) : '') ||
+    const rawThumbUrl = mediaThumb || (enclosureM ? decodeHtmlEntities(enclosureM[1]) : '') ||
       (mediaContentM ? decodeHtmlEntities(mediaContentM[1]) : '') ||
       extractFirstImgFromHtml(rawDesc) || extractFirstImgFromHtml(rawContent);
+    const thumbUrl = rawThumbUrl && !BROKEN_IMG_HOST_RE.test(rawThumbUrl) ? rawThumbUrl : '';
 
     items.push({
       title: cleanTitle,
@@ -2755,12 +2781,12 @@ async function fetchRegionalForumsSources() {
         entries = topics.slice(0, def.limit || 8).map((t) => {
           const cleanT = String(t.title || '').replace(/:[a-z0-9_+-]+:/gi, '').replace(/\s{2,}/g, ' ').trim();
           const slug = t.slug || 'topic';
-          const thumb = t.image_url && /^https:\/\//i.test(t.image_url) ? t.image_url : '';
+          const thumb = t.image_url && /^https:\/\//i.test(t.image_url) && !BROKEN_IMG_HOST_RE.test(t.image_url) ? t.image_url : '';
           return {
             title: cleanT,
             link: `https://tw.forumosa.com/t/${encodeURIComponent(slug)}/${t.id}`,
             createdAt: t.bumped_at || t.created_at || new Date().toISOString(),
-            desc: t.excerpt ? truncateText(stripHtmlToText(t.excerpt), 220) : `${def.sourceLabel} 熱門討論（${Number(t.reply_count || 0)} 則回覆 ‧ ${Number(t.views || 0)} 次瀏覽）`,
+            desc: t.excerpt ? truncateText(stripHtmlToText(t.excerpt), 220) : '',
             creator: 'Forumosa 在台外僑',
             creatorImg: '',
             thumbUrl: thumb,
@@ -2943,13 +2969,103 @@ const TAIWAN_TERM_RULES = [
   [/早高峰/g, '上午尖峰時段'],
   [/晚高峰/g, '傍晚尖峰時段'],
   [/買單/g, '結帳'],
-  [/支持/g, '支援'],
+  [/支持(中|英|日|韓|繁|簡|退稅|刷卡|行動支付|線上|離線|多語|系統|功能|裝置|格式|語音|翻譯|信用卡|Apple|Google|LINE)/gi, '支援$1'],
   [/項目/g, '專案'],
   [/鏈接/g, '連結'],
   [/軟飲/g, '無酒精飲料'],
+  [/台灣觀光局|臺灣觀光局|台觀光局/g, '台灣觀光署'],
+  [/觀光局/g, '觀光署'],
+  [/中央氣象局/g, '中央氣象署'],
+  [/薄皮寮/g, '剝皮寮'],
+  [/蔣介石紀念館|蔣介石紀念堂/g, '中正紀念堂'],
+  [/青天崗/g, '擎天崗'],
+  [/板橋展雅夜市|展雅夜市/g, '板橋湳雅夜市'],
+  [/爆生小籠包/g, '爆漿小籠包'],
+  [/台北大步道/g, '台北大縱走'],
+  [/白沙家/g, '白沙岬'],
+  [/魚翁島/g, '漁翁島'],
+  [/米克夏|米爾克夏/g, '迷客夏'],
+  [/鳳梨蛋糕/g, '鳳梨酥'],
+  [/千與千尋/g, '神隱少女'],
+  [/羊角麵包/g, '可頌'],
+  [/誠品光譜/g, '誠品生活'],
+  [/立交橋/g, '陸橋'],
+  [/原始文件/g, '原始檔案'],
+  [/發帖/g, '發文'],
+  [/點評/g, '評價'],
+  [/意大利/g, '義大利'],
+  [/佳能(?=\s*[A-Za-z0-9]|相機|鏡頭)/g, 'Canon'],
+  [/賓得(?=\s*[A-Za-z0-9]|相機|鏡頭)/g, 'Pentax'],
+  [/攝氏度/g, '°C'],
+  [/海拔\s*(\d[\d,.]*)\s*米/g, '海拔 $1 公尺'],
+  [/適合徒步|徒步旅行|徒步路線|徒步步道/g, (m) => m.replace(/徒步/g, '健行')],
+  [/紅燒肉蓋飯/g, '滷肉飯'],
   [/台湾/g, '台灣'],
   [/観光/g, '觀光'],
   [/牛肉麺/g, '牛肉麵'],
+  [/旅游/g, '旅遊'],
+  [/观光/g, '觀光'],
+  [/美食节/g, '美食節'],
+  [/地铁/g, '捷運'],
+  [/高铁/g, '高鐵'],
+  [/机场/g, '機場'],
+  [/车站/g, '車站'],
+  [/风景/g, '風景'],
+  [/推荐/g, '推薦'],
+  [/体验/g, '體驗'],
+  [/传统/g, '傳統'],
+  [/建筑/g, '建築'],
+  [/历史/g, '歷史'],
+  [/摄影/g, '攝影'],
+  [/时间/g, '時間'],
+  [/营业/g, '營業'],
+  [/免费/g, '免費'],
+  [/排队/g, '排隊'],
+  [/饮料/g, '飲料'],
+  [/鸡蛋/g, '雞蛋'],
+  [/面条/g, '麵條'],
+  [/猪肉/g, '豬肉'],
+  [/海鲜/g, '海鮮'],
+  [/市场/g, '市場'],
+  [/公园/g, '公園'],
+  [/线路/g, '路線'],
+  [/地图/g, '地圖'],
+  [/价格/g, '價格'],
+  [/实惠/g, '實惠'],
+  [/不错/g, '不錯'],
+  [/喜欢/g, '喜歡'],
+  [/发现/g, '發現'],
+  [/评论/g, '評論'],
+  [/欢迎/g, '歡迎'],
+  [/关于/g, '關於'],
+  [/什么/g, '什麼'],
+  [/怎么/g, '怎麼'],
+  [/为什么/g, '為什麼'],
+  [/这里/g, '這裡'],
+  [/这个/g, '這個'],
+  [/还有/g, '還有'],
+  [/已经/g, '已經'],
+  [/现在/g, '現在'],
+  [/东西/g, '東西'],
+  [/问题/g, '問題'],
+  [/选择/g, '選擇'],
+  [/环境/g, '環境'],
+  [/服务/g, '服務'],
+  [/干净/g, '乾淨'],
+  [/热闹/g, '熱鬧'],
+  [/安静/g, '安靜'],
+  [/美丽/g, '美麗'],
+  [/丰富/g, '豐富'],
+  [/风味/g, '風味'],
+  [/新鲜/g, '新鮮'],
+  [/热门/g, '熱門'],
+  [/出发/g, '出發'],
+  [/到达/g, '到達'],
+  [/参观/g, '參觀'],
+  [/游览/g, '遊覽'],
+  [/购物/g, '購物'],
+  [/纪念品/g, '紀念品'],
+  [/伴手礼/g, '伴手禮'],
   [/富航豆沙|阜杭豆沙|富航黃豆醬|阜杭黃豆醬/g, '阜杭豆漿'],
   [/豆沙愛好者|黃豆醬愛好者/g, '豆漿愛好者'],
   [/台北的豆沙店|豆沙店/g, '豆漿店'],
@@ -2973,18 +3089,24 @@ function normalizeToTaiwanTerms(text, contextHint = '') {
   for (const [re, replacement] of TAIWAN_TERM_RULES) {
     out = out.replace(re, replacement);
   }
-  // 僅於台灣語境下將「地鐵」轉為「捷運」，保留東京/首爾地鐵原稱
   const combined = `${out} ${contextHint || ''}`;
+  // 僅於台灣語境下將「地鐵」轉為「捷運」，保留東京/首爾地鐵原稱
   if (/(台灣|臺灣|台北|臺北|新北|桃園|台中|臺中|高雄|捷運|MRT)/i.test(combined)) {
     out = out.replace(/地鐵/g, '捷運');
   }
+  // 高雄左營龍虎塔語境下將機翻「荷花池／蓮花池」修正為「蓮池潭」
+  if (/(高雄|左營|龍虎塔|kaohsiung|zuoying|lotus\s+pond)/i.test(combined)) {
+    out = out.replace(/荷花池|蓮花池/g, '蓮池潭');
+  }
+  // 清理神經翻譯因 #tag 產生的「# 個村莊」等異常空格
+  out = out.replace(/#\s+個/g, '#');
   return out.trim();
 }
 
 function isAlreadyMostlyChinese(text) {
   const clean = String(text || '').replace(/https?:\/\/\S+/gi, '').trim();
   if (!clean) return true;
-  if (/[\u3040-\u309f\u30a0-\u30ff\uac00-\ud7af\u0e00-\u0e7f]/.test(clean)) return false;
+  if (/[\u3041-\u3096\u30a1-\u30fa\uac00-\ud7af\u0e00-\u0e7f]/.test(clean)) return false;
   const han = (clean.match(/[\u4e00-\u9fff]/g) || []).length;
   const latin = (clean.match(/[A-Za-z]/g) || []).length;
   return han >= 4 && han >= latin;
@@ -3088,11 +3210,42 @@ async function translateSingleViaMyMemory(text, sourceLang = '', targetLang = 'z
   return normalizeToTaiwanTerms(decodeHtmlEntities(translated), text);
 }
 
+const CORRUPTED_TRANS_RE = /(抱歉，我不知道你在說什麼|我不知道你在說什麼|^我愛你[。！!？?\s]*$|^10\s*郵遞區號|37規則逆轉|thethethe|\^oo|(?:#[^\s#]+){5,}|MYMEMORY WARNING)/i;
+
+function isCorruptedOrUntranslated(candidate, orig, targetLang = 'zh-TW') {
+  const cand = String(candidate || '').trim();
+  if (!cand) return true;
+  if (CORRUPTED_TRANS_RE.test(cand)) return true;
+  if (!String(targetLang || 'zh-TW').toLowerCase().startsWith('zh')) return false;
+
+  const stripTags = (s) => String(s || '').replace(/#\s*[^\s#]+/g, '').replace(/https?:\/\/\S+/gi, '').replace(/\s+/g, ' ').trim();
+  const cBody = stripTags(cand);
+  const oBody = stripTags(orig);
+  if (!cBody) return true;
+  if (cBody.toLowerCase() === oBody.toLowerCase() && !isAlreadyMostlyChinese(oBody)) return true;
+
+  // 檢查是否殘留大量未翻泰文／韓文／日文假名
+  const thaiCnt = (cBody.match(/[\u0e00-\u0e7f]/g) || []).length;
+  if (thaiCnt >= 6) return true;
+  const hangulCnt = (cBody.match(/[\uac00-\ud7af]/g) || []).length;
+  if (hangulCnt >= 6) return true;
+  const kanaCnt = (cBody.match(/[\u3041-\u3096\u30a1-\u30fa]/g) || []).length;
+  const hanCnt = (cBody.match(/[\u4e00-\u9fff]/g) || []).length;
+  if (kanaCnt >= 8 && kanaCnt > hanCnt) return true;
+
+  // 檢查是否仍為未譯拉丁長句（英文／印尼文／越南文／法德西文）
+  const latCnt = (cBody.match(/[A-Za-zÀ-ỹ]/g) || []).length;
+  if (latCnt >= 20 && hanCnt < 4) return true;
+  return false;
+}
+
 function prepareTextForTranslation(raw) {
   let str = String(raw || '').trim();
   if (!str) return '';
   // 將連黏的 hashtag 牆（如 #a#b#c#d...）拆離，避免翻譯模型對長串英文標籤產生重複亂碼幻覺
-  str = str.replace(/(?:#[^\s#]+){5,}/g, '').trim();
+  str = str.replace(/(?:#[^\s#]+){4,}/g, '').trim();
+  // 移除句尾連續 >= 3 個空白分隔之 hashtag 串（避免 #village #photography 被神經模型幻覺化）
+  str = str.replace(/(?:\s+#[^\s#]+){3,}\s*$/gm, '').trim();
   const lines = str.split(/\r?\n/);
   const keptLines = [];
   for (const line of lines) {
@@ -3103,13 +3256,13 @@ function prepareTextForTranslation(raw) {
     }
     const tokens = t.split(/\s+/);
     const tagTokens = tokens.filter((tk) => tk.startsWith('#'));
-    if (tokens.length >= 4 && tagTokens.length / tokens.length >= 0.75) {
+    if (tokens.length >= 3 && tagTokens.length / tokens.length >= 0.65) {
       continue;
     }
     keptLines.push(t);
   }
   const cleaned = keptLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  return truncateText(cleaned || str.replace(/#/g, ' #').replace(/\s+/g, ' ').trim(), 1200);
+  return truncateText(cleaned || str.replace(/#/g, ' ').replace(/\s+/g, ' ').trim(), 1200);
 }
 
 async function translateTexts(rawTexts, options = {}) {
@@ -3207,31 +3360,35 @@ async function translateTexts(rawTexts, options = {}) {
             targetLang
           );
           providers.add('google-gtx');
-          const stripTagsNorm = (s) => String(s || '').replace(/#\s*[^\s#]+/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
-          const isUntranslatedForeign = (candidate, orig) => {
-            if (!targetLang.toLowerCase().startsWith('zh') || !candidate) return false;
-            const cBody = stripTagsNorm(candidate);
-            const oBody = stripTagsNorm(orig);
-            if (cBody && cBody === oBody) return true;
-            const hanCnt = (cBody.match(/[\u4e00-\u9fff]/g) || []).length;
-            const latCnt = (cBody.match(/[a-z]/g) || []).length;
-            return latCnt >= 24 && hanCnt < 4;
-          };
           for (let j = 0; j < batch.length; j += 1) {
             let val = translatedArr[j] || '';
             const origClean = batch[j].text;
-            if (!val || isUntranslatedForeign(val, origClean)) {
-              // 混合語系或結尾含中文 Hashtag 的外文若未被翻譯，單筆指定偵測語系重試一次，絕不將外文原文冒充譯文
+            if (!val || isCorruptedOrUntranslated(val, origClean, targetLang)) {
+              // 混合語系、神經幻覺或未譯外文：單筆指定明確語系重試一次，仍異常再降級 MyMemory，絕不寫入壞譯文
+              const det = sourceLang !== 'auto' ? normalizeLangCode(sourceLang) : detectLanguage(origClean, 'en');
+              const retrySl = det && det !== 'zh' && det !== 'other' ? det : 'en';
               try {
-                const det = detectLanguage(origClean, 'en');
-                const retrySl = det && det !== 'zh' && det !== 'other' ? det : 'en';
+                await sleep(80);
                 const single = await translateSingleViaGoogleGtx(origClean, retrySl, targetLang);
                 val = normalizeToTaiwanTerms(single, origClean);
               } catch (_) {
                 val = '';
               }
+              if (isCorruptedOrUntranslated(val, origClean, targetLang)) {
+                try {
+                  const mm = await translateSingleViaMyMemory(origClean, retrySl, targetLang);
+                  if (!isCorruptedOrUntranslated(mm, origClean, targetLang)) {
+                    val = mm;
+                    providers.add('mymemory');
+                  } else {
+                    val = '';
+                  }
+                } catch (_) {
+                  val = '';
+                }
+              }
             }
-            if (isUntranslatedForeign(val, origClean)) val = '';
+            if (isCorruptedOrUntranslated(val, origClean, targetLang)) val = '';
 
             results[batch[j].idx] = val;
             if (val) {
@@ -3306,21 +3463,45 @@ function deduplicatePosts(rawPosts, nowMs) {
 
   const byUrl = new Set();
   const byFingerprint = new Set();
+  const byCrossSourceFp = new Set();
+  const authorCounts = new Map();
+  const flickrAuthorDay = new Set();
   const unique = [];
 
   for (const { post, score } of scored) {
     const normUrl = String(post.url || '').trim().toLowerCase().replace(/[?#].*$/, '');
-    const fpText = String(post.text || post.title || '')
+    const fpText = String(post.title || post.text || '')
       .toLowerCase()
       .replace(/https?:\/\/\S+/g, '')
+      .replace(/#[^\s#]+/g, '')
       .replace(/[^\p{L}\p{N}]+/gu, '')
       .slice(0, 64);
 
     if (normUrl && byUrl.has(normUrl)) continue;
     if (fpText.length >= 16 && byFingerprint.has(`${post.source}:${fpText}`)) continue;
+    if (fpText.length >= 22 && byCrossSourceFp.has(fpText)) continue;
+
+    // 防止單一作者洗版（如同一攝影師連拍 7 張機場照或同帳號刷屏 16 則）
+    const authorIdKey = String(post.author?.id || post.author?.handle || post.author?.name || '').trim().toLowerCase();
+    const isNamedIndividual = authorIdKey &&
+      !/(forumosa|google news|reddit|韓網|泰網|越網|香港旅遊|新加坡旅台|印尼旅台|匿名)/i.test(authorIdKey);
+    if (isNamedIndividual) {
+      const aKey = `${post.source}:${authorIdKey}`;
+      const curAuthorCnt = authorCounts.get(aKey) || 0;
+      const authorCap = post.source === 'flickr' ? 2 : 3;
+      if (curAuthorCnt >= authorCap) continue;
+
+      if (post.source === 'flickr') {
+        const dayKey = `${aKey}:${String(post.createdAt || '').slice(0, 10)}`;
+        if (flickrAuthorDay.has(dayKey)) continue;
+        flickrAuthorDay.add(dayKey);
+      }
+      authorCounts.set(aKey, curAuthorCnt + 1);
+    }
 
     if (normUrl) byUrl.add(normUrl);
     if (fpText.length >= 16) byFingerprint.add(`${post.source}:${fpText}`);
+    if (fpText.length >= 22) byCrossSourceFp.add(fpText);
     unique.push({ ...post, relevanceScore: score });
   }
   return unique;
@@ -3715,13 +3896,14 @@ async function buildForeignPulseFeed(options = {}) {
     return (b.relevanceScore || 0) - (a.relevanceScore || 0);
   });
 
-  // 若快照既有翻譯可沿用先沿用（自動剔除舊版連黏標籤造成的雜訊譯文），減少重複外部翻譯請求
+  // 若快照既有翻譯可沿用先沿用（自動剔除舊版錯譯、幻覺譯文與未翻譯外文），減少重複外部翻譯請求
   const prevTransByUrl = new Map();
   if (fallbackSnapshot && Array.isArray(fallbackSnapshot.posts)) {
     for (const oldPost of fallbackSnapshot.posts) {
       if (oldPost && oldPost.url && oldPost.translatedText) {
         const t = String(oldPost.translatedText);
-        if (!/(?:#[^\s#]+){5,}|\^oo/.test(t)) {
+        const orig = String(oldPost.text || oldPost.title || '');
+        if (!isCorruptedOrUntranslated(t, orig, 'zh-TW')) {
           prevTransByUrl.set(oldPost.url, t);
         }
       }
@@ -3729,29 +3911,42 @@ async function buildForeignPulseFeed(options = {}) {
   }
   for (const p of selectedPosts) {
     if (!p.translatedText && p.url && prevTransByUrl.has(p.url)) {
-      p.translatedText = normalizeToTaiwanTerms(prevTransByUrl.get(p.url), p.text || p.title || '');
+      const candidate = normalizeToTaiwanTerms(prevTransByUrl.get(p.url), p.text || p.title || '');
+      if (!isCorruptedOrUntranslated(candidate, p.text || p.title || '', 'zh-TW')) {
+        p.translatedText = candidate;
+      }
     }
   }
 
-  // 預先批次翻譯前 N 則外語貼文（主要用於靜態快照排程同步）
+  // 預先按語系分組批次翻譯前 N 則外語貼文（絕不混用不同語系搭配 sourceLang=auto，徹底根治韓／泰／越／印尼文錯譯）
   if (preTranslateLimit > 0) {
     const needTranslate = selectedPosts
       .filter((p) => p.isForeign && !p.translatedText && (p.text || p.title))
       .slice(0, preTranslateLimit);
 
     if (needTranslate.length > 0) {
-      try {
-        const transRes = await translateTexts(
-          needTranslate.map((p) => truncateText(p.text || p.title, 420)),
-          { targetLang: 'zh-TW' }
-        );
-        for (let i = 0; i < needTranslate.length; i += 1) {
-          if (transRes.translations[i]) {
-            needTranslate[i].translatedText = transRes.translations[i];
+      const groupsByLang = new Map();
+      for (const p of needTranslate) {
+        const sl = p.lang && p.lang !== 'zh' && p.lang !== 'other' ? p.lang : 'en';
+        if (!groupsByLang.has(sl)) groupsByLang.set(sl, []);
+        groupsByLang.get(sl).push(p);
+      }
+
+      for (const [sl, groupPosts] of groupsByLang.entries()) {
+        try {
+          const transRes = await translateTexts(
+            groupPosts.map((p) => truncateText(p.text || p.title, 420)),
+            { sourceLang: sl, targetLang: 'zh-TW' }
+          );
+          for (let i = 0; i < groupPosts.length; i += 1) {
+            const trVal = transRes.translations[i];
+            if (trVal && !isCorruptedOrUntranslated(trVal, groupPosts[i].text || groupPosts[i].title || '', 'zh-TW')) {
+              groupPosts[i].translatedText = trVal;
+            }
           }
+        } catch (_) {
+          // 單一語系預翻譯失敗不中斷主流程，前端仍可按需即時翻譯
         }
-      } catch (_) {
-        // 預翻譯失敗不中斷主流程，前端仍可按需即時翻譯
       }
     }
   }

@@ -23,8 +23,8 @@ const FRESH_WINDOW_MS = 45 * 60 * 1000; // 45 分鐘防抖門檻
 const MAX_POSTS_TARGET = 148;
 const MAX_TEXT_CHARS = 420;
 const MAX_TRANSLATED_CHARS = 480;
-const PRE_TRANSLATE_LIMIT = 56;
-const TARGET_MAX_BYTES = 480 * 1024; // 含完整 intel + deepTaiwan 深度情報與在台外僑論壇，維持精巧高速 (~340–480 KB)
+const PRE_TRANSLATE_LIMIT = 100;
+const TARGET_MAX_BYTES = 560 * 1024; // 含完整 intel + deepTaiwan 深度情報（4 區 AQI/3日氣象/匯率趨勢/12國免簽/生活生存錦囊），維持精巧高速 (~380–560 KB)
 
 function parseCliArgs(argv) {
   const args = new Set(argv.slice(2));
@@ -33,7 +33,7 @@ function parseCliArgs(argv) {
   for (const raw of argv.slice(2)) {
     const m = String(raw).match(/^--translate-limit=(\d+)$/);
     if (m) {
-      preTranslateLimit = Math.max(0, Math.min(80, parseInt(m[1], 10)));
+      preTranslateLimit = Math.max(0, Math.min(120, parseInt(m[1], 10)));
     }
   }
   return { force, preTranslateLimit };

@@ -60729,6 +60729,12 @@ class MonitorApp {
       const params = new URLSearchParams();
       if (this.activeDomain === 'tw_foreign') {
         params.set('view', 'tw_foreign');
+        const sub = (window.ForeignPulseApp && typeof window.ForeignPulseApp.getActiveSubView === 'function')
+          ? window.ForeignPulseApp.getActiveSubView()
+          : '';
+        if (sub && sub !== 'overview') {
+          params.set('sub', sub);
+        }
       } else {
         if (this.currentCenterId && this.currentCenterId !== 'dual') {
           params.set('center', this.currentCenterId);
@@ -60760,15 +60766,23 @@ class MonitorApp {
       ? (window.location.origin + window.location.pathname)
       : 'https://janede0214.github.io/taiwan-neighborhood-monitor/';
     const params = new URLSearchParams();
-    if (this.currentCenterId) params.set('center', this.currentCenterId);
-    if (specificCamId) {
-      params.set('cam', specificCamId);
+    if (!specificCamId && this.activeDomain === 'tw_foreign') {
+      params.set('view', 'tw_foreign');
+      const sub = (window.ForeignPulseApp && typeof window.ForeignPulseApp.getActiveSubView === 'function')
+        ? window.ForeignPulseApp.getActiveSubView()
+        : '';
+      if (sub && sub !== 'overview') params.set('sub', sub);
     } else {
-      if (this.filterTag && this.filterTag !== 'all') params.set('tag', this.filterTag);
-      if (this.filterKeyword) params.set('q', this.filterKeyword);
-      if (this.currentGridMode === 'grid-1' && this._lastVisibleCams?.[0]?.id) {
-        params.set('grid', 'grid-1');
-        params.set('cam', this._lastVisibleCams[0].id);
+      if (this.currentCenterId) params.set('center', this.currentCenterId);
+      if (specificCamId) {
+        params.set('cam', specificCamId);
+      } else {
+        if (this.filterTag && this.filterTag !== 'all') params.set('tag', this.filterTag);
+        if (this.filterKeyword) params.set('q', this.filterKeyword);
+        if (this.currentGridMode === 'grid-1' && this._lastVisibleCams?.[0]?.id) {
+          params.set('grid', 'grid-1');
+          params.set('cam', this._lastVisibleCams[0].id);
+        }
       }
     }
     const shareUrl = `${baseOrigin}?${params.toString()}`;
@@ -60777,7 +60791,9 @@ class MonitorApp {
       : null;
     const shareTitle = targetCam
       ? `即時實況：${targetCam.name}`
-      : `雙埔生活 × 世界即時之窗（${this.currentCenterData?.name || this.currentCenterId}${this.filterTag && this.filterTag !== 'all' ? ' ‧ ' + this.filterTag : ''}）`;
+      : (this.activeDomain === 'tw_foreign'
+          ? '台灣在地外國人動態 × 即時旅遊景點瀏覽器'
+          : `雙埔生活 × 世界即時之窗（${this.currentCenterData?.name || this.currentCenterId}${this.filterTag && this.filterTag !== 'all' ? ' ‧ ' + this.filterTag : ''}）`);
 
     if (typeof window !== 'undefined' && window.AndroidBridge && typeof window.AndroidBridge.shareLink === 'function') {
       try {
