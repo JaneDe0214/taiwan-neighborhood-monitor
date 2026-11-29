@@ -1385,6 +1385,9 @@ html:not([data-theme="light"]) .fp-leaflet-map .leaflet-tile-pane {
 }
 
 .fp-modal-header {
+  position: relative;
+  z-index: 1200;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1443,6 +1446,7 @@ html:not([data-theme="light"]) .fp-leaflet-map .leaflet-tile-pane {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  isolation: isolate;
 }
 
 .fp-modal-body > * {
@@ -3318,5 +3322,931 @@ html[data-theme="light"] .fp-north-map-wrapper   { background: #e2e8f0; }
   }
   .fp-connect-actions .fp-btn {
     flex: 1 1 auto;
+  }
+}
+
+/* ============================================================================
+ * 十二、各國當地熱門旅遊論壇與在地遊記模組樣式（雙主題 + 響應式）
+ * ============================================================================ */
+.fp-platform-forum {
+  background: rgba(16, 185, 129, 0.20);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.48);
+}
+
+html[data-theme="light"] .fp-platform-forum {
+  background: #d1fae5;
+  color: #047857;
+  border-color: #34d399;
+}
+
+.fp-forum-strip-panel {
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: var(--radius-xl, 18px);
+  padding: 13px 15px;
+  margin-bottom: 16px;
+  box-shadow: var(--fp-shadow-sm);
+}
+
+.fp-forum-strip-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 11px;
+}
+
+.fp-forum-strip-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--text-main);
+  flex-wrap: wrap;
+}
+
+.fp-forum-chips-scroll {
+  display: flex;
+  gap: 9px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.fp-forum-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--fp-hairline-strong);
+  background: rgba(15, 23, 42, 0.58);
+  color: var(--text-main);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease;
+  min-height: 48px;
+}
+
+.fp-forum-chip:hover {
+  border-color: rgba(52, 211, 153, 0.6);
+  background: rgba(16, 185, 129, 0.14);
+  transform: translateY(-1px);
+}
+
+.fp-forum-chip.active {
+  border-color: rgba(52, 211, 153, 0.92);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(14, 165, 233, 0.18));
+  box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.35);
+}
+
+.fp-fc-flag {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.fp-fc-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fp-fc-main strong {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.fp-fc-main small {
+  font-size: 0.69rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  max-width: 175px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fp-fc-cnt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.fp-forum-dir-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.fp-forum-dir-card {
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: 14px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.fp-forum-dir-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-main);
+  font-size: 0.88rem;
+}
+
+.fp-forum-dir-live {
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.fp-forum-dir-live span {
+  color: #34d399;
+  font-weight: 800;
+}
+
+.fp-forum-dir-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.fp-zone-link.is-live {
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+html[data-theme="light"] .fp-forum-chip {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+html[data-theme="light"] .fp-forum-chip:hover {
+  background: #ecfdf5;
+  border-color: #10b981;
+}
+
+html[data-theme="light"] .fp-forum-chip.active {
+  background: linear-gradient(135deg, #d1fae5, #e0f2fe);
+  border-color: #059669;
+  box-shadow: 0 0 0 1px rgba(5, 150, 105, 0.25);
+}
+
+html[data-theme="light"] .fp-fc-cnt {
+  background: #d1fae5;
+  color: #047857;
+}
+
+html[data-theme="light"] .fp-forum-dir-live span {
+  color: #059669;
+}
+
+@media (max-width: 1200px) {
+  .fp-forum-dir-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .fp-forum-dir-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================================
+ * 十三、專業 APP 體驗團隊深度優化：首屏掌握度、情境捷徑、手機人因、雙主題高對比
+ * ============================================================================ */
+body.fp-modal-open {
+  overflow: hidden !important;
+}
+
+/* 1. 補齊 4 大子分頁遺失之熱度與排名徽章樣式（深／亮雙主題） */
+.fp-heat-badge.is-hot {
+  background: rgba(244, 63, 94, 0.20);
+  color: #fda4af;
+  border-color: rgba(244, 63, 94, 0.50);
+}
+.fp-heat-badge.is-warm {
+  background: rgba(249, 115, 22, 0.20);
+  color: #fdba74;
+  border-color: rgba(251, 146, 60, 0.50);
+}
+.fp-heat-badge.is-cool {
+  background: rgba(16, 185, 129, 0.20);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+.fp-rank-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 800;
+  flex-shrink: 0;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-secondary);
+  border: 1px solid var(--fp-hairline-strong);
+}
+
+.fp-rank-num.is-top {
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.28), rgba(244, 63, 94, 0.26));
+  color: #fed7aa;
+  border-color: rgba(251, 146, 60, 0.65);
+}
+
+/* 2. 可點擊 KPI 卡片與 Sticky 子分頁導覽 */
+.fp-kpi-card.is-interactive {
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  font-family: inherit;
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.fp-kpi-card.is-interactive:hover {
+  transform: translateY(-2px);
+  border-color: rgba(56, 189, 248, 0.55);
+  box-shadow: 0 8px 22px rgba(2, 132, 199, 0.18);
+}
+
+.fp-subnav-wrap {
+  position: sticky;
+  top: var(--fp-sticky-top, 60px);
+  z-index: 105;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  margin-bottom: 12px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* 3. 一鍵情境探索捷徑列 */
+.fp-scenario-bar {
+  margin-bottom: 12px;
+}
+
+.fp-scenario-scroll {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.fp-scenario-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--fp-hairline-strong);
+  background: var(--fp-card);
+  color: var(--text-main);
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.14s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.fp-scenario-chip:hover {
+  transform: translateY(-1px);
+  border-color: rgba(56, 189, 248, 0.58);
+  background: rgba(14, 165, 233, 0.12);
+}
+
+.fp-scenario-chip.active {
+  border-color: #38bdf8;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.24), rgba(249, 115, 22, 0.18));
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+}
+
+.fp-scenario-chip.is-jump {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.fp-sc-icon {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.fp-sc-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.fp-sc-text strong {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.fp-sc-text small {
+  font-size: 0.67rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* 4. 即時篩選總結條、跨頁捷徑列與串接條關閉鈕 */
+.fp-active-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: rgba(14, 165, 233, 0.10);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.fp-afb-title {
+  font-size: 0.77rem;
+  font-weight: 800;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.fp-afb-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1 1 auto;
+}
+
+.fp-cross-jump-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 11px;
+  background: rgba(14, 165, 233, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.fp-connect-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--fp-hairline-strong);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.fp-connect-dismiss:hover {
+  background: rgba(244, 63, 94, 0.18);
+  color: #fda4af;
+  border-color: rgba(244, 63, 94, 0.45);
+}
+
+/* 5. 貼文卡片進階排版：雙層頁眉、標題、對稱譯文、可點擊標籤、收藏鈕 */
+.fp-author-top-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fp-post-time {
+  font-size: 0.71rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.fp-author-badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.fp-platform-badge.is-clickable,
+.fp-lang-badge.is-clickable,
+.fp-cat-badge.is-clickable,
+.fp-zone-tag.is-clickable {
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.12s ease, filter 0.14s ease, border-color 0.14s ease;
+}
+
+.fp-platform-badge.is-clickable:hover,
+.fp-lang-badge.is-clickable:hover,
+.fp-cat-badge.is-clickable:hover,
+.fp-zone-tag.is-clickable:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.12);
+}
+
+.fp-post-title {
+  margin: 0 0 6px;
+  font-size: 0.92rem;
+  font-weight: 800;
+  line-height: 1.42;
+  color: var(--text-main);
+}
+
+.fp-text-zh-content {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.56;
+}
+
+.fp-btn-bookmark.is-bookmarked {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(251, 191, 36, 0.65);
+  color: #fde68a;
+}
+
+.fp-wiki-trend-card.is-clickable {
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.16s ease;
+}
+
+.fp-wiki-trend-card.is-clickable:hover {
+  transform: translateY(-1px);
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.fp-wiki-meta-row {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.fp-wiki-langs {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.fp-suggest-chip-zh {
+  color: var(--fp-accent);
+  font-size: 0.72rem;
+}
+
+/* 6. 世界動向彈窗語意階段色 + 雙欄／黏性地圖排版 */
+.fp-phase-count.is-before { color: #38bdf8; }
+.fp-phase-count.is-taiwan { color: #fb923c; }
+.fp-phase-count.is-after  { color: #34d399; }
+.fp-tooltip-cta           { color: #38bdf8; font-weight: 700; }
+
+.fp-author-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.fp-author-split .fp-author-map-box {
+  position: sticky;
+  top: 0;
+  height: 400px;
+  min-height: 360px;
+}
+
+.fp-author-timeline-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fp-naver-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* 7. 北部車站詳情更新脈動提示 + 懸浮回頂部 FAB */
+@keyframes fpDrawerFlash {
+  0%   { box-shadow: 0 0 0 0 rgba(251, 146, 60, 0.75); border-color: rgba(251, 146, 60, 0.9); }
+  100% { box-shadow: 0 0 0 12px rgba(251, 146, 60, 0); }
+}
+
+.fp-station-drawer.is-flash {
+  animation: fpDrawerFlash 0.85s ease-out;
+}
+
+.fp-fab-group {
+  position: fixed;
+  right: 16px;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.fp-fab-group[hidden] {
+  display: none !important;
+}
+
+.fp-fab-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: rgba(15, 23, 42, 0.92);
+  color: #f8fafc;
+  font-size: 1.15rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(8px);
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+.fp-fab-btn:hover {
+  transform: translateY(-2px);
+  background: #0284c7;
+}
+
+.fp-fab-btn.is-filter {
+  display: none;
+}
+
+/* 手機篩選抽屜頂列（桌機隱藏，≤768px 啟用） */
+.fp-mobile-filter-bar {
+  display: none;
+}
+
+.fp-cam-btn {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.fp-forum-dir-btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+/* 8. 亮色模式（Light Mode）全面高對比與 Specificity 徹底修復 */
+html[data-theme="light"] .fp-root-section {
+  --fp-accent-warm: #c2410c;
+}
+
+html[data-theme="light"] .fp-phase-count.is-before { color: #0369a1; }
+html[data-theme="light"] .fp-phase-count.is-taiwan { color: #c2410c; }
+html[data-theme="light"] .fp-phase-count.is-after  { color: #047857; }
+html[data-theme="light"] .fp-tooltip-cta           { color: #0369a1; }
+html[data-theme="light"] .fp-suggest-chip-zh       { color: #0369a1; }
+
+html[data-theme="light"] .fp-heat-badge.is-hot  { background: #ffe4e6; color: #be123c; border-color: #fda4af; }
+html[data-theme="light"] .fp-heat-badge.is-warm { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
+html[data-theme="light"] .fp-heat-badge.is-cool { background: #d1fae5; color: #047857; border-color: #6ee7b7; }
+html[data-theme="light"] .fp-rank-num           { background: #f1f5f9; color: #334155; border-color: #cbd5e1; }
+html[data-theme="light"] .fp-rank-num.is-top    { background: #ffedd5; color: #c2410c; border-color: #fb923c; }
+
+html[data-theme="light"] .fp-hotspot-rank.rank-1 { background: #ffe4e6; color: #be123c; border-color: #fda4af; }
+html[data-theme="light"] .fp-hotspot-rank.rank-2 { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
+html[data-theme="light"] .fp-hotspot-rank.rank-3 { background: #fef3c7; color: #b45309; border-color: #fcd34d; }
+
+html[data-theme="light"] .fp-hotspot-item.is-selected {
+  background: #fff7ed;
+  border-color: #ea580c;
+  box-shadow: 0 0 0 1px rgba(234, 88, 12, 0.25);
+}
+
+html[data-theme="light"] .fp-bar-row.active,
+html[data-theme="light"] .fp-dualbar-row.active {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  box-shadow: 0 0 0 1px rgba(2, 132, 199, 0.24);
+}
+
+html[data-theme="light"] .fp-timeline-card.is-active {
+  background: #e0f2fe;
+  border-color: #0284c7;
+}
+
+html[data-theme="light"] .fp-modal-close:hover {
+  background: #ffe4e6;
+  color: #be123c;
+  border-color: #fda4af;
+}
+
+html[data-theme="light"] .fp-btn-primary:hover:not(:disabled) {
+  background: #0369a1;
+  color: #ffffff;
+  border-color: #0369a1;
+}
+
+html[data-theme="light"] .fp-btn-warm:hover:not(:disabled) {
+  background: #c2410c;
+  color: #ffffff;
+  border-color: #c2410c;
+}
+
+html[data-theme="light"] .fp-suggest-chip-btn:hover {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  color: #0c4a6e;
+}
+
+html[data-theme="light"] .fp-avatar {
+  background: #e2e8f0;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+html[data-theme="light"] .fp-photo-thumb-btn,
+html[data-theme="light"] .fp-wiki-img-btn {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+html[data-theme="light"] .fp-subnav-btn.active .fp-subnav-badge {
+  background: rgba(255, 255, 255, 0.92);
+  color: #0f172a;
+}
+
+html[data-theme="light"] .fp-subnav-btn:focus:not(.active),
+html[data-theme="light"] .fp-subnav-btn:hover:not(.active) {
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+html[data-theme="light"] .fp-seg-btn.active {
+  background: #bae6fd;
+  color: #0c4a6e;
+  border-color: #0284c7;
+  font-weight: 800;
+}
+
+.fp-drawer-box {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.fp-drawer-box .fp-zone-tags {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+html[data-theme="light"] .fp-wiki-langs,
+html[data-theme="light"] .fp-hotspot-meta {
+  color: #475569;
+}
+
+html[data-theme="light"] .fp-scenario-chip {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+html[data-theme="light"] .fp-scenario-chip.active {
+  background: linear-gradient(135deg, #e0f2fe, #ffedd5);
+  border-color: #0284c7;
+}
+
+html[data-theme="light"] .fp-scenario-chip.is-jump {
+  background: #ecfdf5;
+  border-color: #10b981;
+}
+
+html[data-theme="light"] .fp-active-filter-bar,
+html[data-theme="light"] .fp-cross-jump-bar {
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #0c4a6e;
+}
+
+html[data-theme="light"] .fp-btn-bookmark.is-bookmarked {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+}
+
+html[data-theme="light"] .fp-fab-btn {
+  background: rgba(255, 255, 255, 0.95);
+  color: #0f172a;
+  border-color: #0284c7;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.18);
+}
+
+/* 9. 雙欄世界動向彈窗與手機 390×844 單手極致響應式 */
+@media (max-width: 960px) {
+  .fp-author-split {
+    grid-template-columns: 1fr;
+  }
+  .fp-author-split .fp-author-map-box {
+    height: 220px;
+    min-height: 220px;
+    z-index: 6;
+  }
+}
+
+@media (max-width: 768px) {
+  .fp-fab-btn.is-filter {
+    display: inline-flex;
+  }
+
+  .fp-naver-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .fp-cam-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* 手機版 5 排篩選器預設收合為 1 條單手工具列（864px → 54px） */
+  .fp-mobile-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .fp-mobile-filter-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .fp-mobile-filter-bar .fp-pill {
+    flex: 0 0 auto;
+    min-height: 36px;
+    padding: 0 11px;
+    font-size: 0.76rem;
+  }
+  .fp-filter-panel .fp-filter-rows-body {
+    display: none;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--fp-hairline);
+  }
+  .fp-filter-panel.is-mobile-open .fp-filter-rows-body {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  /* 全站所有篩選列（含北部專區與航班頁）改上下堆疊 + 單列橫滑膠囊（Tab 2 896px → ~170px） */
+  .fp-filter-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 6px !important;
+  }
+  .fp-filter-row-label {
+    width: auto !important;
+    min-width: 0 !important;
+    font-size: 0.74rem;
+  }
+  .fp-pill-strip {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .fp-pill-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .fp-pill-strip .fp-pill {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 36px;
+    padding: 0 11px;
+    font-size: 0.76rem;
+  }
+
+  /* Tab 6 因果推演表手機版改卡片堆疊，告別橫向裁切 */
+  .fp-forecast-table thead {
+    display: none;
+  }
+  .fp-forecast-table,
+  .fp-forecast-table tbody,
+  .fp-forecast-table tr,
+  .fp-forecast-table td {
+    display: block;
+    width: 100%;
+  }
+  .fp-forecast-table tr {
+    background: var(--fp-card);
+    border: 1px solid var(--fp-hairline-strong);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+  }
+  .fp-forecast-table td {
+    border: none !important;
+    padding: 4px 0 !important;
+    white-space: normal !important;
+  }
+  .fp-forecast-table td::before {
+    content: attr(data-label) '：';
+    display: inline-block;
+    font-weight: 800;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    margin-right: 4px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* 手機 390px 精簡 Hero 與 Now/Next，大幅縮短滑到第一則實拍貼文的距離 */
+  .fp-hero {
+    padding: 12px 12px !important;
+    gap: 10px !important;
+  }
+  .fp-hero-sub,
+  .fp-source-strip,
+  .fp-kpi-subtag {
+    display: none !important;
+  }
+  .fp-kpi-grid {
+    gap: 7px !important;
+  }
+  .fp-kpi-card {
+    padding: 9px 10px !important;
+  }
+  .fp-kpi-val {
+    font-size: 1.18rem !important;
+  }
+  .fp-nownext-card {
+    padding: 11px 12px !important;
+    gap: 6px !important;
+  }
+  .fp-nownext-list li:nth-child(n+3) {
+    display: none;
+  }
+  .fp-connect-bar {
+    padding: 10px 12px !important;
+    gap: 8px !important;
+  }
+  .fp-connect-desc {
+    display: none;
+  }
+
+  /* 6 大子分頁在手機 390px 改為 3×2 緊湊二排格線，6 大模組一眼全看得到、單手直點！ */
+  .fp-subnav-wrap {
+    position: static !important;
+    top: auto !important;
+  }
+  .fp-subnav-bar {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    overflow-x: visible !important;
+    gap: 5px !important;
+    padding: 5px !important;
+  }
+  .fp-subnav-btn {
+    min-height: 40px !important;
+    padding: 4px 5px !important;
+    font-size: 0.72rem !important;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px !important;
+    text-align: center;
+    line-height: 1.15;
+  }
+  .fp-subnav-badge {
+    font-size: 0.62rem !important;
+    padding: 0 5px !important;
+    line-height: 1.35;
   }
 }

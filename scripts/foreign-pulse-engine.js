@@ -1537,8 +1537,8 @@ const TRAVEL_CONTEXT_RE = /(travel|trip|visit|visiting|visited|arrived|landing|f
 const NOISE_SPAM_RE = /(crypto\s*airdrop|buy\s+followers|onlyfans\.com|casino\s+bonus|forex\s+signal|t\.me\/.*invest|whatsapp\s*\+\d{8,}|porn|nsfw|xxx|escort)/i;
 const POLITICS_HEAVY_RE = /(senate|congress|pentagon|missile|warship|pla\s+navy|invasion|sanctions|tariffs|geopolitic|diplomatic\s+cable|election\s+poll|parliament\s+vote|weapon\s+sales|arms\s+sale|中共|軍演|飛彈|制裁|大選民調|立法院衝突|關稅戰)/i;
 
-// 強效非旅遊噪音黑名單（100% 攔截政治、選舉、政黨、軍事、財經晶片股匯、地震機器人）
-const NON_TRAVEL_NOISE_RE = /(\belection\b|\belections\b|\bmayor\b|\bmayoral\b|\breferendum\b|\bkmt\b|\bdpp\b|\btpp\b|\bkuomintang\b|\blegislature\b|\blegislative\s+yuan\b|\bipac\b|\bccp\b|\bpla\b|\bprc\b|\btariff\b|\btariffs\b|\bsemiconductor\b|\bsemiconductors\b|\btsmc\b|\bchipmaker\b|\bwafer\b|\bstock\s+market\b|\bstocks\b|\bnasdaq\b|\bcrypto\b|\bbitcoin\b|\bethereum\b|\bcambot\b|\bearthquake\b|\bearthquakes\b|\bquake\b|\bseismic\b|\baftershock\b|\bmagnitude\s+\d|\bmissile\b|\bwarship\b|\binvasion\b|\bblockade\b|\bsanction\b|\bsanctions\b|\bgeopolitic|\bdiplomat|\bembassy\b|\bsenate\b|\bcongress\b|\bparliament\b|\bcross-strait\b|\breunification\b|\bmilitary\s+drill|\bairspace\s+incursion|\bdefense\s+budget|\barms\s+sale|\bweapons?\b|\btrade\s+war\b|\bpresident\s+lai\b|\bpresident\s+trump\b|\bxi\s+jinping\b|\bcentral\s+bank\b|#taiwanhistory|dl\.lib\.ntu\.edu\.tw|國立台灣大學圖書館藏書|選舉|大選|縣市長|市長參選|市長選|公投|國民黨|民進黨|民眾黨|時代力量|立法院|立委|國會改革|行政院|總統府|軍演|共機|共艦|飛彈|導彈|軍售|國防預算|外交|邦交|斷交|政治|政壇|政黨|罷免|民調|中共|國台辦|兩岸統一|台獨|關稅|貿易戰|制裁|半導體|台積電|台股|股市|股價|漲停|跌停|法說會|財報|升息|地震速報|地震報告|有感地震|震央|餘震|震度\d|選挙|総統選|軍事演習|半導体|地震速報|선거|총통|반도체|지진)/i;
+// 強效非旅遊噪音黑名單（100% 攔截政治、選舉、政黨、軍事、財經晶片股匯、地震機器人、體育賽事比分、B2B 商務簽約與社會案件）
+const NON_TRAVEL_NOISE_RE = /(\belection\b|\belections\b|\bmayor\b|\bmayoral\b|\breferendum\b|\bkmt\b|\bdpp\b|\btpp\b|\bkuomintang\b|\blegislature\b|\blegislative\s+yuan\b|\bipac\b|\bccp\b|\bpla\b|\bprc\b|\btariff\b|\btariffs\b|\bsemiconductor\b|\bsemiconductors\b|\btsmc\b|\bchipmaker\b|\bwafer\b|\bstock\s+market\b|\bstocks\b|\bnasdaq\b|\bcrypto\b|\bbitcoin\b|\bethereum\b|\bcambot\b|\bearthquake\b|\bearthquakes\b|\bquake\b|\bseismic\b|\baftershock\b|\bmagnitude\s+\d|\bmissile\b|\bwarship\b|\binvasion\b|\bblockade\b|\bsanction\b|\bsanctions\b|\bgeopolitic|\bdiplomat|\bembassy\b|\bsenate\b|\bcongress\b|\bparliament\b|\bcross-strait\b|\breunification\b|\bmilitary\s+drill|\bairspace\s+incursion|\bdefense\s+budget|\barms\s+sale|\bweapons?\b|\btrade\s+war\b|\bpresident\s+lai\b|\bpresident\s+trump\b|\bxi\s+jinping\b|\bcentral\s+bank\b|\bafc\s+u\d+\b|\bworld\s+cup\s+qualif|\basian\s+cup\s+qualif|\bhalf\s*time\b|\bfull\s*time\b|\bpremier\s+league\b|\bdavinci\s+resolve\b|#taiwanhistory|dl\.lib\.ntu\.edu\.tw|國立台灣大學圖書館藏書|選舉|大選|縣市長|市長參選|市長選|公投|國民黨|民進黨|民眾黨|時代力量|立法院|立委|國會改革|行政院|總統府|軍演|共機|共艦|飛彈|導彈|軍售|國防預算|外交|邦交|斷交|政治|政壇|政黨|罷免|民調|中共|國台辦|兩岸統一|台獨|關稅|貿易戰|制裁|半導體|台積電|台股|股市|股價|漲停|跌停|法說會|財報|升息|地震速報|地震報告|有感地震|震央|餘震|震度\d|亞青賽|資格賽|命案|車禍身亡|詐欺案|遭判刑|執屍|韓國樂團|男團來台|女團來台|見面會門票|選挙|総統選|軍事演習|半導体|地震速報|テロップ素材|素材集|선거|총통|반도체|지진|공급망\s*협력|업무협약|mou\s*체결)/i;
 
 // 機器人與歷史典藏帳號過濾（攔截監視器截圖機器人、地震通報機器人、新聞自動推播機器人、歷史老照片自動發文帳號）
 const BOT_AUTHOR_RE = /(cambot|quakebot|newsbot|alertsbot|earthquakebot|eqbot|weatherbot|stockbot|cryptobot|rssbot|feedbot|autoblog|taiwaninmchrome|taiwan\s+in\s+monochrome|_bot\b|\.bot\b|\bbot\d+$)/i;
@@ -1790,8 +1790,8 @@ function scorePostRelevance(post, nowMs) {
   const hasPhoto = Array.isArray(post.images) && post.images.length > 0;
   const spotCount = Array.isArray(post.spots) ? post.spots.length : 0;
 
-  // 2. 嚴格旅遊純化：Bluesky / Mastodon / YouTube / 新聞討論來源必須命中正向旅遊訊號或台灣具體景點
-  const strictSources = post.source === 'bluesky' || post.source === 'mastodon' || post.source === 'youtube' || post.source === 'gnews' || post.source === 'reddit_index';
+  // 2. 嚴格旅遊純化：Bluesky / Mastodon / YouTube / 各國論壇遊記 / 新聞討論來源必須命中正向旅遊訊號或台灣具體景點
+  const strictSources = post.source === 'bluesky' || post.source === 'mastodon' || post.source === 'youtube' || post.source === 'forum' || post.source === 'gnews' || post.source === 'reddit_index';
   if (strictSources && !hasPositiveTravel && spotCount === 0) {
     return -600;
   }
@@ -1806,6 +1806,7 @@ function scorePostRelevance(post, nowMs) {
   if (spotCount > 0) score += Math.min(24, spotCount * 14);
   if (hasTravelCue) score += 14;
   if (post.source === 'youtube') score += 16;
+  if (post.source === 'forum') score += 12;
   if (post.author && post.author.trackable) score += 8;
 
   const eng = (post.metrics?.likes || 0) + (post.metrics?.reposts || 0) * 2 + (post.metrics?.replies || 0);
@@ -2518,6 +2519,324 @@ async function fetchYouTubeSources() {
   };
 }
 
+// ---------- 各國當地熱門旅遊論壇與在地遊記來源 (note.com / Hatena / FlyAgain / VnExpress / TaiwanObsessed / 各國口碑索引) ----------
+
+const REGIONAL_FORUM_DIRECTORY = [
+  {
+    countryCode: 'JP',
+    countryName: '日本',
+    flag: '🇯🇵',
+    lang: 'ja',
+    liveFeeds: ['note.com (#台湾旅行/#台北/#台湾一人旅/#九份)', 'はてなブックマーク 台灣旅遊'],
+    explorerLinks: [
+      { label: 'note.com 台湾旅行', url: 'https://note.com/hashtag/%E5%8F%B0%E6%B9%BE%E6%97%85%E8%A1%8C', live: true },
+      { label: '4travel 台灣口碑', url: 'https://4travel.jp/overseas/area/asia/taiwan/tips/', live: false },
+      { label: '食べログ 台北美食', url: 'https://tabelog.com/taiwan/', live: false },
+      { label: 'Yahoo!知恵袋 台湾旅行', url: 'https://chiebukuro.yahoo.co.jp/search?p=%E5%8F%B0%E6%B9%BE%E6%97%85%E8%A1%8C', live: false }
+    ]
+  },
+  {
+    countryCode: 'HK',
+    countryName: '香港／澳門',
+    flag: '🇭🇰',
+    lang: 'zh',
+    liveFeeds: ['FlyAgain.la 台灣機酒攻略', '港客台灣自由行與美食即時話題'],
+    explorerLinks: [
+      { label: 'FlyAgain 台灣', url: 'https://flyagain.la/tag/%E5%8F%B0%E7%81%A3/', live: true },
+      { label: 'LIHKG 旅遊台', url: 'https://lihkg.com/category/17', live: false },
+      { label: 'U Travel 台灣', url: 'https://travel.ulifestyle.com.hk/tag/%E5%8F%B0%E7%81%A3', live: false }
+    ]
+  },
+  {
+    countryCode: 'KR',
+    countryName: '韓國',
+    flag: '🇰🇷',
+    lang: 'ko',
+    liveFeeds: ['韓網台北自由行／美食／住宿即時口碑'],
+    explorerLinks: [
+      { label: 'DCInside 대만갤', url: 'https://gall.dcinside.com/mgallery/board/lists?id=taiwan', live: false },
+      { label: 'Naver 台灣旅遊搜尋', url: 'https://search.naver.com/search.naver?query=%EB%8C%80%EB%A7%8C+%EC%97%AC%ED%96%89+%ED%9B%84%EA%B8%B0', live: false },
+      { label: 'Theqoo 대만', url: 'https://theqoo.net/index.php?mid=travel&search_keyword=%EB%8C%80%EB%A7%8C&search_target=title_content', live: false }
+    ]
+  },
+  {
+    countryCode: 'TH',
+    countryName: '泰國',
+    flag: '🇹🇭',
+    lang: 'th',
+    liveFeeds: ['泰語旅台實評／夜市美食／住宿攻略'],
+    explorerLinks: [
+      { label: 'Pantip เที่ยวไต้หวัน', url: 'https://pantip.com/tag/%E0%B9%80%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%A2%E0%B8%A7%E0%B9%84%E0%B8%95%E0%B9%89%E0%B8%AB%E0%B8%A7%E0%B8%B1%E0%B8%99', live: false },
+      { label: 'Wongnai Taipei', url: 'https://www.wongnai.com/search?q=Taipei', live: false }
+    ]
+  },
+  {
+    countryCode: 'VN',
+    countryName: '越南',
+    flag: '🇻🇳',
+    lang: 'vi',
+    liveFeeds: ['VnExpress Du lịch', '越語旅台遊記與美食口碑'],
+    explorerLinks: [
+      { label: 'VnExpress Du lịch', url: 'https://vnexpress.net/du-lich', live: true },
+      { label: 'Tinhte Du lịch Đài Loan', url: 'https://tinhte.vn/search/?q=du+lich+dai+loan', live: false }
+    ]
+  },
+  {
+    countryCode: 'SGMY',
+    countryName: '新加坡／馬來西亞',
+    flag: '🇸🇬',
+    lang: 'en',
+    liveFeeds: ['SethLui 台灣美食', '新馬旅台攻略與住宿實評'],
+    explorerLinks: [
+      { label: 'SethLui Taiwan', url: 'https://sethlui.com/tag/taiwan/', live: true },
+      { label: 'HardwareZone Taiwan', url: 'https://forums.hardwarezone.com.sg/search/1/?q=taipei+taiwan&o=date', live: false },
+      { label: 'Lowyat Taiwan', url: 'https://forum.lowyat.net/index.php?act=Search&q=taiwan+travel', live: false }
+    ]
+  },
+  {
+    countryCode: 'IDPH',
+    countryName: '印尼／菲律賓',
+    flag: '🇮🇩',
+    lang: 'id',
+    liveFeeds: ['印尼／菲律賓旅台行程與西門町攻略'],
+    explorerLinks: [
+      { label: 'Kaskus Traveller', url: 'https://www.kaskus.co.id/search?q=taiwan+travel', live: false },
+      { label: 'Reddit r/phtravel Taiwan', url: 'https://www.reddit.com/r/phtravel/search/?q=taiwan&sort=new', live: false }
+    ]
+  },
+  {
+    countryCode: 'US',
+    countryName: '歐美英語圈',
+    flag: '🇺🇸',
+    lang: 'en',
+    liveFeeds: ['TaiwanObsessed', 'TaiwanEverything'],
+    explorerLinks: [
+      { label: 'TaiwanObsessed', url: 'https://www.taiwanobsessed.com/', live: true },
+      { label: 'TaiwanEverything', url: 'https://taiwaneverything.cc/', live: true },
+      { label: 'Reddit r/taiwantravel', url: 'https://www.reddit.com/r/taiwantravel/new/', live: false },
+      { label: 'TripAdvisor Taiwan', url: 'https://www.tripadvisor.com/ShowForum-g293910-i9303-Taiwan.html', live: false },
+      { label: 'FlyerTalk Taiwan', url: 'https://www.flyertalk.com/forum/asia-462/', live: false }
+    ]
+  }
+];
+
+const REGIONAL_FORUM_FEEDS = [
+  // 🇯🇵 日本第一大原創遊記平台 note.com（附 800px 實拍縮圖 + 作者頭像 + 可追蹤作者世界動向！）
+  { key: 'forum_jp_note_trip', type: 'note', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'note.com', sourceLabel: '🇯🇵 note.com 日本遊記', url: 'https://note.com/hashtag/%E5%8F%B0%E6%B9%BE%E6%97%85%E8%A1%8C/rss', limit: 12 },
+  { key: 'forum_jp_note_taipei', type: 'note', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'note.com', sourceLabel: '🇯🇵 note.com 台北遊記', url: 'https://note.com/hashtag/%E5%8F%B0%E5%8C%97/rss', limit: 10 },
+  { key: 'forum_jp_note_solo', type: 'note', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'note.com', sourceLabel: '🇯🇵 note.com 台灣獨旅', url: 'https://note.com/hashtag/%E5%8F%B0%E6%B9%BE%E4%B8%80%E4%BA%BA%E6%97%85/rss', limit: 10 },
+  { key: 'forum_jp_note_jiufen', type: 'note', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'note.com', sourceLabel: '🇯🇵 note.com 九份遊記', url: 'https://note.com/hashtag/%E4%B9%9D%E4%BB%BD/rss', limit: 8 },
+  // 🇯🇵 日本はてなブックマーク（熱門旅遊部落格與捷運攻略收藏排行）
+  { key: 'forum_jp_hatena_taipei', type: 'hatena', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'はてな', sourceLabel: '🇯🇵 はてな 旅記精選', url: 'https://b.hatena.ne.jp/search/tag?q=%E5%8F%B0%E5%8C%97&mode=rss', limit: 10 },
+  { key: 'forum_jp_hatena_trip', type: 'hatena', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'はてな', sourceLabel: '🇯🇵 はてな 台灣遊記', url: 'https://b.hatena.ne.jp/search/tag?q=%E5%8F%B0%E6%B9%BE%E6%97%85%E8%A1%8C&mode=rss', limit: 6 },
+  // 🇭🇰 香港自由行機酒論壇與港客討論
+  { key: 'forum_hk_flyagain', type: 'wp_rss', country: 'HK', flag: '🇭🇰', lang: 'zh', forceForeign: true, langLabelOverride: '香港旅人', site: 'FlyAgain.la', sourceLabel: '🇭🇰 FlyAgain 港客攻略', url: 'https://flyagain.la/tag/%E5%8F%B0%E7%81%A3/feed/', limit: 8 },
+  { key: 'forum_hk_local', type: 'gnews_local', country: 'HK', flag: '🇭🇰', lang: 'zh', forceForeign: true, langLabelOverride: '香港旅人', site: '香港旅遊討論', sourceLabel: '🇭🇰 香港旅台攻略', url: 'https://news.google.com/rss/search?q=%E5%8F%B0%E7%81%A3%E8%87%AA%E7%94%B1%E8%A1%8C+OR+%E5%8F%B0%E5%8C%97%E7%BE%8E%E9%A3%9F+OR+%E5%8F%B0%E5%8C%97%E9%85%92%E5%BA%97+OR+%E5%8F%B0%E5%8C%97%E5%A4%9C%E5%B8%82+when:14d&hl=zh-HK&gl=HK&ceid=HK:zh-Hant', limit: 10 },
+  // 🇰🇷 韓國台灣自由行與美食住宿口碑
+  { key: 'forum_kr_local', type: 'gnews_local', country: 'KR', flag: '🇰🇷', lang: 'ko', site: '韓網旅記', sourceLabel: '🇰🇷 韓網旅台口碑', url: 'https://news.google.com/rss/search?q=%ED%83%80%EC%9D%B4%EB%B2%A0%EC%9D%B4+%EC%97%AC%ED%96%89+OR+%EB%8C%80%EB%A7%8C+%EC%97%AC%ED%96%89+%EB%A7%9B%EC%A7%91+OR+%EC%A7%80%EC%9A%B0%ED%8E%80+OR+%EB%8C%80%EB%A7%8C+%ED%98%B8%ED%85%94+when:30d&hl=ko&gl=KR&ceid=KR:ko', limit: 10 },
+  // 🇹🇭 泰國旅台實評與美食討論
+  { key: 'forum_th_local', type: 'gnews_local', country: 'TH', flag: '🇹🇭', lang: 'th', site: '泰網旅記', sourceLabel: '🇹🇭 泰網旅台討論', url: 'https://news.google.com/rss/search?q=%E0%B9%80%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%A2%E0%B8%A7%E0%B9%84%E0%B8%95%E0%B9%89%E0%B8%AB%E0%B8%A7%E0%B8%B1%E0%B8%99+OR+%E0%B8%82%E0%B8%AD%E0%B8%87%E0%B8%81%E0%B8%B4%E0%B8%99+%E0%B9%84%E0%B8%97%E0%B9%80%E0%B8%9B+OR+%E0%B9%82%E0%B8%A3%E0%B8%87%E0%B9%81%E0%B8%A3%E0%B8%A1+%E0%B9%84%E0%B8%97%E0%B9%80%E0%B8%9B+when:30d&hl=th&gl=TH&ceid=TH:th', limit: 10 },
+  // 🇻🇳 越南 VnExpress Du lịch + 越語旅台口碑
+  { key: 'forum_vn_vnexpress', type: 'vnexpress', country: 'VN', flag: '🇻🇳', lang: 'vi', site: 'VnExpress Du lịch', sourceLabel: '🇻🇳 VnExpress 越南旅遊', url: 'https://vnexpress.net/rss/du-lich.rss', limit: 35, requireTaiwanMatch: true },
+  { key: 'forum_vn_local', type: 'gnews_local', country: 'VN', flag: '🇻🇳', lang: 'vi', site: '越網旅記', sourceLabel: '🇻🇳 越網旅台遊記', url: 'https://news.google.com/rss/search?q=%22%C4%90%C3%A0i+Loan%22+du+l%E1%BB%8Bch+OR+%22%C4%90%C3%A0i+B%E1%BA%AFc%22+%E1%BA%A9m+th%E1%BB%B1c+when:30d&hl=vi&gl=VN&ceid=VN:vi', limit: 10 },
+  // 🇸🇬🇲🇾🇮🇩 東南亞新馬印旅台攻略
+  { key: 'forum_sg_sethlui', type: 'wp_rss', country: 'SGMY', flag: '🇸🇬', lang: 'en', site: 'SethLui', sourceLabel: '🇸🇬 SethLui 台灣美食', url: 'https://sethlui.com/tag/taiwan/feed/', limit: 6, requireTaiwanMatch: true },
+  { key: 'forum_sg_local', type: 'gnews_local', country: 'SGMY', flag: '🇸🇬', lang: 'en', site: '新加坡旅台', sourceLabel: '🇸🇬 新馬旅台攻略', url: 'https://news.google.com/rss/search?q=Taipei+food+OR+Taiwan+travel+guide+OR+Taipei+hotel+when:21d&hl=en-SG&gl=SG&ceid=SG:en', limit: 8 },
+  { key: 'forum_id_local', type: 'gnews_local', country: 'IDPH', flag: '🇮🇩', lang: 'id', site: '印尼旅台', sourceLabel: '🇮🇩 印尼旅台攻略', url: 'https://news.google.com/rss/search?q=wisata+Taiwan+OR+liburan+Taipei+OR+kuliner+Taipei+when:30d&hl=id&gl=ID&ceid=ID:id', limit: 8 },
+  // 🇺🇸🇬🇧 歐美指標台灣自由行深度遊記社群
+  { key: 'forum_us_taiwanobsessed', type: 'wp_rss', country: 'US', flag: '🇺🇸', lang: 'en', site: 'TaiwanObsessed', sourceLabel: '🇺🇸 TaiwanObsessed', url: 'https://www.taiwanobsessed.com/feed/', limit: 8 },
+  { key: 'forum_us_taiwaneverything', type: 'wp_rss', country: 'US', flag: '🇺🇸', lang: 'en', site: 'TaiwanEverything', sourceLabel: '🇺🇸 TaiwanEverything', url: 'https://taiwaneverything.cc/feed/', limit: 8 }
+];
+
+const FORUM_TAIWAN_CHECK_RE = /(\btaiwan\b|\btaiwanese\b|\btaipei\b|\btainan\b|\btaichung\b|\bkaohsiung\b|\bjiufen\b|\bximending\b|\bshifen\b|\btamsui\b|\bbeitou\b|\bkeelung\b|\bhualien\b|\balishan\b|\bkenting\b|\bsun\s+moon\s+lake\b|\bguguan\b|台灣|臺灣|台北|臺北|九份|西門町|淡水|北投|台中|台南|高雄|花蓮|阿里山|日月潭|墾丁|台湾|타이베이|대만|지우펀|ไต้หวัน|ไทเป|đài\s*loan|đài\s*bắc|cao\s*hùng|cửu\s*phần)/i;
+const NOTE_HOME_RECIPE_ONLY_RE = /(レシピ|作り方|おうちごはん|自炊|お弁当|植物性レシピ|再現レシピ|作ってみた|冷凍食品|カルディ|業務スーパー|セブンイレブン.*新発売|テロップ素材|素材集|DaVinci\s*Resolve|無料お試し)/i;
+
+function extractFirstImgFromHtml(html) {
+  const s = String(html || '');
+  const m = s.match(/<img\b[^>]*\bsrc=["'](https:\/\/[^"']+)["']/i);
+  if (!m || !m[1]) return '';
+  const url = decodeHtmlEntities(m[1]).trim();
+  if (/emoji|gravatar|pixel|1x1|avatar|badge|icon/i.test(url)) return '';
+  return url;
+}
+
+function parseRegionalForumRss(xml, def) {
+  const items = [];
+  const itemRe = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+  let m;
+  while ((m = itemRe.exec(xml)) !== null && items.length < (def.limit || 10)) {
+    const block = m[1];
+    const title = extractXmlTag(block, 'title').trim();
+    let link = extractXmlTag(block, 'link').trim();
+    if (!link) {
+      const aboutM = m[0].match(/rdf:about=["']([^"']+)["']/i);
+      if (aboutM) link = decodeHtmlEntities(aboutM[1]);
+    }
+    if (!title || !link) continue;
+
+    const pubDate = extractXmlTag(block, 'pubDate') || extractXmlTag(block, 'dc:date') || '';
+    const parsedDate = pubDate ? new Date(pubDate) : new Date();
+    const createdAt = Number.isNaN(parsedDate.getTime()) ? new Date().toISOString() : parsedDate.toISOString();
+
+    const rawDesc = extractXmlTag(block, 'description');
+    const rawContent = extractXmlTag(block, 'content:encoded');
+    const creator = extractXmlTag(block, 'note:creatorName') || extractXmlTag(block, 'dc:creator') || extractXmlTag(block, 'source') || '';
+    const creatorImg = extractXmlTag(block, 'note:creatorImage').trim();
+    const mediaThumb = extractXmlTag(block, 'media:thumbnail').trim();
+    const enclosureM = block.match(/<enclosure\b[^>]*\burl=["'](https:\/\/[^"']+)["']/i);
+    const mediaContentM = block.match(/<media:content\b[^>]*\burl=["'](https:\/\/[^"']+)["']/i);
+    const bookmarkCount = Number(extractXmlTag(block, 'hatena:bookmarkcount') || 0) || 0;
+
+    let cleanTitle = title;
+    if (def.type === 'gnews_local' && creator && cleanTitle.endsWith(` - ${creator}`)) {
+      cleanTitle = cleanTitle.slice(0, -(` - ${creator}`.length)).trim();
+    }
+
+    const cleanDesc = stripHtmlToText(rawDesc || '')
+      .replace(/続きをみる\s*$/g, '')
+      .replace(/The post .*? appeared first on .*$/i, '')
+      .replace(/https?:\/\/\S+/gi, '')
+      .trim();
+
+    const thumbUrl = mediaThumb || (enclosureM ? decodeHtmlEntities(enclosureM[1]) : '') ||
+      (mediaContentM ? decodeHtmlEntities(mediaContentM[1]) : '') ||
+      extractFirstImgFromHtml(rawDesc) || extractFirstImgFromHtml(rawContent);
+
+    items.push({
+      title: cleanTitle,
+      link,
+      createdAt,
+      desc: truncateText(cleanDesc, 260),
+      creator: creator.trim(),
+      creatorImg,
+      thumbUrl,
+      bookmarkCount
+    });
+  }
+  return items;
+}
+
+async function fetchRegionalForumsSources() {
+  const results = await Promise.allSettled(
+    REGIONAL_FORUM_FEEDS.map(async (def) => {
+      const res = await safeFetch(def.url, {
+        timeoutMs: 7500,
+        headers: { Accept: 'application/rss+xml, application/rdf+xml, application/xml, text/xml;q=0.9, */*;q=0.8' }
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const xml = res.text();
+      const entries = parseRegionalForumRss(xml, def);
+      const posts = [];
+
+      for (const item of entries) {
+        const combined = `${item.title} ${item.desc}`.trim();
+        if (NON_TRAVEL_NOISE_RE.test(combined) || NOISE_SPAM_RE.test(combined)) continue;
+
+        const matchedSpots = matchTaiwanSpots(combined);
+        if (def.requireTaiwanMatch && matchedSpots.length === 0 && !FORUM_TAIWAN_CHECK_RE.test(combined)) {
+          continue;
+        }
+        // note.com 排除純粹在日本家裡煮台灣菜的食譜貼文（除非命中台灣景點或具明顯赴台旅遊語境）
+        if (def.type === 'note' && NOTE_HOME_RECIPE_ONLY_RE.test(combined) && matchedSpots.length === 0 && !/(渡台|台湾旅行|台北|九份|桃園|松山|ホテル|夜市|飛行機)/.test(combined)) {
+          continue;
+        }
+        if (matchedSpots.length === 0 && !POSITIVE_TRAVEL_RE.test(combined)) {
+          continue;
+        }
+
+        const lang = def.lang === 'zh' ? 'zh' : detectLanguage(combined, def.lang);
+        const baseLangInfo = LANG_META[lang] || LANG_META.other;
+        const langFlag = def.flag || baseLangInfo.flag;
+        const langLabel = def.langLabelOverride || baseLangInfo.label;
+        const isForeign = def.forceForeign ? true : baseLangInfo.isForeign;
+        const region = inferRegionFromPost(matchedSpots, combined);
+
+        let authorId = '';
+        let authorHandle = item.creator || def.site;
+        let authorName = item.creator || def.site;
+        let profileUrl = item.link;
+        let trackable = false;
+        let trackPlatform = null;
+
+        if (def.type === 'note') {
+          const userM = item.link.match(/^https:\/\/note\.com\/([A-Za-z0-9_-]{2,40})\/n\//i);
+          if (userM && userM[1]) {
+            authorId = userM[1];
+            authorHandle = `@${userM[1]}`;
+            profileUrl = `https://note.com/${encodeURIComponent(userM[1])}`;
+            trackable = true;
+            trackPlatform = 'note';
+          }
+        }
+
+        const displayText = item.desc && item.desc.length > 24 && !item.desc.startsWith(item.title.slice(0, 20))
+          ? `${item.title}\n${item.desc}`
+          : item.title;
+
+        const images = item.thumbUrl
+          ? [{ thumb: item.thumbUrl, full: item.thumbUrl, alt: truncateText(item.title, 120) }]
+          : [];
+
+        posts.push({
+          id: `forum_${sha1Short(item.link || item.title)}`,
+          source: 'forum',
+          sourceLabel: def.sourceLabel,
+          forumCountry: def.country,
+          forumSite: item.creator && def.type === 'gnews_local' ? item.creator : def.site,
+          channel: def.key,
+          url: item.link,
+          createdAt: item.createdAt,
+          lang,
+          langLabel,
+          langFlag,
+          isForeign,
+          title: item.title,
+          text: truncateText(displayText, 420),
+          translatedText: '',
+          images,
+          spots: matchedSpots.map((s) => s.id),
+          spotNames: matchedSpots.map((s) => s.name),
+          region,
+          metrics: { likes: item.bookmarkCount || 0, reposts: 0, replies: 0 },
+          author: {
+            id: authorId,
+            handle: authorHandle,
+            name: authorName,
+            avatar: item.creatorImg || '',
+            profileUrl,
+            trackable,
+            trackPlatform
+          }
+        });
+      }
+      return { def, posts };
+    })
+  );
+
+  const allPosts = [];
+  let okCount = 0;
+  const errors = [];
+  for (let i = 0; i < results.length; i += 1) {
+    const r = results[i];
+    if (r.status === 'fulfilled') {
+      okCount += 1;
+      allPosts.push(...r.value.posts);
+    } else {
+      errors.push(`${REGIONAL_FORUM_FEEDS[i].key}: ${r.reason?.message || '抓取失敗'}`);
+    }
+  }
+
+  return {
+    sourceKey: 'forum',
+    ok: okCount > 0,
+    partial: okCount > 0 && okCount < REGIONAL_FORUM_FEEDS.length,
+    endpointsOk: okCount,
+    endpointsTotal: REGIONAL_FORUM_FEEDS.length,
+    error: errors.length > 0 ? errors.join('；') : null,
+    posts: allPosts
+  };
+}
+
 // ============================================================================
 // 六、四層即時翻譯與台灣用語後處理引擎 (translateTexts)
 // ============================================================================
@@ -2585,6 +2904,18 @@ const TAIWAN_TERM_RULES = [
   [/台湾/g, '台灣'],
   [/観光/g, '觀光'],
   [/牛肉麺/g, '牛肉麵'],
+  [/富航豆沙|阜杭豆沙|富航黃豆醬|阜杭黃豆醬/g, '阜杭豆漿'],
+  [/豆沙愛好者|黃豆醬愛好者/g, '豆漿愛好者'],
+  [/台北的豆沙店|豆沙店/g, '豆漿店'],
+  [/溫熱的豆沙|溫熱豆沙|熱豆沙|溫豆沙|溫熱的黃豆醬|溫黃豆醬|熱黃豆醬|熱豆湯|溫豆湯/g, '溫熱豆漿'],
+  [/我的台灣早餐幾乎都是豆沙|早餐.*?豆沙|用黃豆醬做的/g, (m) => m.replace(/豆沙|黃豆醬/g, '豆漿')],
+  [/喝豆沙|吃豆沙|鹹豆沙|甜豆沙|冰豆沙|喝熱豆湯/g, (m) => m.replace(/豆沙|豆湯/g, '豆漿')],
+  [/台灣旅遊課程/g, '台灣旅遊行程路線'],
+  [/台北旅遊課程/g, '台北旅遊行程路線'],
+  [/台北飯店諺語/g, '台北賦樂旅居 (Hotel Proverbs)'],
+  [/铁轨/g, '鐵軌'],
+  [/手里/g, '手裡'],
+  [/拿着/g, '拿著'],
   [/2泊3日/g, '3天2夜'],
   [/3泊4日/g, '4天3夜'],
   [/1泊2日/g, '2天1夜']
@@ -3150,12 +3481,13 @@ async function buildForeignPulseFeed(options = {}) {
       }).catch(() => {})
     : Promise.resolve();
 
-  const [bskyRes, mstdnRes, flickrRes, newsPairRes, ytRes] = await Promise.allSettled([
+  const [bskyRes, mstdnRes, flickrRes, newsPairRes, ytRes, forumRes] = await Promise.allSettled([
     fetchBlueskySources(),
     fetchMastodonSources(),
     fetchFlickrSources(),
     fetchGoogleNewsAndRedditSources(),
-    fetchYouTubeSources()
+    fetchYouTubeSources(),
+    fetchRegionalForumsSources()
   ]);
 
   const gnewsExpectedTotal = GNEWS_FEEDS.filter((f) => f.sourceType === 'gnews').length;
@@ -3189,6 +3521,12 @@ async function buildForeignPulseFeed(options = {}) {
     sourceReports.push(ytRes.value);
   } else {
     sourceReports.push({ sourceKey: 'youtube', ok: false, endpointsOk: 0, endpointsTotal: YOUTUBE_CHANNELS.length, error: ytRes.reason?.message || '抓取失敗', posts: [] });
+  }
+
+  if (forumRes.status === 'fulfilled') {
+    sourceReports.push(forumRes.value);
+  } else {
+    sourceReports.push({ sourceKey: 'forum', ok: false, endpointsOk: 0, endpointsTotal: REGIONAL_FORUM_FEEDS.length, error: forumRes.reason?.message || '抓取失敗', posts: [] });
   }
 
   const sources = {};
@@ -3237,8 +3575,8 @@ async function buildForeignPulseFeed(options = {}) {
 
   const deduped = deduplicatePosts(normalizedRawPosts, nowMs);
 
-  // 多語系 × 多平台 × 多主題均衡精選：確保日、韓、泰、越、印、歐語、美食/住宿/交通與英語社群皆有代表
-  const perSourceCaps = { bluesky: 42, mastodon: 42, flickr: 24, youtube: 22, gnews: 34, reddit_index: 10 };
+  // 多語系 × 多平台 × 各國論壇 × 多主題均衡精選：確保日、港、韓、泰、越、新馬、印、歐美論壇遊記與即時社群皆有代表
+  const perSourceCaps = { bluesky: 36, mastodon: 36, forum: 40, flickr: 22, youtube: 18, gnews: 20, reddit_index: 10 };
   const perSourceTaken = {};
   const selectedPosts = [];
   const selectedIds = new Set();
@@ -3253,6 +3591,40 @@ async function buildForeignPulseFeed(options = {}) {
     selectedPosts.push(post);
     return true;
   };
+
+  // Pass 0.8：先保障各國當地旅遊論壇／遊記（日/港/韓/泰/越/新馬/印/歐美）每區各有新鮮實測貼文，避免單一國家獨佔
+  const forumCountryQuotas = [
+    { cc: 'JP', quota: 9 },
+    { cc: 'HK', quota: 6 },
+    { cc: 'KR', quota: 5 },
+    { cc: 'TH', quota: 4 },
+    { cc: 'VN', quota: 4 },
+    { cc: 'SGMY', quota: 4 },
+    { cc: 'IDPH', quota: 3 },
+    { cc: 'US', quota: 5 }
+  ];
+  for (const { cc, quota } of forumCountryQuotas) {
+    let taken = 0;
+    for (const post of deduped) {
+      if (taken >= quota) break;
+      if (post.source !== 'forum' || post.forumCountry !== cc) continue;
+      if (trySelect(post)) taken += 1;
+    }
+  }
+
+  // Pass 0.9：保障 YouTube 旅台實拍與 Reddit 旅台討論各有代表貼文
+  const reservedPlatformQuotas = [
+    { src: 'youtube', quota: 8 },
+    { src: 'reddit_index', quota: 4 }
+  ];
+  for (const { src, quota } of reservedPlatformQuotas) {
+    let taken = selectedPosts.filter((p) => p.source === src).length;
+    for (const post of deduped) {
+      if (taken >= quota) break;
+      if (post.source !== src) continue;
+      if (trySelect(post)) taken += 1;
+    }
+  }
 
   // Pass 1：優先保障非英語外語客源（日/韓/泰/越/印/法/德/西）各至多 8 則高分旅遊動態
   const reservedLangs = ['ja', 'ko', 'th', 'vi', 'id', 'fr', 'de', 'es'];
@@ -3310,7 +3682,7 @@ async function buildForeignPulseFeed(options = {}) {
   }
   for (const p of selectedPosts) {
     if (!p.translatedText && p.url && prevTransByUrl.has(p.url)) {
-      p.translatedText = prevTransByUrl.get(p.url);
+      p.translatedText = normalizeToTaiwanTerms(prevTransByUrl.get(p.url), p.text || p.title || '');
     }
   }
 
@@ -3425,6 +3797,7 @@ async function buildForeignPulseFeed(options = {}) {
     },
     langBreakdown,
     inboundBenchmark: INBOUND_BENCHMARK,
+    regionalForums: REGIONAL_FORUM_DIRECTORY,
     spots: enrichedSpots,
     flowCorridors,
     posts: selectedPosts,
@@ -3719,6 +4092,49 @@ async function fetchFlickrAuthorHistory(authorId) {
   };
 }
 
+async function fetchNoteAuthorHistory(username) {
+  const user = String(username || '').replace(/^@+/, '').trim();
+  if (!user || !/^[A-Za-z0-9_-]{2,40}$/.test(user)) {
+    throw new Error('缺少有效的 note.com 作者帳號');
+  }
+  const rssUrl = `https://note.com/${encodeURIComponent(user)}/rss`;
+  const res = await safeFetch(rssUrl, {
+    timeoutMs: 8000,
+    headers: { Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8' }
+  });
+  if (!res.ok) throw new Error(`note.com 作者文章流回傳 HTTP ${res.status}`);
+  const xml = res.text();
+  const entries = parseRegionalForumRss(xml, { type: 'note', limit: 30 });
+  const channelTitle = extractXmlTag(xml.split(/<item\b/i)[0] || '', 'title').trim();
+  const firstCreator = entries[0]?.creator || channelTitle || user;
+  const firstAvatar = entries[0]?.creatorImg || '';
+
+  const posts = entries.map((item) => ({
+    id: `note_${sha1Short(item.link || item.title)}`,
+    url: item.link,
+    createdAt: item.createdAt,
+    title: item.title,
+    text: item.desc ? `${item.title}\n${item.desc}` : item.title,
+    images: item.thumbUrl ? [{ thumb: item.thumbUrl, full: item.thumbUrl, alt: truncateText(item.title, 120) }] : [],
+    tags: [],
+    lang: 'ja'
+  }));
+
+  return {
+    author: {
+      id: user,
+      handle: `@${user}`,
+      name: firstCreator,
+      bio: 'note.com 日本旅人公開旅遊手記作者',
+      avatar: firstAvatar,
+      followersCount: 0,
+      postsCount: posts.length,
+      profileUrl: `https://note.com/${encodeURIComponent(user)}`
+    },
+    posts
+  };
+}
+
 function buildFootprintTimeline(rawPosts) {
   // 按時間升冪排序以還原移動軌跡
   const chronological = [...rawPosts]
@@ -3909,8 +4325,8 @@ async function fetchAuthorWorldFootprint(params = {}) {
   const handle = String(params.handle || '').trim();
   const instance = String(params.instance || '').trim().toLowerCase();
 
-  if (!['bluesky', 'mastodon', 'flickr'].includes(platform)) {
-    throw new Error('不支援的作者足跡追蹤平台，目前支援 bluesky、mastodon、flickr');
+  if (!['bluesky', 'mastodon', 'flickr', 'note'].includes(platform)) {
+    throw new Error('不支援的作者足跡追蹤平台，目前支援 bluesky、mastodon、flickr、note');
   }
 
   const cacheKey = `${platform}:${instance}:${id || handle}`;
@@ -3927,6 +4343,8 @@ async function fetchAuthorWorldFootprint(params = {}) {
         history = await fetchBlueskyAuthorHistory(id || handle);
       } else if (platform === 'mastodon') {
         history = await fetchMastodonAuthorHistory(instance, id, handle);
+      } else if (platform === 'note') {
+        history = await fetchNoteAuthorHistory(id || handle);
       } else {
         history = await fetchFlickrAuthorHistory(id);
       }
@@ -4435,7 +4853,12 @@ const IMAGE_PROXY_EXACT_HOSTS = new Set([
   'i1.ytimg.com',
   'i2.ytimg.com',
   'i3.ytimg.com',
-  'i4.ytimg.com'
+  'i4.ytimg.com',
+  'assets.st-note.com',
+  'www.taiwanobsessed.com',
+  'taiwaneverything.cc',
+  'flyagain.la',
+  'sethlui.com'
 ]);
 
 const IMAGE_PROXY_SUFFIX_HOSTS = [
@@ -4448,7 +4871,9 @@ const IMAGE_PROXY_SUFFIX_HOSTS = [
   '.muscdn.com',
   '.masto.host',
   '.googleusercontent.com',
-  '.ytimg.com'
+  '.ytimg.com',
+  '.st-note.com',
+  '.vnecdn.net'
 ];
 
 function isAllowedImageProxyUrl(parsedUrl) {

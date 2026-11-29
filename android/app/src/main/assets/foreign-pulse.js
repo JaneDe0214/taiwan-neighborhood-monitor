@@ -33,8 +33,46 @@
   const STORAGE_KEYS = {
     translateCache: 'fp_translate_cache_v1',
     byok: 'fp_byok_keys_v1',
-    displayMode: 'fp_display_mode_v1'
+    displayMode: 'fp_display_mode_v1',
+    bookmarks: 'fp_bookmarks_v1',
+    connectDismissed: 'fp_connect_dismissed_v1'
   };
+
+  function simpleHash(str) {
+    let h = 2166136261;
+    const s = String(str || '');
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
+  }
+
+  function loadBookmarksSet() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.bookmarks);
+      const arr = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(arr) ? arr.slice(0, 120) : []);
+    } catch (_) {
+      return new Set();
+    }
+  }
+
+  function saveBookmarksSet(setObj) {
+    try {
+      localStorage.setItem(STORAGE_KEYS.bookmarks, JSON.stringify(Array.from(setObj).slice(0, 120)));
+    } catch (_) {}
+  }
+
+  const SCENARIO_PRESETS = [
+    { id: 'hot-photos',  icon: '🔥', label: '今日必看實拍', desc: '高熱度現場照片' },
+    { id: 'forums-new',  icon: '💬', label: '各國論壇遊記', desc: '日港韓泰越歐美' },
+    { id: 'jp-food',     icon: '🇯🇵', label: '日客吃什麼',   desc: '日本旅人美食清單' },
+    { id: 'kr-hot',      icon: '🇰🇷', label: '韓客最新動向', desc: '韓國旅人打卡' },
+    { id: 'arrivals',    icon: '✈️', label: '剛落地旅客',   desc: '航班與機捷湧入' },
+    { id: 'stay-hot',    icon: '🏨', label: '熱門住宿口碑', desc: '飯店民宿真實評' },
+    { id: 'trackable',   icon: '🌍', label: '追蹤世界航跡', desc: '含跨國足跡作者' }
+  ];
 
   const MAX_TRANSLATE_CACHE = 300;
   const PAGE_SIZE = 18;
@@ -287,6 +325,7 @@
   };
 
   const PLATFORM_META = {
+    forum:    { id: 'forum',    icon: '💬', label: '各國論壇／遊記',   css: 'fp-platform-forum' },
     bluesky:  { id: 'bluesky',  icon: '🦋', label: 'Bluesky',         css: 'fp-platform-bluesky' },
     mastodon: { id: 'mastodon', icon: '🐘', label: 'Mastodon',        css: 'fp-platform-mastodon' },
     flickr:   { id: 'flickr',   icon: '📷', label: 'Flickr 實拍',      css: 'fp-platform-flickr' },
@@ -295,6 +334,79 @@
     reddit:   { id: 'reddit',   icon: '🟠', label: 'Reddit 討論',      css: 'fp-platform-reddit' },
     news:     { id: 'news',     icon: '📰', label: '國際旅遊媒體',     css: 'fp-platform-news' }
   };
+
+  const FALLBACK_REGIONAL_FORUMS = [
+    {
+      countryCode: 'JP', countryName: '日本', flag: '🇯🇵', lang: 'ja',
+      liveFeeds: ['note.com 台灣旅行／台北／九份', 'はてなブックマーク'],
+      explorerLinks: [
+        { label: 'note.com 台湾旅行', url: 'https://note.com/hashtag/%E5%8F%B0%E6%B9%BE%E6%97%85%E8%A1%8C', live: true },
+        { label: '4travel 台灣口碑', url: 'https://4travel.jp/overseas/area/asia/taiwan/tips/', live: false },
+        { label: '食べログ 台北', url: 'https://tabelog.com/taiwan/', live: false }
+      ]
+    },
+    {
+      countryCode: 'HK', countryName: '香港／澳門', flag: '🇭🇰', lang: 'zh',
+      liveFeeds: ['FlyAgain 港客攻略', '港客自由行討論'],
+      explorerLinks: [
+        { label: 'FlyAgain 台灣', url: 'https://flyagain.la/tag/%E5%8F%B0%E7%81%A3/', live: true },
+        { label: 'LIHKG 旅遊台', url: 'https://lihkg.com/category/17', live: false },
+        { label: 'U Travel 台灣', url: 'https://travel.ulifestyle.com.hk/tag/%E5%8F%B0%E7%81%A3', live: false }
+      ]
+    },
+    {
+      countryCode: 'KR', countryName: '韓國', flag: '🇰🇷', lang: 'ko',
+      liveFeeds: ['韓網旅台美食住宿口碑'],
+      explorerLinks: [
+        { label: 'DCInside 대만갤', url: 'https://gall.dcinside.com/mgallery/board/lists?id=taiwan', live: false },
+        { label: 'Naver 台灣遊記', url: 'https://search.naver.com/search.naver?query=%EB%8C%80%EB%A7%8C+%EC%97%AC%ED%96%89+%ED%9B%84%EA%B8%B0', live: false },
+        { label: 'Theqoo 대만', url: 'https://theqoo.net/index.php?mid=travel&search_keyword=%EB%8C%80%EB%A7%8C&search_target=title_content', live: false }
+      ]
+    },
+    {
+      countryCode: 'TH', countryName: '泰國', flag: '🇹🇭', lang: 'th',
+      liveFeeds: ['泰網旅台實評與美食討論'],
+      explorerLinks: [
+        { label: 'Pantip เที่ยวไต้หวัน', url: 'https://pantip.com/tag/%E0%B9%80%E0%B8%97%E0%B8%B5%E0%B9%88%E0%B8%A2%E0%B8%A7%E0%B9%84%E0%B8%95%E0%B9%89%E0%B8%AB%E0%B8%A7%E0%B8%B1%E0%B8%99', live: false },
+        { label: 'Wongnai Taipei', url: 'https://www.wongnai.com/search?q=Taipei', live: false }
+      ]
+    },
+    {
+      countryCode: 'VN', countryName: '越南', flag: '🇻🇳', lang: 'vi',
+      liveFeeds: ['VnExpress Du lịch', '越網旅台遊記'],
+      explorerLinks: [
+        { label: 'VnExpress Du lịch', url: 'https://vnexpress.net/du-lich', live: true },
+        { label: 'Tinhte Đài Loan', url: 'https://tinhte.vn/search/?q=du+lich+dai+loan', live: false }
+      ]
+    },
+    {
+      countryCode: 'SGMY', countryName: '新加坡／馬來西亞', flag: '🇸🇬', lang: 'en',
+      liveFeeds: ['SethLui 台灣美食', '新馬旅台攻略'],
+      explorerLinks: [
+        { label: 'SethLui Taiwan', url: 'https://sethlui.com/tag/taiwan/', live: true },
+        { label: 'HardwareZone Taiwan', url: 'https://forums.hardwarezone.com.sg/search/1/?q=taipei+taiwan&o=date', live: false },
+        { label: 'Lowyat Taiwan', url: 'https://forum.lowyat.net/index.php?act=Search&q=taiwan+travel', live: false }
+      ]
+    },
+    {
+      countryCode: 'IDPH', countryName: '印尼／菲律賓', flag: '🇮🇩', lang: 'id',
+      liveFeeds: ['印尼・菲律賓旅台行程指南'],
+      explorerLinks: [
+        { label: 'Kaskus Traveller', url: 'https://www.kaskus.co.id/search?q=taiwan+travel', live: false },
+        { label: 'r/phtravel Taiwan', url: 'https://www.reddit.com/r/phtravel/search/?q=taiwan&sort=new', live: false }
+      ]
+    },
+    {
+      countryCode: 'US', countryName: '歐美英語圈', flag: '🇺🇸', lang: 'en',
+      liveFeeds: ['TaiwanObsessed', 'TaiwanEverything'],
+      explorerLinks: [
+        { label: 'TaiwanObsessed', url: 'https://www.taiwanobsessed.com/', live: true },
+        { label: 'TaiwanEverything', url: 'https://taiwaneverything.cc/', live: true },
+        { label: 'Reddit r/taiwantravel', url: 'https://www.reddit.com/r/taiwantravel/new/', live: false },
+        { label: 'TripAdvisor Taiwan', url: 'https://www.tripadvisor.com/ShowForum-g293910-i9303-Taiwan.html', live: false }
+      ]
+    }
+  ];
 
   const CATEGORY_META = {
     all:     { id: 'all',     icon: '✨', label: '全部主題', css: 'fp-cat-general' },
@@ -426,6 +538,16 @@
     [/项目/g, '專案'], [/項目/g, '專案'],
     [/代码/g, '程式碼'], [/代碼/g, '程式碼'],
     [/数据/g, '資料'], [/數據/g, '資料'],
+    [/富航豆沙|阜杭豆沙|富航黃豆醬|阜杭黃豆醬/g, '阜杭豆漿'],
+    [/豆沙愛好者|黃豆醬愛好者/g, '豆漿愛好者'],
+    [/台北的豆沙店|豆沙店/g, '豆漿店'],
+    [/溫熱的豆沙|溫熱豆沙|熱豆沙|溫豆沙|溫熱的黃豆醬|溫黃豆醬|熱黃豆醬|熱豆湯|溫豆湯/g, '溫熱豆漿'],
+    [/我的台灣早餐幾乎都是豆沙|用黃豆醬做的/g, (m) => m.replace(/豆沙|黃豆醬/g, '豆漿')],
+    [/喝豆沙|吃豆沙|鹹豆沙|甜豆沙|冰豆沙|喝熱豆湯/g, (m) => m.replace(/豆沙|豆湯/g, '豆漿')],
+    [/台灣旅遊課程/g, '台灣旅遊行程路線'],
+    [/台北旅遊課程/g, '台北旅遊行程路線'],
+    [/台北飯店諺語/g, '台北賦樂旅居 (Hotel Proverbs)'],
+    [/铁轨/g, '鐵軌'], [/手里/g, '手裡'], [/拿着/g, '拿著'],
     [/台湾/g, '台灣'], [/台北/g, '台北'], [/台中/g, '台中'], [/台南/g, '台南'], [/台东/g, '台東']
   ];
 
@@ -912,6 +1034,7 @@
 
   function normalizePlatform(raw) {
     const p = String(raw || '').toLowerCase();
+    if (p === 'forum' || p.includes('note.com') || p.includes('hatena') || p.includes('flyagain') || p.includes('vnexpress') || p.includes('taiwanobsessed')) return 'forum';
     if (p.includes('bsky') || p.includes('bluesky')) return 'bluesky';
     if (p.includes('mastodon') || p.includes('fedibird') || p.includes('mstdn') || p.includes('fediverse')) return 'mastodon';
     if (p.includes('flickr')) return 'flickr';
@@ -1056,11 +1179,17 @@
     const replies = Number(metricsObj.replies ?? raw.replyCount ?? raw.replies ?? raw.comments ?? 0) || 0;
     const rating = Number(raw.rating || 0) || 0;
 
+    const trackPlatform = String(
+      rawAuthor.trackPlatform ||
+      (platform === 'bluesky' || platform === 'mastodon' || platform === 'flickr' ? platform : '')
+    ).trim().toLowerCase();
+
     const trackable = Boolean(
       rawAuthor.trackable !== undefined ? rawAuthor.trackable :
       ((platform === 'bluesky' && (authorId || authorHandle)) ||
        (platform === 'mastodon' && (authorId || authorHandle) && instance) ||
-       (platform === 'flickr' && authorId))
+       (platform === 'flickr' && authorId) ||
+       (trackPlatform === 'note' && authorId))
     );
 
     const ageHours = Math.max(0.5, (Date.now() - safeTs) / 3600000);
@@ -1070,12 +1199,25 @@
       (recencyBoost + Math.min(45, likes * 0.9 + reposts * 1.6 + replies * 1.2) + (images.length > 0 ? 12 : 0) + spots.length * 6)
     );
 
+    const forumCountry = String(raw.forumCountry || '').trim().toUpperCase();
+    const forumSite = String(raw.forumSite || '').trim();
+    const customPlatformLabel = platform === 'forum' && raw.sourceLabel
+      ? String(raw.sourceLabel).trim()
+      : pMeta.label;
+    const displayFlag = String(raw.langFlag || '').trim() || langMeta.flag;
+    const displayLangLabel = String(raw.langLabel || '').trim() || langMeta.label;
+    const rawTitle = stripHtmlToText(raw.title || '').trim();
+    const cleanTitle = (rawTitle && rawTitle.length >= 4 && rawTitle.length <= 160 && rawTitle !== text) ? rawTitle : '';
+
     return {
       id: String(raw.id || raw.uri || url || `${platform}_${authorHandle}_${safeTs}_${text.slice(0, 16)}`),
       platform,
-      platformLabel: pMeta.label,
-      platformIcon: pMeta.icon,
+      platformLabel: customPlatformLabel,
+      platformIcon: platform === 'forum' && raw.sourceLabel ? '' : pMeta.icon,
       platformCss: pMeta.css,
+      forumCountry,
+      forumSite,
+      title: cleanTitle,
       category: catInfo.primary,
       categories: catInfo.list,
       categoryLabel: catMeta.label,
@@ -1091,14 +1233,15 @@
         avatar,
         profileUrl: profileUrl || (platform === 'bluesky' && authorHandle ? `https://bsky.app/profile/${encodeURIComponent(authorHandle)}` : ''),
         instance,
-        trackable
+        trackable,
+        trackPlatform: trackPlatform || (trackable ? platform : '')
       },
       text,
       textZh,
       lang,
       langGroup: langMeta.group,
-      flag: langMeta.flag,
-      langLabel: langMeta.label,
+      flag: displayFlag,
+      langLabel: displayLangLabel,
       createdAt: new Date(safeTs).toISOString(),
       timestampMs: safeTs,
       url,
@@ -1154,22 +1297,21 @@
     });
   }
 
-  // 原生支援 CORS 的 Bluesky 即時台灣旅遊貼文補充器（三端皆可用！）
+  // 原生支援 CORS 的 Bluesky 即時台灣旅遊貼文補充器（使用公開免驗證 getFeed 端點，三端皆可用！）
   async function fetchBlueskyLivePosts() {
-    const queries = [
-      'Taiwan travel',
-      '台北 旅行',
-      '대만 여행',
-      'Taipei night market OR Jiufen OR Ximending'
+    const feeds = [
+      'at://did:plc:sqwcde6wxdzcdzubslnuutx4/app.bsky.feed.generator/aaaianngf6nlm',
+      'at://did:plc:jgysjlql3r6m27bhjlmmfqlv/app.bsky.feed.generator/aaaabumghtr44',
+      'at://did:plc:t33iiwyhkzwepm3y6h2shwlk/app.bsky.feed.generator/tag-taiwan'
     ];
     const posts = [];
     const results = await Promise.allSettled(
-      queries.map(async (q) => {
-        const url = `https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=${encodeURIComponent(q)}&sort=latest&limit=14`;
+      feeds.map(async (feedUri) => {
+        const url = `https://public.api.bsky.app/xrpc/app.bsky.feed.getFeed?feed=${encodeURIComponent(feedUri)}&limit=20`;
         const resp = await fetchWithTimeout(url, { method: 'GET' }, 9000);
         if (!resp.ok) return [];
         const data = await resp.json();
-        return Array.isArray(data.posts) ? data.posts : [];
+        return Array.isArray(data.feed) ? data.feed.map((f) => f && f.post).filter(Boolean) : [];
       })
     );
     for (let i = 0; i < results.length; i++) {
@@ -1468,7 +1610,7 @@
   }
 
   async function fetchAuthorFootprint(author, seedPost) {
-    const platform = (seedPost && seedPost.platform) || author.platform || 'bluesky';
+    const platform = author.trackPlatform || (seedPost && seedPost.author && seedPost.author.trackPlatform) || (seedPost && seedPost.platform) || author.platform || 'bluesky';
     const actorId = author.did || author.id || author.handle || '';
     const instance = author.instance || (seedPost && seedPost.instance) || 'mastodon.social';
 
@@ -3058,6 +3200,7 @@
       this.activeSubView = 'overview'; // 'overview' | 'north' | 'flights' | 'food' | 'stay' | 'demand'
       this.intel = normalizeIntelPayload(null, [], this.spotStatsMap);
       this.rawIntel = null;
+      this.regionalForums = FALLBACK_REGIONAL_FORUMS;
       this.googleImporting = false;
 
       // 北部專區／航班／飲食／住宿／搜尋需求篩選狀態
@@ -3077,27 +3220,37 @@
         category: 'all',
         lang: 'all',
         platform: 'all',
+        forumCountry: 'all',
         spotId: '',
         onlyPhotos: false,
         onlyTrackable: false,
+        onlyBookmarked: false,
         sort: 'latest', // 預設嚴格依最新時間排序
         query: ''
       };
+      this.bookmarks = loadBookmarksSet();
+      this.activeScenario = '';
+      this.mobileFiltersOpen = false;
+      this.connectDismissed = false;
+      try { this.connectDismissed = localStorage.getItem(STORAGE_KEYS.connectDismissed) === '1'; } catch (_) {}
       this.displayMode = this._loadDisplayMode(); // 'bilingual' | 'zh' | 'orig'
       this.sideTab = 'hotspots'; // 'hotspots' | 'analytics'
       this.visibleLimit = PAGE_SIZE;
 
-      // Leaflet 地圖狀態
+      // Leaflet 地圖狀態（預設防捲動黑洞，點擊或解鎖後才開啟拖曳／滾輪縮放）
       this.mainMap = null;
       this.mainTileLayer = null;
       this.hotspotLayer = null;
       this.corridorLayer = null;
       this.showHotspots = true;
       this.showCorridors = true;
+      this.mainMapInteractive = false;
 
       this.northMap = null;
       this.northTileLayer = null;
       this.northOverlayLayer = null;
+      this.northMapInteractive = false;
+      this._activeSpotModalToken = 0;
 
       this.authorMap = null;
       this.authorTileLayer = null;
@@ -3193,17 +3346,12 @@
     }
 
     _observeThemeChanges() {
+      // 深淺地圖皆採同一套 OpenStreetMap 圖磚並由 CSS filter 即時切換深淺色，無須重載圖磚造成閃爍
       if (this._themeObserver || typeof MutationObserver === 'undefined') return;
       this._themeObserver = new MutationObserver(() => {
-        const theme = this._getCurrentTheme();
-        if (this.mainMap && global.L) {
-          if (this.mainTileLayer) this.mainMap.removeLayer(this.mainTileLayer);
-          this.mainTileLayer = this._createTileLayer(global.L, theme).addTo(this.mainMap);
-        }
-        if (this.authorMap && global.L) {
-          if (this.authorTileLayer) this.authorMap.removeLayer(this.authorTileLayer);
-          this.authorTileLayer = this._createTileLayer(global.L, theme).addTo(this.authorMap);
-        }
+        if (this.mainMap) { try { this.mainMap.invalidateSize(false); } catch (_) {} }
+        if (this.northMap) { try { this.northMap.invalidateSize(false); } catch (_) {} }
+        if (this.authorMap) { try { this.authorMap.invalidateSize(false); } catch (_) {} }
       });
       this._themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     }
@@ -3241,26 +3389,26 @@
           </div>
 
           <div class="fp-kpi-grid" id="fpKpiGrid">
-            <div class="fp-kpi-card">
-              <div class="fp-kpi-label"><span>📡 即時外國旅人動態</span><span>LIVE</span></div>
+            <button type="button" class="fp-kpi-card is-interactive fp-focusable" tabindex="0" data-fp-action="kpi-click" data-kpi="posts" title="點擊直達最新外國旅人動態牆">
+              <div class="fp-kpi-label"><span>📡 即時外國旅人動態</span><span class="fp-kpi-subtag">LIVE</span></div>
               <div class="fp-kpi-val is-cyan" id="fpKpiPosts">--</div>
               <div class="fp-kpi-meta" id="fpKpiPostsSub">多來源即時聚合中</div>
-            </div>
-            <div class="fp-kpi-card">
-              <div class="fp-kpi-label"><span>📍 偵測活躍台灣景點</span><span>49 景點庫</span></div>
+            </button>
+            <button type="button" class="fp-kpi-card is-interactive fp-focusable" tabindex="0" data-fp-action="kpi-click" data-kpi="top-spot" title="點擊檢視最夯第 1 名台灣景點詳情">
+              <div class="fp-kpi-label"><span>📍 偵測活躍台灣景點</span><span class="fp-kpi-subtag">49 景點庫</span></div>
               <div class="fp-kpi-val is-warm" id="fpKpiSpots">--</div>
               <div class="fp-kpi-meta" id="fpKpiTopSpot">最夯景點計算中</div>
-            </div>
-            <div class="fp-kpi-card">
-              <div class="fp-kpi-label"><span>🌏 最高聲量客源語系</span><span>社群佔比</span></div>
+            </button>
+            <button type="button" class="fp-kpi-card is-interactive fp-focusable" tabindex="0" data-fp-action="kpi-click" data-kpi="top-lang" title="點擊篩選最高聲量客源語系">
+              <div class="fp-kpi-label"><span>🌏 最高聲量客源語系</span><span class="fp-kpi-subtag">社群佔比</span></div>
               <div class="fp-kpi-val is-green" id="fpKpiLang">--</div>
               <div class="fp-kpi-meta" id="fpKpiLangSub">即時語系分析中</div>
-            </div>
-            <div class="fp-kpi-card">
-              <div class="fp-kpi-label"><span>🌍 可追蹤世界動向作者</span><span>航跡透視</span></div>
+            </button>
+            <button type="button" class="fp-kpi-card is-interactive fp-focusable" tabindex="0" data-fp-action="kpi-click" data-kpi="trackable" title="點擊僅看可追蹤世界動向作者">
+              <div class="fp-kpi-label"><span>🌍 可追蹤世界動向作者</span><span class="fp-kpi-subtag">航跡透視</span></div>
               <div class="fp-kpi-val is-violet" id="fpKpiTrackable">--</div>
               <div class="fp-kpi-meta">支援來台前 ➔ 台灣 ➔ 離台後航線</div>
-            </div>
+            </button>
           </div>
 
           <div class="fp-search-row">
@@ -3290,29 +3438,35 @@
 
         <!-- ==================== 子分頁 1：即時總覽 & 全台熱點 ==================== -->
         <div class="fp-subview" id="fpSubView_overview">
+          <!-- 一鍵情境探索捷徑列（零學習門檻，1 秒直達最想看的情報） -->
+          <section class="fp-scenario-bar" id="fpScenarioBar" aria-label="一鍵情境探索捷徑"></section>
+
           <section class="fp-nownext-grid" id="fpNowNextGrid" aria-label="此刻發生與未來動向預測"></section>
           <section class="fp-connect-bar" id="fpConnectBar" aria-label="Google 地圖與主流社群串接導覽"></section>
 
-          <section class="fp-filter-panel" aria-label="多維度動態篩選器">
-            <div class="fp-filter-row">
-              <span class="fp-filter-row-label">🧭 旅遊主題</span>
-              <div class="fp-pill-strip" id="fpCategoryPills"></div>
-            </div>
-            <div class="fp-filter-row">
-              <span class="fp-filter-row-label">📍 台灣區域</span>
-              <div class="fp-pill-strip" id="fpRegionPills"></div>
-            </div>
-            <div class="fp-filter-row">
-              <span class="fp-filter-row-label">🗣️ 客源語系</span>
-              <div class="fp-pill-strip" id="fpLangPills"></div>
-            </div>
-            <div class="fp-filter-row">
-              <span class="fp-filter-row-label">🛰️ 來源平台</span>
-              <div class="fp-pill-strip" id="fpPlatformPills"></div>
-            </div>
-            <div class="fp-filter-row">
-              <span class="fp-filter-row-label">⚡ 快速檢視</span>
-              <div class="fp-pill-strip" id="fpQuickToggles"></div>
+          <section class="fp-filter-panel ${this.mobileFiltersOpen ? 'is-mobile-open' : ''}" id="fpFilterPanel" aria-label="多維度動態篩選器">
+            <div class="fp-mobile-filter-bar" id="fpMobileFilterBar"></div>
+            <div class="fp-filter-rows-body" id="fpFilterRowsBody">
+              <div class="fp-filter-row">
+                <span class="fp-filter-row-label">🧭 旅遊主題</span>
+                <div class="fp-pill-strip" id="fpCategoryPills"></div>
+              </div>
+              <div class="fp-filter-row">
+                <span class="fp-filter-row-label">📍 台灣區域</span>
+                <div class="fp-pill-strip" id="fpRegionPills"></div>
+              </div>
+              <div class="fp-filter-row">
+                <span class="fp-filter-row-label">🗣️ 客源語系</span>
+                <div class="fp-pill-strip" id="fpLangPills"></div>
+              </div>
+              <div class="fp-filter-row">
+                <span class="fp-filter-row-label">🛰️ 來源平台</span>
+                <div class="fp-pill-strip" id="fpPlatformPills"></div>
+              </div>
+              <div class="fp-filter-row">
+                <span class="fp-filter-row-label">⚡ 快速檢視</span>
+                <div class="fp-pill-strip" id="fpQuickToggles"></div>
+              </div>
             </div>
           </section>
 
@@ -3329,7 +3483,8 @@
                 <div class="fp-map-toolbar">
                   <button type="button" id="fpBtnToggleHotspots" class="fp-map-tool-btn active fp-focusable" tabindex="0" data-fp-action="toggle-hotspots">📍 景點熱點</button>
                   <button type="button" id="fpBtnToggleCorridors" class="fp-map-tool-btn active fp-focusable" tabindex="0" data-fp-action="toggle-corridors">🔀 旅人移動走廊</button>
-                  <button type="button" id="fpBtnResetMap" class="fp-map-tool-btn fp-focusable" tabindex="0" data-fp-action="reset-map">🔄 重設全台視角</button>
+                  <button type="button" id="fpBtnToggleMapDrag" class="fp-map-tool-btn fp-map-drag-btn fp-focusable" tabindex="0" data-fp-action="toggle-main-map-drag">🔒 拖曳地圖</button>
+                  <button type="button" id="fpBtnResetMap" class="fp-map-tool-btn fp-focusable" tabindex="0" data-fp-action="reset-map">🔄 重設視角</button>
                 </div>
                 <div class="fp-map-legend">
                   <span class="fp-legend-item"><span class="fp-legend-dot" style="background:#f43f5e;"></span>高熱度聚焦</span>
@@ -3349,7 +3504,9 @@
             </aside>
           </section>
 
-          <section aria-label="全社群即時打卡動態牆">
+          <section class="fp-forum-strip-panel" id="fpRegionalForumsBar" aria-label="各國當地熱門旅遊論壇快門列"></section>
+
+          <section aria-label="全社群即時打卡動態牆" id="fpFeedSection">
             <div class="fp-feed-section-head">
               <div class="fp-feed-title">
                 <span>📸 純旅遊即時台灣旅人動態牆（預設最新排序）</span>
@@ -3357,6 +3514,7 @@
               </div>
               <div class="fp-panel-sub" id="fpFeedHintText">已自動濾除政治／選舉／機器人雜訊；點擊「🌍 追蹤世界動向」可透視外國旅人全球航跡</div>
             </div>
+            <div class="fp-active-filter-bar" id="fpActiveFilterBar" hidden></div>
             <div class="fp-feed-grid" id="fpFeedGrid">
               <div class="fp-skeleton-card"></div>
               <div class="fp-skeleton-card"></div>
@@ -3384,8 +3542,15 @@
 
         <!-- ==================== 子分頁 6：網路搜尋需求與動向預測 ==================== -->
         <div class="fp-subview" id="fpSubView_demand" hidden></div>
+
+        <!-- 右下角單手懸浮快速操作列（回頂部＋開篩選） -->
+        <div class="fp-fab-group" id="fpFabGroup" hidden>
+          <button type="button" class="fp-fab-btn is-filter fp-focusable" tabindex="0" data-fp-action="jump-filter-drawer" aria-label="開啟篩選器" title="開啟快速篩選">🎛️</button>
+          <button type="button" class="fp-fab-btn fp-focusable" tabindex="0" data-fp-action="scroll-top" aria-label="回到頂部" title="回到頂部">⬆️</button>
+        </div>
       `;
 
+      this._renderScenarioBar();
       this._renderOverviewTopCards();
       this._renderFilterBars();
     }
@@ -3446,12 +3611,21 @@
       }
     }
 
+    _syncBodyModalLock() {
+      const anyOpen = ['fpSpotModal', 'fpAuthorModal', 'fpPhotoModal', 'fpByokModal']
+        .some((id) => document.getElementById(id)?.classList.contains('active'));
+      document.body.classList.toggle('fp-modal-open', anyOpen);
+    }
+
     _openModal(modalId) {
       const el = document.getElementById(modalId);
       if (!el) return;
-      this._lastModalTriggers.set(modalId, document.activeElement);
+      if (!el.classList.contains('active')) {
+        this._lastModalTriggers.set(modalId, document.activeElement);
+      }
       el.classList.add('active');
       el.setAttribute('aria-hidden', 'false');
+      this._syncBodyModalLock();
       const closeBtn = el.querySelector('.fp-modal-close');
       if (closeBtn) {
         requestAnimationFrame(() => {
@@ -3465,6 +3639,7 @@
       if (!el || !el.classList.contains('active')) return false;
       el.classList.remove('active');
       el.setAttribute('aria-hidden', 'true');
+      this._syncBodyModalLock();
       const trigger = this._lastModalTriggers.get(modalId);
       this._lastModalTriggers.delete(modalId);
       if (trigger && typeof trigger.focus === 'function' && document.contains(trigger)) {
@@ -3500,10 +3675,61 @@
           clearTimeout(this._searchDebounce);
           this._searchDebounce = setTimeout(() => {
             this.filters.query = val.trim();
+            this.activeScenario = '';
             this.visibleLimit = PAGE_SIZE;
+            this._renderScenarioBar();
+            this._renderFilterBars();
             this._renderFeed();
           }, 180);
         });
+      }
+
+      // 動態對齊 Sticky 子分頁列與主導覽列高度，杜絕任何寬度下之上下重疊
+      const syncStickyTop = () => {
+        const topNav = document.querySelector('.top-nav');
+        const rootEl = document.getElementById('foreignPulseRoot');
+        if (topNav && rootEl) {
+          const h = Math.ceil(topNav.getBoundingClientRect().height || 58);
+          rootEl.style.setProperty('--fp-sticky-top', `${h}px`);
+        }
+      };
+      syncStickyTop();
+      if (!this._boundResizeSticky) {
+        this._boundResizeSticky = syncStickyTop;
+        window.addEventListener('resize', this._boundResizeSticky, { passive: true });
+      }
+
+      // 懸浮回頂部／快速篩選 FAB 顯隱控制
+      if (!this._boundScroll) {
+        this._boundScroll = () => {
+          const fab = document.getElementById('fpFabGroup');
+          if (!fab) return;
+          const visible = this.active && (window.scrollY || document.documentElement.scrollTop || 0) > 480;
+          fab.hidden = !visible;
+        };
+        window.addEventListener('scroll', this._boundScroll, { passive: true });
+      }
+
+      // 照片燈箱手機觸控左右滑動手勢切換
+      const photoModal = document.getElementById('fpPhotoModal');
+      if (photoModal && !photoModal.dataset.swipeBound) {
+        photoModal.dataset.swipeBound = '1';
+        let touchStartX = 0;
+        let touchStartY = 0;
+        photoModal.addEventListener('touchstart', (e) => {
+          if (e.touches && e.touches.length === 1) {
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+          }
+        }, { passive: true });
+        photoModal.addEventListener('touchend', (e) => {
+          if (!e.changedTouches || e.changedTouches.length === 0) return;
+          const dx = e.changedTouches[0].clientX - touchStartX;
+          const dy = e.changedTouches[0].clientY - touchStartY;
+          if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+            this._stepPhotoModal(dx < 0 ? 1 : -1);
+          }
+        }, { passive: true });
       }
     }
 
@@ -3540,9 +3766,10 @@
         this._closeModal(e.target.id);
         return;
       }
-      const closeBtn = e.target.closest('[data-fp-close-modal]');
+      const closeBtn = e.target.closest('[data-fp-close-modal], .fp-modal-close');
       if (closeBtn) {
-        this._closeModal(closeBtn.getAttribute('data-fp-close-modal'));
+        const targetModalId = closeBtn.getAttribute('data-fp-close-modal') || (e.currentTarget && e.currentTarget.id) || '';
+        if (targetModalId) this._closeModal(targetModalId);
         return;
       }
       const actionEl = e.target.closest('[data-fp-action]');
@@ -3589,7 +3816,34 @@
             if (st && this.northMap) {
               try { this.northMap.flyTo([st.lat, st.lon], 13, { duration: 0.55 }); } catch (_) {}
             }
+            const drawer = document.getElementById('fpNorthStationDrawer');
+            if (drawer) {
+              drawer.classList.remove('is-flash');
+              void drawer.offsetWidth;
+              drawer.classList.add('is-flash');
+              if (window.innerWidth <= 1160) {
+                setTimeout(() => drawer.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+              }
+            }
           }
+          break;
+        }
+        case 'jump-north-station': {
+          const rawTarget = String(el.getAttribute('data-station-hint') || '').trim();
+          const stations = (this.intel && this.intel.northernHub && this.intel.northernHub.stations) || [];
+          const hit = stations.find((s) =>
+            rawTarget.includes(s.shortName) || s.shortName.includes(rawTarget) ||
+            rawTarget.includes(s.name) || (s.keywords || []).some((k) => rawTarget.toLowerCase().includes(String(k).toLowerCase()))
+          );
+          if (hit) this.selectedStationId = hit.id;
+          this.switchSubView('north');
+          setTimeout(() => {
+            const drawer = document.getElementById('fpNorthStationDrawer');
+            if (drawer) {
+              drawer.classList.add('is-flash');
+              drawer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          }, 160);
           break;
         }
         case 'north-reset-map':
@@ -3597,24 +3851,60 @@
             try { this.northMap.flyTo([25.065, 121.48], 11, { duration: 0.65 }); } catch (_) {}
           }
           break;
+        case 'toggle-main-map-drag':
+          this._toggleMapInteraction('main');
+          break;
+        case 'toggle-north-map-drag':
+          this._toggleMapInteraction('north');
+          break;
         case 'north-jump-feed': {
           const cat = el.getAttribute('data-cat') || 'all';
           this.filters.region = 'north';
           this.filters.category = cat;
+          this.activeScenario = '';
           this.visibleLimit = PAGE_SIZE;
           this.switchSubView('overview');
+          this._renderScenarioBar();
           this._renderFilterBars();
           this._renderMapOverlays();
           this._renderSidePanel();
           this._renderFeed();
-          const fg = document.getElementById('fpFeedGrid');
-          if (fg) fg.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          setTimeout(() => {
+            const fg = document.getElementById('fpFeedSection') || document.getElementById('fpFeedGrid');
+            if (fg) fg.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 100);
           break;
         }
         case 'flight-country':
           this.flightCountry = el.getAttribute('data-val') || 'all';
           this._renderFlightsView();
           break;
+        case 'flight-jump-north': {
+          const fc = this.flightCountry;
+          const mapNorth = { JP: 'JP', KR: 'KR', HK: 'HK', US: 'US', TH: 'TH', VN: 'VN', SG: 'SGMY', MY: 'SGMY', PH: 'SGMY' };
+          this.northCountry = mapNorth[fc] || 'all';
+          this.northSlot = 'now';
+          this.switchSubView('north');
+          break;
+        }
+        case 'flight-jump-posts': {
+          const fc = this.flightCountry;
+          const mapLang = { JP: 'ja', KR: 'ko', HK: 'zh', US: 'en', TH: 'th', VN: 'vi', SG: 'en', MY: 'en', PH: 'en' };
+          this.filters.lang = mapLang[fc] || 'all';
+          this.filters.platform = 'all';
+          this.filters.forumCountry = 'all';
+          this.activeScenario = '';
+          this.visibleLimit = PAGE_SIZE;
+          this.switchSubView('overview');
+          this._renderScenarioBar();
+          this._renderFilterBars();
+          this._renderFeed();
+          setTimeout(() => {
+            const fg = document.getElementById('fpFeedSection') || document.getElementById('fpFeedGrid');
+            if (fg) fg.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 100);
+          break;
+        }
         case 'food-region':
           this.foodRegion = el.getAttribute('data-val') || 'all';
           this._renderFoodView();
@@ -3640,19 +3930,92 @@
           this._renderDemandView();
           break;
         case 'search-term-jump': {
-          const q = el.getAttribute('data-term') || '';
-          if (q) {
-            this.filters.query = q;
-            this.visibleLimit = PAGE_SIZE;
-            const sInp = document.getElementById('fpSearchInput');
-            const sClr = document.getElementById('fpSearchClear');
-            if (sInp) sInp.value = q;
-            if (sClr) sClr.hidden = false;
-            this.switchSubView('overview');
-            this._renderFeed();
-            const fg2 = document.getElementById('fpFeedGrid');
-            if (fg2) fg2.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          const rawTerm = String(el.getAttribute('data-term') || '').trim();
+          const zhTerm = String(el.getAttribute('data-zh') || '').trim();
+          const catHint = String(el.getAttribute('data-cat') || '').trim();
+          if (rawTerm || zhTerm) {
+            this._smartJumpFromSearchTerm(rawTerm, zhTerm, catHint);
           }
+          break;
+        }
+        case 'apply-scenario': {
+          const sid = el.getAttribute('data-scenario') || '';
+          this._applyScenarioPreset(sid);
+          break;
+        }
+        case 'kpi-click': {
+          const kpi = el.getAttribute('data-kpi') || '';
+          this._handleKpiClick(kpi);
+          break;
+        }
+        case 'jump-feed': {
+          if (this.activeSubView !== 'overview') this.switchSubView('overview');
+          setTimeout(() => {
+            const target = document.getElementById('fpFeedSection') || document.getElementById('fpFeedGrid');
+            if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 60);
+          break;
+        }
+        case 'jump-filter-drawer': {
+          if (this.activeSubView !== 'overview') this.switchSubView('overview');
+          this.mobileFiltersOpen = true;
+          const panel = document.getElementById('fpFilterPanel');
+          if (panel) {
+            panel.classList.add('is-mobile-open');
+            panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+          this._renderFilterBars();
+          break;
+        }
+        case 'scroll-top':
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          break;
+        case 'toggle-mobile-filters': {
+          this.mobileFiltersOpen = !this.mobileFiltersOpen;
+          const panel = document.getElementById('fpFilterPanel');
+          if (panel) panel.classList.toggle('is-mobile-open', this.mobileFiltersOpen);
+          this._renderFilterBars();
+          break;
+        }
+        case 'dismiss-connect-bar': {
+          this.connectDismissed = true;
+          try { localStorage.setItem(STORAGE_KEYS.connectDismissed, '1'); } catch (_) {}
+          this._renderOverviewTopCards();
+          break;
+        }
+        case 'toggle-bookmark': {
+          const postId = el.getAttribute('data-post-id');
+          if (postId) {
+            triggerHapticFeedback();
+            const added = !this.bookmarks.has(postId);
+            if (added) this.bookmarks.add(postId);
+            else this.bookmarks.delete(postId);
+            saveBookmarksSet(this.bookmarks);
+            el.classList.toggle('is-bookmarked', added);
+            el.textContent = added ? '⭐ 已收藏' : '☆ 收藏';
+            this._renderFilterBars();
+            if (this.filters.onlyBookmarked && !added) this._renderFeed();
+            showToastMsg(added ? '已加入我的情報收藏' : '已取消收藏', 'info');
+          }
+          break;
+        }
+        case 'toggle-only-bookmarked':
+          this.filters.onlyBookmarked = !this.filters.onlyBookmarked;
+          this.activeScenario = '';
+          this.visibleLimit = PAGE_SIZE;
+          this._renderScenarioBar();
+          this._renderFilterBars();
+          this._renderFeed();
+          break;
+        case 'copy-post-summary': {
+          const postId = el.getAttribute('data-post-id');
+          const post = this.postsById.get(postId);
+          if (post) this._copyPostSummary(post);
+          break;
+        }
+        case 'clear-single-filter': {
+          const fk = el.getAttribute('data-filter-key') || '';
+          this._clearSingleFilter(fk);
           break;
         }
         case 'open-byok':
@@ -3698,9 +4061,53 @@
           break;
         case 'filter-platform':
           this.filters.platform = el.getAttribute('data-val') || 'all';
+          if (this.filters.platform !== 'forum') this.filters.forumCountry = 'all';
           this.visibleLimit = PAGE_SIZE;
           this._renderFilterBars();
+          this._renderRegionalForumsBar();
           this._renderFeed();
+          break;
+        case 'filter-forum-country': {
+          const cc = el.getAttribute('data-val') || 'all';
+          const sameActive = this.filters.platform === 'forum' && this.filters.forumCountry === cc;
+          if (sameActive && cc === 'all') {
+            // 再次點擊「全部各國論壇」即解除論壇篩選，回到全部來源，操作更直覺！
+            this.filters.platform = 'all';
+            this.filters.forumCountry = 'all';
+          } else if (sameActive && cc !== 'all') {
+            this.filters.forumCountry = 'all';
+          } else {
+            this.filters.platform = 'forum';
+            this.filters.forumCountry = cc;
+          }
+          this.activeScenario = '';
+          if (this.activeSubView !== 'overview') {
+            this.switchSubView('overview');
+          }
+          this.visibleLimit = PAGE_SIZE;
+          this._renderScenarioBar();
+          this._renderFilterBars();
+          this._renderRegionalForumsBar();
+          this._renderFeed();
+          setTimeout(() => {
+            const feedHead = document.getElementById('fpFeedSection') || document.getElementById('fpFeedGrid');
+            if (feedHead) feedHead.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 90);
+          break;
+        }
+        case 'clear-forum-country':
+          this.filters.forumCountry = 'all';
+          this.visibleLimit = PAGE_SIZE;
+          this._renderFilterBars();
+          this._renderRegionalForumsBar();
+          this._renderFeed();
+          break;
+        case 'open-forums-directory':
+          this.switchSubView('demand');
+          setTimeout(() => {
+            const dirEl = document.getElementById('fpForumDirSection');
+            if (dirEl) dirEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 140);
           break;
         case 'toggle-photos':
           this.filters.onlyPhotos = !this.filters.onlyPhotos;
@@ -3730,23 +4137,33 @@
         case 'filter-by-spot': {
           const sid = el.getAttribute('data-spot-id') || '';
           this.filters.spotId = this.filters.spotId === sid ? '' : sid;
+          this.activeScenario = '';
           this.visibleLimit = PAGE_SIZE;
           this._closeModal('fpSpotModal');
+          if (this.activeSubView !== 'overview') {
+            this.switchSubView('overview');
+          }
+          this._renderScenarioBar();
           this._renderFilterBars();
           this._renderSidePanel();
           this._renderFeed();
-          const feedGrid = document.getElementById('fpFeedGrid');
-          if (feedGrid) feedGrid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          setTimeout(() => {
+            const feedGrid = document.getElementById('fpFeedSection') || document.getElementById('fpFeedGrid');
+            if (feedGrid) feedGrid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 120);
           break;
         }
         case 'reset-filters':
-          this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', spotId: '', onlyPhotos: false, onlyTrackable: false, sort: 'latest', query: '' };
+          this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', onlyPhotos: false, onlyTrackable: false, onlyBookmarked: false, sort: 'latest', query: '' };
+          this.activeScenario = '';
           const inp2 = document.getElementById('fpSearchInput');
           if (inp2) inp2.value = '';
           const clr2 = document.getElementById('fpSearchClear');
           if (clr2) clr2.hidden = true;
           this.visibleLimit = PAGE_SIZE;
+          this._renderScenarioBar();
           this._renderFilterBars();
+          this._renderRegionalForumsBar();
           this._renderMapOverlays();
           this._renderSidePanel();
           this._renderFeed();
@@ -3776,13 +4193,20 @@
         }
         case 'open-spot': {
           const spotId = el.getAttribute('data-spot-id');
-          if (spotId) this.openSpotModal(spotId);
+          if (spotId) {
+            // 若從照片燈箱內點景點膠囊，先關閉燈箱避免 z-index 遮住景點彈窗
+            this._closeModal('fpPhotoModal');
+            this.openSpotModal(spotId);
+          }
           break;
         }
         case 'open-spot-by-name': {
           const name = el.getAttribute('data-spot-name') || '';
           const matched = TAIWAN_SPOTS_CATALOG.find((s) => s.name.includes(name) || name.includes(s.name));
-          if (matched) this.openSpotModal(matched.id);
+          if (matched) {
+            this._closeModal('fpPhotoModal');
+            this.openSpotModal(matched.id);
+          }
           break;
         }
         case 'open-cam': {
@@ -3805,10 +4229,11 @@
           const card = el.closest('.fp-post-card');
           if (!card) break;
           const orig = card.querySelector('.fp-text-orig');
-          if (orig) {
-            const expanded = !orig.classList.toggle('fp-text-clamped');
-            el.textContent = expanded ? '收合原文 ▲' : '展開全文 ▼';
-          }
+          const zh = card.querySelector('.fp-text-zh-content');
+          const currentlyClamped = (orig && orig.classList.contains('fp-text-clamped')) || (zh && zh.classList.contains('fp-text-clamped'));
+          if (orig) orig.classList.toggle('fp-text-clamped', !currentlyClamped);
+          if (zh) zh.classList.toggle('fp-text-clamped', !currentlyClamped);
+          el.textContent = currentlyClamped ? '收合全文 ▲' : '展開全文 ▼';
           break;
         }
         case 'open-photo': {
@@ -4028,12 +4453,17 @@
       if (backendMeta && backendMeta.intel && typeof backendMeta.intel === 'object') {
         this.rawIntel = backendMeta.intel;
       }
+      if (backendMeta && Array.isArray(backendMeta.regionalForums) && backendMeta.regionalForums.length > 0) {
+        this.regionalForums = backendMeta.regionalForums;
+      }
       this.intel = normalizeIntelPayload(this.rawIntel, this.posts, this.spotStatsMap);
 
       this._renderHeroStatusAndKpis();
       this._renderSubNavBadges();
+      this._renderScenarioBar();
       this._renderOverviewTopCards();
       this._renderFilterBars();
+      this._renderRegionalForumsBar();
       this._renderMapOverlays();
       this._renderSidePanel();
       this._renderFeed();
@@ -4317,11 +4747,12 @@
       if (strip) {
         const s = this.sourceStats;
         const pills = [
+          { icon: '💬', name: '各國論壇遊記', count: s.forum || 0 },
           { icon: '🦋', name: 'Bluesky', count: s.bluesky || 0 },
           { icon: '🐘', name: 'Mastodon', count: s.mastodon || 0 },
           { icon: '📷', name: 'Flickr 實拍', count: s.flickr || 0 },
           { icon: '🎬', name: 'YouTube 旅台', count: s.youtube || 0 },
-          { icon: '📰', name: '多國旅遊媒體', count: (s.news || 0) + (s.reddit || 0) }
+          { icon: '📰', name: '國際旅遊媒體', count: (s.news || 0) + (s.reddit || 0) }
         ];
         if ((s.google || 0) > 0) {
           pills.unshift({ icon: '⭐', name: 'Google 地圖評論', count: s.google });
@@ -4358,8 +4789,272 @@
       setTxt('fpKpiTrackable', String(trackableAuthors));
     }
 
+    /* ---------------- 一鍵情境探索捷徑、KPI 互動與智慧搜尋跳轉 ---------------- */
+    _renderScenarioBar() {
+      const bar = document.getElementById('fpScenarioBar');
+      if (!bar) return;
+      bar.innerHTML = `
+        <div class="fp-scenario-scroll">
+          ${SCENARIO_PRESETS.map((sc) => `
+            <button type="button" class="fp-scenario-chip fp-focusable ${this.activeScenario === sc.id ? 'active' : ''}" tabindex="0"
+              data-fp-action="apply-scenario" data-scenario="${sc.id}">
+              <span class="fp-sc-icon">${sc.icon}</span>
+              <span class="fp-sc-text"><strong>${escapeHtml(sc.label)}</strong><small>${escapeHtml(sc.desc)}</small></span>
+            </button>
+          `).join('')}
+          <button type="button" class="fp-scenario-chip is-jump fp-focusable" tabindex="0" data-fp-action="jump-feed">
+            <span class="fp-sc-icon">⬇️</span>
+            <span class="fp-sc-text"><strong>直達動態牆</strong><small>${this.posts.length > 0 ? `看最新 ${this.posts.length} 則` : '最新實拍貼文'}</small></span>
+          </button>
+        </div>
+      `;
+    }
+
+    _applyScenarioPreset(sid) {
+      triggerHapticFeedback();
+      if (sid === 'arrivals') {
+        this.activeScenario = sid;
+        this.switchSubView('flights');
+        return;
+      }
+      if (this.activeScenario === sid) {
+        // 再點一次相同情境則恢復全部
+        this.activeScenario = '';
+        this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', onlyPhotos: false, onlyTrackable: false, onlyBookmarked: false, sort: 'latest', query: '' };
+      } else {
+        this.activeScenario = sid;
+        this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', onlyPhotos: false, onlyTrackable: false, onlyBookmarked: false, sort: 'latest', query: '' };
+        if (sid === 'hot-photos') {
+          this.filters.onlyPhotos = true;
+          this.filters.sort = 'hot';
+        } else if (sid === 'forums-new') {
+          this.filters.platform = 'forum';
+          this.filters.sort = 'latest';
+        } else if (sid === 'jp-food') {
+          this.filters.lang = 'ja';
+          this.filters.category = 'food';
+        } else if (sid === 'kr-hot') {
+          this.filters.lang = 'ko';
+        } else if (sid === 'stay-hot') {
+          this.filters.category = 'stay';
+          this.filters.sort = 'hot';
+        } else if (sid === 'trackable') {
+          this.filters.onlyTrackable = true;
+        }
+      }
+      const inp = document.getElementById('fpSearchInput');
+      if (inp) inp.value = '';
+      const clr = document.getElementById('fpSearchClear');
+      if (clr) clr.hidden = true;
+      this.visibleLimit = PAGE_SIZE;
+      if (this.activeSubView !== 'overview') this.switchSubView('overview');
+      this._renderScenarioBar();
+      this._renderFilterBars();
+      this._renderRegionalForumsBar();
+      this._renderMapOverlays();
+      this._renderSidePanel();
+      this._renderFeed();
+      setTimeout(() => {
+        const target = document.getElementById('fpFeedSection') || document.getElementById('fpFeedGrid');
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 90);
+    }
+
+    _handleKpiClick(kpi) {
+      triggerHapticFeedback();
+      if (kpi === 'posts') {
+        if (this.activeSubView !== 'overview') this.switchSubView('overview');
+        const target = document.getElementById('fpFeedSection') || document.getElementById('fpFeedGrid');
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else if (kpi === 'top-spot') {
+        const topSpot = this.rankedSpots.find((s) => s.postCount > 0) || this.rankedSpots[0];
+        if (topSpot && topSpot.spot) this.openSpotModal(topSpot.spot.id);
+      } else if (kpi === 'top-lang') {
+        const topLang = this.langDistribution[0];
+        if (topLang && topLang.group) {
+          this.filters.lang = this.filters.lang === topLang.group ? 'all' : topLang.group;
+          this.activeScenario = '';
+          this.visibleLimit = PAGE_SIZE;
+          if (this.activeSubView !== 'overview') this.switchSubView('overview');
+          this._renderScenarioBar();
+          this._renderFilterBars();
+          this._renderSidePanel();
+          this._renderFeed();
+          const target = document.getElementById('fpFeedSection');
+          if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      } else if (kpi === 'trackable') {
+        this._applyScenarioPreset('trackable');
+      }
+    }
+
+    _smartJumpFromSearchTerm(rawTerm, zhTerm, catHint) {
+      const combined = `${rawTerm || ''} ${zhTerm || ''}`.trim();
+      const matchedSpots = detectSpotsInText(combined);
+      this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', onlyPhotos: false, onlyTrackable: false, onlyBookmarked: false, sort: 'latest', query: '' };
+      this.activeScenario = '';
+      let displayQuery = '';
+
+      if (matchedSpots.length > 0) {
+        this.filters.spotId = matchedSpots[0].id;
+        showToastMsg(`已智慧對應景點「${matchedSpots[0].name}」並顯示最新動態`, 'info');
+      } else {
+        // 抽取核心台灣關鍵詞（避免 5 字以上外文整句直搜命中 0 筆）
+        const kwCandidates = [
+          '九份', '十分', '西門町', '台北101', '鼎泰豐', '小籠包', '牛肉麵', '滷肉飯', '珍珠奶茶', '豆漿', '阜杭',
+          '夜市', '饒河', '士林', '寧夏', '永康街', '淡水', '北投', '溫泉', '信義', '中山', '大安', '台北車站',
+          '大稻埕', '龍山寺', '故宮', '阿里山', '日月潭', '太魯閣', '台南', '高雄', '台中', '花蓮', '墾丁',
+          '飯店', '住宿', '美食', '早餐', '捷運', '機捷', '高鐵', '台北', '台灣'
+        ];
+        const hitKw = kwCandidates.find((kw) => combined.includes(kw));
+        if (hitKw) {
+          displayQuery = hitKw;
+          this.filters.query = hitKw;
+        } else if (catHint && ['scenic', 'food', 'stay', 'transit'].includes(catHint)) {
+          this.filters.category = catHint;
+        } else {
+          const shortToken = (zhTerm || rawTerm).split(/[\s　,、|/]+/).filter((t) => t.length >= 2)[0] || rawTerm;
+          displayQuery = shortToken;
+          this.filters.query = shortToken;
+        }
+        // 若精確關鍵字無命中，自動退回主題分類避免 0 筆死胡同
+        if (this._getFilteredPosts().length === 0 && catHint && ['scenic', 'food', 'stay', 'transit'].includes(catHint)) {
+          this.filters.query = '';
+          displayQuery = '';
+          this.filters.category = catHint;
+        }
+      }
+
+      const sInp = document.getElementById('fpSearchInput');
+      const sClr = document.getElementById('fpSearchClear');
+      if (sInp) sInp.value = displayQuery;
+      if (sClr) sClr.hidden = !displayQuery;
+      this.visibleLimit = PAGE_SIZE;
+      this.switchSubView('overview');
+      this._renderScenarioBar();
+      this._renderFilterBars();
+      this._renderRegionalForumsBar();
+      this._renderFeed();
+      setTimeout(() => {
+        const fg2 = document.getElementById('fpFeedSection') || document.getElementById('fpFeedGrid');
+        if (fg2) fg2.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 110);
+    }
+
+    _countActiveFilters() {
+      const f = this.filters;
+      let n = 0;
+      if (f.category && f.category !== 'all') n += 1;
+      if (f.region && f.region !== 'all') n += 1;
+      if (f.lang && f.lang !== 'all') n += 1;
+      if (f.platform && f.platform !== 'all') n += 1;
+      if (f.forumCountry && f.forumCountry !== 'all') n += 1;
+      if (f.spotId) n += 1;
+      if (f.onlyPhotos) n += 1;
+      if (f.onlyTrackable) n += 1;
+      if (f.onlyBookmarked) n += 1;
+      if (f.query) n += 1;
+      return n;
+    }
+
+    _clearSingleFilter(key) {
+      if (key === 'category') this.filters.category = 'all';
+      else if (key === 'region') this.filters.region = 'all';
+      else if (key === 'lang') this.filters.lang = 'all';
+      else if (key === 'platform') { this.filters.platform = 'all'; this.filters.forumCountry = 'all'; }
+      else if (key === 'forumCountry') this.filters.forumCountry = 'all';
+      else if (key === 'spotId') this.filters.spotId = '';
+      else if (key === 'onlyPhotos') this.filters.onlyPhotos = false;
+      else if (key === 'onlyTrackable') this.filters.onlyTrackable = false;
+      else if (key === 'onlyBookmarked') this.filters.onlyBookmarked = false;
+      else if (key === 'query') {
+        this.filters.query = '';
+        const inp = document.getElementById('fpSearchInput');
+        if (inp) inp.value = '';
+        const clr = document.getElementById('fpSearchClear');
+        if (clr) clr.hidden = true;
+      }
+      this.activeScenario = '';
+      this.visibleLimit = PAGE_SIZE;
+      this._renderScenarioBar();
+      this._renderFilterBars();
+      this._renderRegionalForumsBar();
+      this._renderMapOverlays();
+      this._renderSidePanel();
+      this._renderFeed();
+    }
+
+    async _copyPostSummary(post) {
+      const spotText = post.spots.length > 0 ? `【${post.spots.map((s) => s.name).join('／')}】` : '【台灣旅遊動態】';
+      const bodyText = (post.textZh || post.text || '').replace(/\s+/g, ' ').slice(0, 180);
+      const summary = `${spotText} ${post.flag} ${post.author.name} (${post.platformLabel})\n${bodyText}${post.url ? `\n原文連結：${post.url}` : ''}`;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(summary);
+          showToastMsg('已複製情報摘要與原貼文連結，可直接貼上分享！', 'success');
+          return;
+        }
+      } catch (_) {}
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = summary;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToastMsg('已複製情報摘要與原貼文連結！', 'success');
+      } catch (_) {
+        showToastMsg('瀏覽器不支援自動複製，請手動開啟原貼文', 'warning');
+      }
+    }
+
+    _toggleMapInteraction(which) {
+      const isMain = which === 'main';
+      const map = isMain ? this.mainMap : this.northMap;
+      const btnId = isMain ? 'fpBtnToggleMapDrag' : 'fpBtnToggleNorthDrag';
+      if (!map) return;
+      const next = isMain ? !this.mainMapInteractive : !this.northMapInteractive;
+      if (isMain) this.mainMapInteractive = next;
+      else this.northMapInteractive = next;
+      try {
+        if (next) {
+          map.dragging.enable();
+          map.scrollWheelZoom.enable();
+        } else {
+          map.dragging.disable();
+          map.scrollWheelZoom.disable();
+        }
+      } catch (_) {}
+      const btn = document.getElementById(btnId);
+      if (btn) {
+        btn.classList.toggle('active', next);
+        btn.textContent = next ? '🔓 拖曳中（點此鎖定滑頁）' : '🔒 拖曳地圖';
+      }
+      showToastMsg(next ? '已解鎖地圖拖曳與縮放' : '已鎖定地圖，單指可順暢滑動頁面', 'info');
+    }
+
     /* ---------------- 渲染多維度篩選膠囊列 ---------------- */
     _renderFilterBars() {
+      const activeCnt = this._countActiveFilters();
+      const mobBar = document.getElementById('fpMobileFilterBar');
+      if (mobBar) {
+        mobBar.innerHTML = `
+          <button type="button" class="fp-pill is-drawer-trigger fp-focusable ${this.mobileFiltersOpen || activeCnt > 0 ? 'active' : ''}" tabindex="0"
+            data-fp-action="toggle-mobile-filters" aria-expanded="${this.mobileFiltersOpen ? 'true' : 'false'}">
+            🎛️ 篩選條件${activeCnt > 0 ? ` (${activeCnt})` : ''} ${this.mobileFiltersOpen ? '▲' : '▾'}
+          </button>
+          <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyPhotos ? 'active' : ''}" tabindex="0" data-fp-action="toggle-photos">📷 實拍</button>
+          <button type="button" class="fp-pill fp-focusable ${this.filters.sort === 'hot' ? 'active' : ''}" tabindex="0"
+            data-fp-action="set-sort" data-val="${this.filters.sort === 'hot' ? 'latest' : 'hot'}">
+            ${this.filters.sort === 'hot' ? '🔥 熱度' : '🕒 最新'}
+          </button>
+          ${this.bookmarks.size > 0 ? `<button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyBookmarked ? 'active' : ''}" tabindex="0" data-fp-action="toggle-only-bookmarked">⭐ ${this.bookmarks.size}</button>` : ''}
+          ${activeCnt > 0 ? `<button type="button" class="fp-pill fp-focusable" tabindex="0" data-fp-action="reset-filters">✕ 清除</button>` : ''}
+        `;
+      }
+
       const catWrap = document.getElementById('fpCategoryPills');
       if (catWrap) {
         const cats = ['all', 'scenic', 'food', 'stay', 'transit', 'general'];
@@ -4403,14 +5098,16 @@
 
       const platWrap = document.getElementById('fpPlatformPills');
       if (platWrap) {
+        const s = this.sourceStats || {};
         const plats = [
           { id: 'all', label: '全部來源' },
-          { id: 'google', label: '⭐ Google 地圖評論' },
-          { id: 'youtube', label: '🎬 YouTube 旅台實拍' },
-          { id: 'bluesky', label: '🦋 Bluesky' },
-          { id: 'mastodon', label: '🐘 Mastodon' },
-          { id: 'flickr', label: '📷 Flickr 實拍' },
-          { id: 'media', label: '📰 多國旅遊媒體與論壇' }
+          { id: 'forum', label: `💬 各國論壇／遊記${s.forum ? ` (${s.forum})` : ''}` },
+          { id: 'google', label: `⭐ Google 地圖評論${s.google ? ` (${s.google})` : ''}` },
+          { id: 'youtube', label: `🎬 YouTube 實拍${s.youtube ? ` (${s.youtube})` : ''}` },
+          { id: 'bluesky', label: `🦋 Bluesky${s.bluesky ? ` (${s.bluesky})` : ''}` },
+          { id: 'mastodon', label: `🐘 Mastodon${s.mastodon ? ` (${s.mastodon})` : ''}` },
+          { id: 'flickr', label: `📷 Flickr 實拍${s.flickr ? ` (${s.flickr})` : ''}` },
+          { id: 'media', label: `📰 國際旅遊媒體${(s.news || 0) + (s.reddit || 0) > 0 ? ` (${(s.news || 0) + (s.reddit || 0)})` : ''}` }
         ];
         platWrap.innerHTML = plats.map((p) => `
           <button type="button" class="fp-pill fp-focusable ${this.filters.platform === p.id ? 'active' : ''}" tabindex="0"
@@ -4423,14 +5120,70 @@
         const spotChip = this.filters.spotId && SPOTS_BY_ID.has(this.filters.spotId)
           ? `<span class="fp-active-spot-chip">📍 景點篩選：${escapeHtml(SPOTS_BY_ID.get(this.filters.spotId).name)} <button type="button" class="fp-focusable" tabindex="0" data-fp-action="clear-spot-filter" aria-label="清除景點篩選">&times;</button></span>`
           : '';
+        const activeForumEntry = this.filters.forumCountry && this.filters.forumCountry !== 'all'
+          ? (this.regionalForums || FALLBACK_REGIONAL_FORUMS).find((rf) => rf.countryCode === this.filters.forumCountry)
+          : null;
+        const forumChip = activeForumEntry
+          ? `<span class="fp-active-spot-chip">💬 論壇區：${escapeHtml(activeForumEntry.flag)} ${escapeHtml(activeForumEntry.countryName)} <button type="button" class="fp-focusable" tabindex="0" data-fp-action="clear-forum-country" aria-label="清除論壇國家篩選">&times;</button></span>`
+          : '';
         quickWrap.innerHTML = `
           <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyPhotos ? 'active' : ''}" tabindex="0" data-fp-action="toggle-photos">📷 僅看有實拍照片</button>
           <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyTrackable ? 'active' : ''}" tabindex="0" data-fp-action="toggle-trackable">🌍 僅看可追蹤世界動向</button>
+          <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyBookmarked ? 'active' : ''}" tabindex="0" data-fp-action="toggle-only-bookmarked">⭐ 我的收藏 (${this.bookmarks.size})</button>
           <button type="button" class="fp-pill fp-focusable ${this.filters.sort === 'latest' ? 'active' : ''}" tabindex="0" data-fp-action="set-sort" data-val="latest">🕒 依最新排序</button>
           <button type="button" class="fp-pill fp-focusable ${this.filters.sort === 'hot' ? 'active' : ''}" tabindex="0" data-fp-action="set-sort" data-val="hot">🔥 依熱度排序</button>
           ${spotChip}
+          ${forumChip}
         `;
       }
+    }
+
+    /* ---------------- 渲染各國當地熱門旅遊論壇快門列 ---------------- */
+    _renderRegionalForumsBar() {
+      const bar = document.getElementById('fpRegionalForumsBar');
+      if (!bar) return;
+      const dirs = Array.isArray(this.regionalForums) && this.regionalForums.length > 0
+        ? this.regionalForums
+        : FALLBACK_REGIONAL_FORUMS;
+      const forumPosts = this.posts.filter((p) => p.platform === 'forum');
+      const countByCc = {};
+      for (let i = 0; i < forumPosts.length; i++) {
+        const cc = forumPosts[i].forumCountry || 'OTHER';
+        countByCc[cc] = (countByCc[cc] || 0) + 1;
+      }
+
+      bar.innerHTML = `
+        <div class="fp-forum-strip-head">
+          <div class="fp-forum-strip-title">
+            <span>💬 各國當地熱門旅遊論壇 ＆ 在地遊記直擊</span>
+            <span class="fp-feed-count-badge">${forumPosts.length} 則即時遊記</span>
+          </div>
+          <button type="button" class="fp-btn fp-btn-sm fp-forum-dir-btn fp-focusable" tabindex="0" data-fp-action="open-forums-directory">
+            🌐 8 國論壇直達入口 →
+          </button>
+        </div>
+        <div class="fp-forum-chips-scroll">
+          <button type="button" class="fp-forum-chip fp-focusable ${this.filters.platform === 'forum' && this.filters.forumCountry === 'all' ? 'active' : ''}" tabindex="0"
+            data-fp-action="filter-forum-country" data-val="all">
+            <span class="fp-fc-flag">🌏</span>
+            <span class="fp-fc-main"><strong>全部各國論壇</strong><small>note.com・FlyAgain・VnExpress・TaiwanObsessed</small></span>
+            <span class="fp-fc-cnt">${forumPosts.length}</span>
+          </button>
+          ${dirs.map((d) => {
+            const cnt = countByCc[d.countryCode] || 0;
+            const active = this.filters.platform === 'forum' && this.filters.forumCountry === d.countryCode;
+            const sub = (d.liveFeeds && d.liveFeeds[0]) ? d.liveFeeds[0] : d.countryName;
+            return `
+              <button type="button" class="fp-forum-chip fp-focusable ${active ? 'active' : ''}" tabindex="0"
+                data-fp-action="filter-forum-country" data-val="${escapeHtml(d.countryCode)}">
+                <span class="fp-fc-flag">${escapeHtml(d.flag)}</span>
+                <span class="fp-fc-main"><strong>${escapeHtml(d.countryName)}</strong><small>${escapeHtml(sub)}</small></span>
+                <span class="fp-fc-cnt">${cnt}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
     }
 
     /* ---------------- 初始化與更新 Leaflet 台灣主地圖 ---------------- */
@@ -4443,14 +5196,29 @@
           : global.L;
         if (!L) return;
 
+        const isTouchCoarse = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        this.mainMapInteractive = !isTouchCoarse;
         this.mainMap = L.map(container, {
           center: [23.75, 120.95],
           zoom: 7.4,
           zoomSnap: 0.2,
           minZoom: 6,
           maxZoom: 16,
-          scrollWheelZoom: true
+          scrollWheelZoom: false,
+          dragging: !isTouchCoarse
         });
+        // 桌機點擊地圖啟用滾輪縮放、滑出後自動關閉，杜絕捲動頁面被地圖吃掉
+        this.mainMap.on('focus click', () => {
+          if (!isTouchCoarse && this.mainMap) this.mainMap.scrollWheelZoom.enable();
+        });
+        this.mainMap.on('mouseout', () => {
+          if (!isTouchCoarse && this.mainMap) this.mainMap.scrollWheelZoom.disable();
+        });
+        const dragBtn = document.getElementById('fpBtnToggleMapDrag');
+        if (dragBtn) {
+          dragBtn.hidden = !isTouchCoarse;
+          dragBtn.classList.toggle('active', this.mainMapInteractive);
+        }
         this.mainTileLayer = this._createTileLayer(L, this._getCurrentTheme()).addTo(this.mainMap);
         this.corridorLayer = L.layerGroup().addTo(this.mainMap);
         this.hotspotLayer = L.layerGroup().addTo(this.mainMap);
@@ -4526,7 +5294,7 @@
               <strong>📍 ${escapeHtml(s.name)}</strong> <span style="opacity:0.75;">(${escapeHtml(s.city)})</span><br/>
               <span>狀態：${escapeHtml(st.heatLabel)}${flagStr}</span><br/>
               <span>即時貼文：<b>${st.postCount}</b> 則 ‧ 實拍：<b>${st.photoCount}</b> 張</span><br/>
-              <span style="color:#38bdf8;">點擊開啟景點詳情、4K 實況與評論 ↗</span>
+              <span class="fp-tooltip-cta">點擊開啟景點詳情、4K 實況與評論 ↗</span>
             </div>`,
             { className: 'fp-leaflet-tooltip', direction: 'top', offset: [0, -6] }
           );
@@ -4674,11 +5442,15 @@
             return false;
           }
         }
+        if (f.forumCountry && f.forumCountry !== 'all') {
+          if (p.platform !== 'forum' || p.forumCountry !== f.forumCountry) return false;
+        }
         if (f.spotId && !p.spots.some((s) => s.id === f.spotId)) return false;
         if (f.onlyPhotos && p.images.length === 0) return false;
         if (f.onlyTrackable && !p.author.trackable) return false;
+        if (f.onlyBookmarked && !this.bookmarks.has(p.id)) return false;
         if (q) {
-          const hay = `${p.text} ${p.textZh} ${p.author.name} ${p.author.handle} ${p.spots.map((s) => `${s.name} ${s.en} ${s.city}`).join(' ')} ${p.tags.join(' ')}`.toLowerCase();
+          const hay = `${p.title || ''} ${p.text} ${p.textZh} ${p.author.name} ${p.author.handle} ${p.spots.map((s) => `${s.name} ${s.en} ${s.city}`).join(' ')} ${p.tags.join(' ')}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -4692,6 +5464,55 @@
       return filtered;
     }
 
+    _renderActiveFilterBar(filteredCount) {
+      const bar = document.getElementById('fpActiveFilterBar');
+      if (!bar) return;
+      const f = this.filters;
+      const chips = [];
+      if (f.category && f.category !== 'all') {
+        const cm = CATEGORY_META[f.category];
+        chips.push({ key: 'category', label: `${cm ? cm.icon + ' ' + cm.label : f.category}` });
+      }
+      if (f.region && f.region !== 'all') {
+        const rm = REGION_META[f.region];
+        chips.push({ key: 'region', label: `📍 ${rm ? rm.label : f.region}` });
+      }
+      if (f.lang && f.lang !== 'all') {
+        chips.push({ key: 'lang', label: `🗣️ ${this._groupLabel(f.lang)}` });
+      }
+      if (f.platform && f.platform !== 'all') {
+        const pm = f.platform === 'media' ? { icon: '📰', label: '國際旅遊媒體' } : PLATFORM_META[f.platform];
+        chips.push({ key: 'platform', label: `${pm ? pm.icon + ' ' + pm.label : f.platform}` });
+      }
+      if (f.forumCountry && f.forumCountry !== 'all') {
+        const rf = (this.regionalForums || FALLBACK_REGIONAL_FORUMS).find((x) => x.countryCode === f.forumCountry);
+        chips.push({ key: 'forumCountry', label: `💬 ${rf ? rf.flag + ' ' + rf.countryName : f.forumCountry}` });
+      }
+      if (f.spotId && SPOTS_BY_ID.has(f.spotId)) {
+        chips.push({ key: 'spotId', label: `📍 ${SPOTS_BY_ID.get(f.spotId).name}` });
+      }
+      if (f.onlyPhotos) chips.push({ key: 'onlyPhotos', label: '📷 僅看實拍' });
+      if (f.onlyTrackable) chips.push({ key: 'onlyTrackable', label: '🌍 可追蹤世界動向' });
+      if (f.onlyBookmarked) chips.push({ key: 'onlyBookmarked', label: '⭐ 我的收藏' });
+      if (f.query) chips.push({ key: 'query', label: `🔍「${f.query}」` });
+
+      if (chips.length === 0) {
+        bar.hidden = true;
+        bar.innerHTML = '';
+        return;
+      }
+      bar.hidden = false;
+      bar.innerHTML = `
+        <span class="fp-afb-title">🎯 目前篩選（共 ${filteredCount} 則）：</span>
+        <div class="fp-afb-chips">
+          ${chips.map((c) => `
+            <span class="fp-active-spot-chip">${escapeHtml(c.label)} <button type="button" class="fp-focusable" tabindex="0" data-fp-action="clear-single-filter" data-filter-key="${c.key}" aria-label="移除${escapeHtml(c.label)}">&times;</button></span>
+          `).join('')}
+        </div>
+        <button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="reset-filters">✕ 清除全部</button>
+      `;
+    }
+
     _renderFeed() {
       const grid = document.getElementById('fpFeedGrid');
       const countBadge = document.getElementById('fpFeedCountBadge');
@@ -4700,16 +5521,18 @@
 
       const filtered = this._getFilteredPosts();
       if (countBadge) countBadge.textContent = `${filtered.length} 則動態`;
+      this._renderActiveFilterBar(filtered.length);
 
       if (filtered.length === 0) {
         if (loadMoreWrap) loadMoreWrap.hidden = true;
+        const activeCnt = this._countActiveFilters();
         grid.innerHTML = `
           <div class="fp-empty-state">
             <div style="font-size:2rem;">${this.loadError ? '📡' : '🔍'}</div>
             <h3>${this.loadError ? '暫時無法取得即時社群動態' : '目前篩選條件下尚無符合的旅人貼文'}</h3>
-            <p style="font-size:0.84rem;margin-bottom:14px;">${escapeHtml(this.loadError || '請放寬區域、語系或關鍵字篩選條件，或點擊「即時更新」同步最新貼文。')}</p>
+            <p style="font-size:0.84rem;margin-bottom:14px;">${escapeHtml(this.loadError || (activeCnt > 0 ? `您目前已套用 ${activeCnt} 個篩選條件，可點擊上方單一標籤「×」放寬條件，或一鍵重置查看全部 ${this.posts.length} 則動態。` : '請點擊「即時更新」同步最新貼文。'))}</p>
             <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="fp-btn fp-btn-primary fp-focusable" tabindex="0" data-fp-action="reset-filters">清除所有篩選</button>
+              ${activeCnt > 0 ? `<button type="button" class="fp-btn fp-btn-primary fp-focusable" tabindex="0" data-fp-action="reset-filters">✕ 清除所有篩選（看全部 ${this.posts.length} 則）</button>` : ''}
               <button type="button" class="fp-btn fp-focusable" tabindex="0" data-fp-action="refresh">🔄 重新抓取即時動態</button>
             </div>
           </div>
@@ -4733,7 +5556,7 @@
       const safePostId = escapeHtml(p.id);
       const initialChar = escapeHtml((p.author.name || '旅').slice(0, 1).toUpperCase());
       const avatarHtml = p.author.avatar
-        ? `<img class="fp-avatar" src="${escapeHtml(resolveImageUrl(p.author.avatar, false))}" alt="${escapeHtml(p.author.name)}" referrerpolicy="no-referrer" loading="lazy" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}';" />`
+        ? `<img class="fp-avatar" src="${escapeHtml(resolveImageUrl(p.author.avatar, false))}" alt="${escapeHtml(p.author.name)}" referrerpolicy="no-referrer" loading="lazy" onerror="this.onerror=null;var sp=document.createElement('span');sp.className='fp-avatar';sp.textContent='${escapeHtml(p.flag || initialChar)}';this.replaceWith(sp);" />`
         : `<span class="fp-avatar" aria-hidden="true">${p.flag || initialChar}</span>`;
 
       const spotsHtml = p.spots.length > 0
@@ -4755,29 +5578,41 @@
                   data-fp-action="open-photo" data-post-id="${safePostId}" data-photo-idx="${idx}" aria-label="放大檢視實拍照片 ${idx + 1}">
                   <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(im.alt || p.author.name + ' 台灣實拍')}" referrerpolicy="no-referrer" loading="lazy"
                     data-proxy-url="${escapeHtml(proxyFallback)}"
-                    onerror="if(this.dataset.proxyUrl && !this.dataset.retried){this.dataset.retried='1';this.src=this.dataset.proxyUrl;}else{this.onerror=null;this.src='${PLACEHOLDER_SVG}';}" />
+                    onerror="if(this.dataset.proxyUrl && !this.dataset.retried){this.dataset.retried='1';this.src=this.dataset.proxyUrl;}else{this.onerror=null;var btn=this.closest('.fp-photo-thumb-btn');if(btn){var g=btn.parentElement;btn.remove();if(g && g.children.length===0)g.remove();}}" />
                 </button>
               `;
             }).join('')}
           </div>`
         : '';
 
-      const isLongText = p.text.length > 170;
+      const hasTitle = Boolean(p.title);
+      let origBodyText = p.text;
+      if (hasTitle && origBodyText.startsWith(p.title)) {
+        origBodyText = origBodyText.slice(p.title.length).replace(/^[\s\n\-–—|｜:：]+/, '').trim();
+      }
+      const isLongText = (p.textZh && p.textZh.length > 135) || (origBodyText && origBodyText.length > 165);
       const showZh = this.displayMode !== 'orig';
       const showOrig = this.displayMode !== 'zh' || !p.textZh;
+
+      const titleHtml = hasTitle
+        ? `<h3 class="fp-post-title">${escapeHtml(p.title)}</h3>`
+        : '';
 
       const zhBlockHtml = showZh
         ? (p.textZh
             ? `<div class="fp-text-zh-box" id="fpPostZh_${safePostId}">
                 <div class="fp-text-label"><span>🇹🇼 繁體中文（台灣）翻譯</span></div>
-                <div>${escapeHtml(p.textZh)}</div>
+                <div class="fp-text-zh-content ${isLongText ? 'fp-text-clamped' : ''}">${escapeHtml(p.textZh)}</div>
               </div>`
             : `<div id="fpPostZh_${safePostId}"></div>`)
         : '';
 
-      const origBlockHtml = showOrig
-        ? `<div class="fp-text-orig ${isLongText ? 'fp-text-clamped' : ''}">${escapeHtml(p.text)}</div>
-           ${isLongText ? `<button type="button" class="fp-expand-btn fp-focusable" tabindex="0" data-fp-action="toggle-expand">展開全文 ▼</button>` : ''}`
+      const origBlockHtml = showOrig && origBodyText
+        ? `<div class="fp-text-orig ${isLongText ? 'fp-text-clamped' : ''}">${escapeHtml(origBodyText)}</div>`
+        : '';
+
+      const expandBtnHtml = isLongText
+        ? `<button type="button" class="fp-expand-btn fp-focusable" tabindex="0" data-fp-action="toggle-expand">展開全文 ▼</button>`
         : '';
 
       const metricsArr = [];
@@ -4789,35 +5624,43 @@
       const trackBtnHtml = p.author.trackable
         ? `<button type="button" class="fp-btn fp-btn-sm fp-btn-footprint fp-focusable" tabindex="0"
             data-fp-action="open-author" data-post-id="${safePostId}">
-            🌍 追蹤世界動向
+            🌍 世界動向
           </button>`
         : (safeProfileUrl
-            ? `<a class="fp-btn fp-btn-sm fp-focusable" tabindex="0" href="${escapeHtml(safeProfileUrl)}" target="_blank" rel="noopener noreferrer">👤 查看來源頁面</a>`
+            ? `<a class="fp-btn fp-btn-sm fp-focusable" tabindex="0" href="${escapeHtml(safeProfileUrl)}" target="_blank" rel="noopener noreferrer">👤 來源頁</a>`
             : '');
 
       const translateBtnHtml = !p.textZh
         ? `<button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="translate-post" data-post-id="${safePostId}">✨ 翻譯繁中</button>`
         : '';
 
+      const isSaved = this.bookmarks.has(p.id);
+      const bookmarkBtnHtml = `<button type="button" class="fp-btn fp-btn-sm fp-btn-bookmark ${isSaved ? 'is-bookmarked' : ''} fp-focusable" tabindex="0" data-fp-action="toggle-bookmark" data-post-id="${safePostId}" title="收藏此情報">${isSaved ? '⭐ 已收藏' : '☆ 收藏'}</button>`;
+      const copyBtnHtml = `<button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="copy-post-summary" data-post-id="${safePostId}" title="複製繁中摘要與連結分享">📋 複製</button>`;
+
       const safePostUrl = sanitizeHttpUrl(p.url);
       const extLinkHtml = safePostUrl
-        ? `<a class="fp-btn fp-btn-sm fp-focusable" tabindex="0" href="${escapeHtml(safePostUrl)}" target="_blank" rel="noopener noreferrer">↗ 原貼文</a>`
+        ? `<a class="fp-btn fp-btn-sm fp-focusable" tabindex="0" href="${escapeHtml(safePostUrl)}" target="_blank" rel="noopener noreferrer">↗ 原文</a>`
         : '';
+
+      // 若論壇平台標籤已帶國旗 Emoji，語系標籤不重複印同一面國旗
+      const platHasFlag = /[\u{1F1E6}-\u{1F1FF}]{2}/u.test(p.platformLabel || '');
+      const cm = CATEGORY_META[p.category] || CATEGORY_META.general;
+      const platFilterVal = (p.platform === 'news' || p.platform === 'reddit') ? 'media' : p.platform;
 
       return `
         <article class="fp-post-card" data-post-id="${safePostId}">
           <div class="fp-post-header">
             ${avatarHtml}
             <div class="fp-author-meta">
-              <div class="fp-author-name-row">
+              <div class="fp-author-top-line">
                 <span class="fp-author-name" title="${escapeHtml(p.author.name)}">${escapeHtml(p.author.name)}</span>
-                <span class="fp-platform-badge ${p.platformCss}">${p.platformIcon} ${escapeHtml(p.platformLabel)}</span>
-                <span class="fp-lang-badge">${p.flag} ${escapeHtml(p.langLabel)}</span>
-                ${(() => { const cm = CATEGORY_META[p.category] || CATEGORY_META.general; return `<span class="fp-cat-badge ${cm.css}">${cm.icon} ${escapeHtml(cm.label)}</span>`; })()}
+                <span class="fp-post-time" title="台灣時間 ${escapeHtml(formatTaiwanDateTime(p.timestampMs))}">${escapeHtml(formatRelativeTime(p.timestampMs))}</span>
               </div>
-              <div class="fp-post-submeta">
-                ${p.author.handle ? `<span class="fp-author-handle">@${escapeHtml(p.author.handle.replace(/^@/, ''))}</span><span>‧</span>` : ''}
-                <span title="台灣時間 ${escapeHtml(formatTaiwanDateTime(p.timestampMs))}">${escapeHtml(formatRelativeTime(p.timestampMs))} (${escapeHtml(formatTaiwanDateTime(p.timestampMs))})</span>
+              <div class="fp-author-badges-row">
+                <button type="button" class="fp-platform-badge is-clickable ${p.platformCss}" data-fp-action="filter-platform" data-val="${escapeHtml(platFilterVal)}" title="篩選此來源平台">${p.platformIcon ? p.platformIcon + ' ' : ''}${escapeHtml(p.platformLabel)}</button>
+                <button type="button" class="fp-lang-badge is-clickable" data-fp-action="filter-lang" data-val="${escapeHtml(p.langGroup)}" title="篩選此語系旅人">${platHasFlag ? '' : (p.flag + ' ')}${escapeHtml(p.langLabel)}</button>
+                <button type="button" class="fp-cat-badge is-clickable ${cm.css}" data-fp-action="filter-category" data-val="${escapeHtml(p.category)}" title="篩選此旅遊主題">${cm.icon} ${escapeHtml(cm.label)}</button>
               </div>
             </div>
           </div>
@@ -4826,8 +5669,10 @@
           ${photosHtml}
 
           <div class="fp-post-body">
+            ${titleHtml}
             ${zhBlockHtml}
             ${origBlockHtml}
+            ${expandBtnHtml}
           </div>
 
           ${metricsArr.length > 0 ? `<div class="fp-post-metrics">${metricsArr.map((m) => `<span>${escapeHtml(m)}</span>`).join('')}</div>` : ''}
@@ -4835,6 +5680,8 @@
           <div class="fp-post-footer">
             ${trackBtnHtml}
             ${translateBtnHtml}
+            ${bookmarkBtnHtml}
+            ${copyBtnHtml}
             ${extLinkHtml}
           </div>
         </article>
@@ -4940,33 +5787,37 @@
         <div class="fp-phase-stats">
           <div class="fp-phase-card phase-before">
             <div class="fp-phase-title">🔵 來台前行蹤</div>
-            <div class="fp-phase-count" style="color:#38bdf8;">${data.phaseCounts.before} 站</div>
+            <div class="fp-phase-count is-before">${data.phaseCounts.before} 站</div>
           </div>
           <div class="fp-phase-card phase-taiwan">
             <div class="fp-phase-title">🟠 台灣境內足跡</div>
-            <div class="fp-phase-count" style="color:#fb923c;">${data.phaseCounts.taiwan} 站</div>
+            <div class="fp-phase-count is-taiwan">${data.phaseCounts.taiwan} 站</div>
           </div>
           <div class="fp-phase-card phase-after">
             <div class="fp-phase-title">🟢 離台後去向</div>
-            <div class="fp-phase-count" style="color:#34d399;">${data.phaseCounts.after} 站</div>
+            <div class="fp-phase-count is-after">${data.phaseCounts.after} 站</div>
           </div>
         </div>
 
-        <div class="fp-author-map-box">
-          <div id="fpAuthorLeafletMap" class="fp-leaflet-map" aria-label="旅人全球大圓航跡地圖"></div>
-          <div class="fp-map-legend">
-            <span class="fp-legend-item"><span class="fp-legend-line" style="border-top-color:#38bdf8;"></span>來台前</span>
-            <span class="fp-legend-item"><span class="fp-legend-line" style="border-top-color:#fb923c;border-top-style:solid;"></span>台灣境內</span>
-            <span class="fp-legend-item"><span class="fp-legend-line" style="border-top-color:#34d399;border-top-style:dotted;"></span>離台後</span>
+        <div class="fp-author-split">
+          <div class="fp-author-map-box">
+            <div id="fpAuthorLeafletMap" class="fp-leaflet-map" aria-label="旅人全球大圓航跡地圖"></div>
+            <div class="fp-map-legend">
+              <span class="fp-legend-item"><span class="fp-legend-line" style="border-top-color:#38bdf8;"></span>來台前</span>
+              <span class="fp-legend-item"><span class="fp-legend-line" style="border-top-color:#fb923c;border-top-style:solid;"></span>台灣境內</span>
+              <span class="fp-legend-item"><span class="fp-legend-line" style="border-top-color:#34d399;border-top-style:dotted;"></span>離台後</span>
+            </div>
+          </div>
+
+          <div class="fp-author-timeline-col">
+            <div class="fp-author-subtabs">
+              <button type="button" id="fpAuthorTabTimeline" class="fp-pill active fp-focusable" tabindex="0" data-fp-action="author-subtab" data-tab="timeline">🧭 三階段航跡時間軸 (${data.stops.length})</button>
+              <button type="button" id="fpAuthorTabAll" class="fp-pill fp-focusable" tabindex="0" data-fp-action="author-subtab" data-tab="all">📝 完整近期公開貼文 (${data.allPosts.length})</button>
+            </div>
+
+            <div id="fpAuthorTimelineContainer" class="fp-timeline-list"></div>
           </div>
         </div>
-
-        <div class="fp-author-subtabs">
-          <button type="button" id="fpAuthorTabTimeline" class="fp-pill active fp-focusable" tabindex="0" data-fp-action="author-subtab" data-tab="timeline">🧭 三階段航跡時間軸 (${data.stops.length})</button>
-          <button type="button" id="fpAuthorTabAll" class="fp-pill fp-focusable" tabindex="0" data-fp-action="author-subtab" data-tab="all">📝 完整近期公開貼文 (${data.allPosts.length})</button>
-        </div>
-
-        <div id="fpAuthorTimelineContainer" class="fp-timeline-list"></div>
       `;
 
       this._renderAuthorTimelineArea();
@@ -4994,8 +5845,11 @@
           zoom: 3,
           minZoom: 2,
           maxZoom: 15,
-          worldCopyJump: true
+          worldCopyJump: true,
+          scrollWheelZoom: false
         });
+        this.authorMap.on('focus click', () => { try { this.authorMap.scrollWheelZoom.enable(); } catch (_) {} });
+        this.authorMap.on('mouseout', () => { try { this.authorMap.scrollWheelZoom.disable(); } catch (_) {} });
         this.authorTileLayer = this._createTileLayer(L, this._getCurrentTheme()).addTo(this.authorMap);
         this.authorOverlayLayer = L.layerGroup().addTo(this.authorMap);
 
@@ -5135,7 +5989,7 @@
                 </div>
               ` : ''}
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
-                ${!st.textZh ? `<button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="translate-inline" data-target-id="${trBoxId}" data-src-lang="${escapeHtml(st.lang)}" data-raw-text="${escapeHtml(st.text)}">✨ 即時翻譯繁中</button>` : ''}
+                ${!st.textZh ? `<button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="translate-inline" data-target-id="${trBoxId}" data-src-lang="${escapeHtml(st.lang)}" data-raw-text="${escapeHtml(st.text)}" onclick="event.stopPropagation()">✨ 即時翻譯繁中</button>` : ''}
                 ${st.url ? `<a class="fp-btn fp-btn-sm fp-focusable" tabindex="0" href="${escapeHtml(st.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">↗ 原貼文</a>` : ''}
               </div>
             </article>
@@ -5327,12 +6181,14 @@
     }
 
     async _hydrateSpotAsyncPanels(spot) {
+      const token = ++this._activeSpotModalToken;
       const byok = loadByokKeys();
       const [weatherRes, wikiRes, googleRes] = await Promise.allSettled([
         fetchSpotWeather(spot),
         fetchSpotWikimediaAndGuide(spot),
         fetchSpotGoogleReviews(spot, byok.googlePlacesKey)
       ]);
+      if (token !== this._activeSpotModalToken) return;
 
       // 天氣
       const wBox = document.getElementById('fpSpotWeatherBox');
@@ -5552,7 +6408,7 @@
               <span>🇰🇷 Naver Blog API Client ID / Secret（選填）</span>
               <span class="fp-status-pill ${keys.naverClientId && keys.naverClientSecret ? 'is-on' : 'is-off'}">${keys.naverClientId && keys.naverClientSecret ? '● 已啟用' : '○ 未設定'}</span>
             </label>
-            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
+            <div class="fp-naver-grid">
               <input type="text" id="fpKeyNaverId" class="fp-input fp-focusable" tabindex="0" autocomplete="off"
                 value="${escapeHtml(keys.naverClientId)}" placeholder="Naver Client ID" />
               <input type="password" id="fpKeyNaverSecret" class="fp-input fp-focusable" tabindex="0" autocomplete="off"
@@ -5571,6 +6427,22 @@
       this._openModal('fpByokModal');
     }
 
+    _refreshByokStatusPills(keys) {
+      const modal = document.getElementById('fpByokModal');
+      if (!modal) return;
+      const pills = modal.querySelectorAll('.fp-form-label .fp-status-pill');
+      const flags = [
+        Boolean(keys.googlePlacesKey),
+        Boolean(keys.deeplKey),
+        Boolean(keys.naverClientId && keys.naverClientSecret)
+      ];
+      pills.forEach((pill, i) => {
+        if (i >= flags.length) return;
+        pill.className = `fp-status-pill ${flags[i] ? 'is-on' : 'is-off'}`;
+        pill.textContent = flags[i] ? '● 已啟用' : '○ 未設定';
+      });
+    }
+
     _handleSaveByok() {
       const keys = {
         googlePlacesKey: document.getElementById('fpKeyGooglePlaces')?.value || '',
@@ -5579,16 +6451,21 @@
         naverClientSecret: document.getElementById('fpKeyNaverSecret')?.value || ''
       };
       saveByokKeys(keys);
+      this._refreshByokStatusPills(keys);
       this._renderOverviewTopCards();
       showToastMsg('已安全儲存進階 API 金鑰至本機瀏覽器', 'success');
-      this.openByokModal();
     }
 
     _handleClearByok() {
-      saveByokKeys({ googlePlacesKey: '', deeplKey: '', naverClientId: '', naverClientSecret: '' });
+      const emptyKeys = { googlePlacesKey: '', deeplKey: '', naverClientId: '', naverClientSecret: '' };
+      saveByokKeys(emptyKeys);
+      ['fpKeyGooglePlaces', 'fpKeyDeepl', 'fpKeyNaverId', 'fpKeyNaverSecret'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      this._refreshByokStatusPills(emptyKeys);
       this._renderOverviewTopCards();
       showToastMsg('已清除全部本機儲存的 API 金鑰', 'info');
-      this.openByokModal();
     }
 
     async _handleRunOembed() {
@@ -5701,31 +6578,38 @@
         const keys = loadByokKeys();
         const hasGoogle = Boolean(keys.googlePlacesKey);
         const googleImportedCount = this.sourceStats.google || 0;
-        connectBar.innerHTML = `
-          <div class="fp-connect-info">
-            <div class="fp-connect-title">
-              <span>⭐ Google 地圖外國人最新評論 &amp; IG / Threads 主流社群串接說明</span>
-              <span class="fp-status-pill ${hasGoogle ? 'is-on' : 'is-off'}">${hasGoogle ? `● Google Places 已啟用${googleImportedCount > 0 ? `（已匯入 ${googleImportedCount} 則）` : ''}` : '○ Google Key 選配（每月 1,000 次免費）'}</span>
+        if (this.connectDismissed && !hasGoogle) {
+          connectBar.hidden = true;
+          connectBar.innerHTML = '';
+        } else {
+          connectBar.hidden = false;
+          connectBar.innerHTML = `
+            <div class="fp-connect-info">
+              <div class="fp-connect-title">
+                <span>⭐ Google 地圖外國人評論 ＆ IG／Threads 預覽</span>
+                <span class="fp-status-pill ${hasGoogle ? 'is-on' : 'is-off'}">${hasGoogle ? `● Google Places 已啟用${googleImportedCount > 0 ? `（${googleImportedCount} 則）` : ''}` : '○ 免費 Google Key 選配'}</span>
+              </div>
+              <div class="fp-connect-desc">
+                已自動收錄 8 國開放旅遊論壇、YouTube 實拍、Bluesky、Mastodon 與 Flickr；填入個人免費 Google Key 即可一鍵併入 Google 地圖評論，或免金鑰即時預覽 IG／Threads／TikTok 公開貼文。
+              </div>
             </div>
-            <div class="fp-connect-desc">
-              因 IG / Threads / FB 設有登入牆防護，系統預設以 100% 公開純旅遊社群（YouTube 旅台創作者、Bluesky、Mastodon 美食旅行標籤、Flickr 實拍、多國旅遊媒體）結合即時 TPE/TSA 航班與 5 國 Google 搜尋需求即時呈現；填入個人免費 Google Places API Key 即可一鍵把「Google 地圖最新外國人評論與照片」直接併入本站動態牆！
+            <div class="fp-connect-actions">
+              ${hasGoogle ? `
+                <button type="button" class="fp-btn fp-btn-sm fp-btn-primary fp-focusable" tabindex="0" data-fp-action="import-google-reviews" ${this.googleImporting ? 'disabled' : ''}>
+                  ${this.googleImporting ? '⏳ 匯入中...' : '⭐ 匯入五大景點 Google 評論'}
+                </button>
+              ` : `
+                <button type="button" class="fp-btn fp-btn-sm fp-btn-warm fp-focusable" tabindex="0" data-fp-action="open-byok">
+                  🔑 設定 Google Key
+                </button>
+              `}
+              <button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="open-byok">
+                🔗 預覽 IG／Threads
+              </button>
+              ${!hasGoogle ? `<button type="button" class="fp-connect-dismiss fp-focusable" tabindex="0" data-fp-action="dismiss-connect-bar" aria-label="收合此提示" title="收合此提示（隨時可由上方「進階串接」開啟）">&times;</button>` : ''}
             </div>
-          </div>
-          <div class="fp-connect-actions">
-            ${hasGoogle ? `
-              <button type="button" class="fp-btn fp-btn-primary fp-focusable" tabindex="0" data-fp-action="import-google-reviews" ${this.googleImporting ? 'disabled' : ''}>
-                ${this.googleImporting ? '⏳ 正在匯入 Google 最新評論...' : '⭐ 一鍵匯入五大熱門景點 Google 評論'}
-              </button>
-            ` : `
-              <button type="button" class="fp-btn fp-btn-warm fp-focusable" tabindex="0" data-fp-action="open-byok">
-                🔑 設定免費 Google Places Key
-              </button>
-            `}
-            <button type="button" class="fp-btn fp-focusable" tabindex="0" data-fp-action="open-byok">
-              🔗 預覽 IG / Threads / TikTok 貼文
-            </button>
-          </div>
-        `;
+          `;
+        }
       }
     }
 
@@ -5745,27 +6629,28 @@
       try {
         const tasks = targetIds.map((sid) => {
           const sp = SPOTS_BY_ID.get(sid);
-          return sp ? fetchGooglePlaceReviews(sp, keys.googlePlacesKey).then((res) => ({ sp, res })) : Promise.resolve(null);
+          return sp ? fetchSpotGoogleReviews(sp, keys.googlePlacesKey).then((res) => ({ sp, res })) : Promise.resolve(null);
         });
         const settled = await Promise.allSettled(tasks);
         for (let i = 0; i < settled.length; i++) {
           const r = settled[i];
-          if (r.status !== 'fulfilled' || !r.value || !r.value.res || r.value.res.error) continue;
+          if (r.status !== 'fulfilled' || !r.value || !r.value.res || r.value.res.error || r.value.res.needsKey) continue;
           const { sp, res } = r.value;
           const photos = (res.photos || []).slice(0, 2).map((u) => ({ url: u, thumb: u, alt: `${sp.name} Google 地圖實拍` }));
           const reviews = res.reviews || [];
           for (let j = 0; j < reviews.length; j++) {
             const rv = reviews[j];
-            const origText = rv.orig || rv.zh || '';
+            const origText = rv.text || rv.orig || rv.textZh || rv.zh || '';
+            const zhText = rv.textZh || rv.zh || '';
             if (!origText) continue;
             const norm = normalizePost({
-              id: `gmaps_${sp.id}_${j}_${hashString(rv.author + origText.slice(0, 30))}`,
+              id: `gmaps_${sp.id}_${j}_${simpleHash((rv.author || '') + origText.slice(0, 30))}`,
               source: 'google',
               url: res.mapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(sp.googleQuery || sp.name)}`,
               createdAt: rv.publishTime || new Date(Date.now() - j * 3600 * 1000).toISOString(),
               lang: rv.lang || 'auto',
               text: `${rv.rating ? `⭐ ${rv.rating}/5 ｜ ` : ''}${origText}`,
-              translatedText: rv.zh ? `${rv.rating ? `⭐ ${rv.rating}/5 ｜ ` : ''}${rv.zh}` : '',
+              translatedText: zhText ? `${rv.rating ? `⭐ ${rv.rating}/5 ｜ ` : ''}${zhText}` : '',
               images: j === 0 ? photos : [],
               spots: [sp.id],
               category: sp.id === 'yongkang-street' || sp.id === 'raohe-night-market' ? 'food' : 'scenic',
@@ -5890,6 +6775,7 @@
               <div class="fp-north-map-wrapper">
                 <div id="fpNorthStationMap" class="fp-leaflet-map" aria-label="北部大眾運輸車站外籍頻率地圖"></div>
                 <div class="fp-map-toolbar">
+                  <button type="button" id="fpBtnToggleNorthDrag" class="fp-map-tool-btn fp-map-drag-btn fp-focusable" tabindex="0" data-fp-action="toggle-north-map-drag">🔒 拖曳地圖</button>
                   <button type="button" class="fp-map-tool-btn fp-focusable" tabindex="0" data-fp-action="north-reset-map">🔄 重設北部視角</button>
                 </div>
                 <div class="fp-map-legend">
@@ -5938,7 +6824,10 @@
       }
 
       const mapTitle = document.getElementById('fpNorthMapTitle');
-      if (mapTitle) mapTitle.textContent = `🗺️ 北部 16 大車站外籍頻率圖 ‧ ${activeCountryObj.flag} ${activeCountryObj.label} × ${activeSlotObj.short} (${resolvedSlotId})`;
+      if (mapTitle) {
+        const slotTxt = this.northSlot === 'now' ? `此刻即時 (${resolvedSlotId})` : activeSlotObj.short;
+        mapTitle.textContent = `🗺️ 北部 16 大車站外籍頻率圖 ‧ ${activeCountryObj.flag} ${activeCountryObj.label} × ${slotTxt}`;
+      }
 
       const listEl = document.getElementById('fpNorthStationList');
       if (listEl) {
@@ -6072,12 +6961,27 @@
       try {
         const L = typeof global.ensureLeafletLoaded === 'function' ? await global.ensureLeafletLoaded() : global.L;
         if (!L) return;
+        const isTouchCoarse = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        this.northMapInteractive = !isTouchCoarse;
         this.northMap = L.map(el, {
           center: [25.065, 121.48],
           zoom: 11,
           minZoom: 9,
-          maxZoom: 16
+          maxZoom: 16,
+          scrollWheelZoom: false,
+          dragging: !isTouchCoarse
         });
+        this.northMap.on('focus click', () => {
+          if (!isTouchCoarse && this.northMap) this.northMap.scrollWheelZoom.enable();
+        });
+        this.northMap.on('mouseout', () => {
+          if (!isTouchCoarse && this.northMap) this.northMap.scrollWheelZoom.disable();
+        });
+        const dragBtn = document.getElementById('fpBtnToggleNorthDrag');
+        if (dragBtn) {
+          dragBtn.hidden = !isTouchCoarse;
+          dragBtn.classList.toggle('active', this.northMapInteractive);
+        }
         this.northTileLayer = this._createTileLayer(L, this._getCurrentTheme()).addTo(this.northMap);
         this.northOverlayLayer = L.layerGroup().addTo(this.northMap);
         this._renderNorthView();
@@ -6121,6 +7025,15 @@
         mk.on('click', () => {
           this.selectedStationId = st.id;
           this._renderNorthView();
+          const drawer = document.getElementById('fpNorthStationDrawer');
+          if (drawer) {
+            drawer.classList.remove('is-flash');
+            void drawer.offsetWidth;
+            drawer.classList.add('is-flash');
+            if (window.innerWidth <= 1160) {
+              setTimeout(() => drawer.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+            }
+          }
         });
         mk.addTo(this.northOverlayLayer);
       }
@@ -6178,6 +7091,19 @@
               `).join('')}
             </div>
           </div>
+          ${this.flightCountry !== 'all' ? (() => {
+            const curF = FLIGHT_COUNTRY_FILTERS.find((x) => x.id === this.flightCountry) || { flag: '🌏', label: this.flightCountry };
+            return `
+              <div class="fp-cross-jump-bar">
+                <span>🎯 已鎖定 ${curF.flag} ${escapeHtml(curF.label)} 航班（入境 ${filteredIn.length} 班 ／ 出境 ${filteredOut.length} 班）：</span>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="fp-btn fp-btn-sm fp-btn-primary fp-focusable" tabindex="0" data-fp-action="flight-jump-north">🚇 看該國北部 16 站動向 →</button>
+                  <button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="flight-jump-posts">💬 看該國在台最新動態 →</button>
+                  <button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="flight-country" data-val="all">✕ 看全部國家</button>
+                </div>
+              </div>
+            `;
+          })() : ''}
         </div>
 
         <section class="fp-surge-grid" aria-label="機場聯外大眾運輸車站湧入預測">
@@ -6286,9 +7212,26 @@
         if (this.foodCountry !== 'all' && !(z.countries || []).includes(this.foodCountry)) return false;
         return true;
       });
-      const foodPosts = this.posts
+      const countryLangMap = { JP: ['ja'], KR: ['ko'], HK: ['zh'], US: ['en', 'eu'], SEA: ['th', 'vi', 'id', 'en'] };
+      const allFoodPosts = this.posts
         .filter((p) => p.category === 'food')
         .sort((a, b) => b.timestampMs - a.timestampMs);
+      const foodPosts = allFoodPosts.filter((p) => {
+        if (this.foodRegion === 'north' && p.spots.length > 0 && !p.spots.some((s) => s.region === 'north')) return false;
+        if (this.foodRegion === 'central_south' && !p.spots.some((s) => s.region === 'central' || s.region === 'south')) return false;
+        if (this.foodCountry !== 'all') {
+          const allowed = countryLangMap[this.foodCountry] || [];
+          const hitLang = allowed.includes(p.langGroup);
+          const hitForum = (this.foodCountry === 'HK' && p.forumCountry === 'HK') ||
+            (this.foodCountry === 'SEA' && ['TH', 'VN', 'SGMY', 'IDPH'].includes(p.forumCountry));
+          if (!hitLang && !hitForum) return false;
+        }
+        return true;
+      });
+      const displayedFoodPosts = foodPosts.length > 0 ? foodPosts : allFoodPosts;
+      const foodFilterNotice = foodPosts.length === 0 && (this.foodRegion !== 'all' || this.foodCountry !== 'all')
+        ? '（此篩選條件暫無精準相符貼文，以下顯示全台最新飲食動態）'
+        : '';
 
       const cOpts = [
         { id: 'all', label: '🌐 全部國家口味' },
@@ -6304,7 +7247,7 @@
           <div class="fp-subview-banner-top">
             <div>
               <div class="fp-subview-heading">🍜 外國人在台飲食與夜市即時情報（12 大美食聚落 × 最新實拍評論）</div>
-              <div class="fp-subview-desc">整合北部 10 大美食夜市與中南指標食圈，涵蓋各國必吃榜、最近捷運/台鐵步行時間、一鍵直達 Google 地圖／IG／Threads／Naver／Tabelog 美食評價與本站最新外國人美食實拍。</div>
+              <div class="fp-subview-desc">整合北部 11 大美食夜市與中南部指標食圈，涵蓋各國必吃榜、最近捷運／台鐵步行時間、一鍵直達 Google 地圖／IG／Naver／Tabelog 美食評價與本站最新外國人美食實拍。</div>
             </div>
           </div>
           <div class="fp-filter-row">
@@ -6361,12 +7304,12 @@
         </section>
 
         <div class="fp-section-heading-row">
-          <div class="fp-feed-title">📸 最新外國人在台飲食實拍與評論（依最新時間排序 ‧ ${foodPosts.length} 則）</div>
-          <div class="fp-panel-sub">點擊「✨ 翻譯繁中」或「🌍 追蹤世界動向」深入探索</div>
+          <div class="fp-feed-title">📸 最新外國人在台飲食實拍與評論（依最新時間排序 ‧ ${displayedFoodPosts.length} 則）</div>
+          <div class="fp-panel-sub">${escapeHtml(foodFilterNotice || '上方區域／客源篩選已同步聯動本區動態牆')}</div>
         </div>
         <div class="fp-feed-grid">
-          ${foodPosts.length > 0
-            ? foodPosts.slice(0, 18).map((p) => this._renderPostCardHtml(p)).join('')
+          ${displayedFoodPosts.length > 0
+            ? displayedFoodPosts.slice(0, 18).map((p) => this._renderPostCardHtml(p)).join('')
             : '<div class="fp-honest-note">目前公開動態牆尚無分類為飲食之近期貼文，請點擊「🔄 即時更新」或開啟上方 Google 地圖／IG 美食評論。</div>'
           }
         </div>
@@ -6383,9 +7326,26 @@
         if (this.stayCountry !== 'all' && !(z.countries || []).includes(this.stayCountry)) return false;
         return true;
       });
-      const stayPosts = this.posts
+      const stayLangMap = { JP: ['ja'], KR: ['ko'], HK: ['zh'], US: ['en', 'eu'], SEA: ['th', 'vi', 'id', 'en'] };
+      const allStayPosts = this.posts
         .filter((p) => p.category === 'stay')
         .sort((a, b) => b.timestampMs - a.timestampMs);
+      const stayPosts = allStayPosts.filter((p) => {
+        if (this.stayRegion === 'north' && p.spots.length > 0 && !p.spots.some((s) => s.region === 'north')) return false;
+        if (this.stayRegion === 'central_south' && !p.spots.some((s) => s.region === 'central' || s.region === 'south')) return false;
+        if (this.stayCountry !== 'all') {
+          const allowed = stayLangMap[this.stayCountry] || [];
+          const hitLang = allowed.includes(p.langGroup);
+          const hitForum = (this.stayCountry === 'HK' && p.forumCountry === 'HK') ||
+            (this.stayCountry === 'SEA' && ['TH', 'VN', 'SGMY', 'IDPH'].includes(p.forumCountry));
+          if (!hitLang && !hitForum) return false;
+        }
+        return true;
+      });
+      const displayedStayPosts = stayPosts.length > 0 ? stayPosts : allStayPosts;
+      const stayFilterNotice = stayPosts.length === 0 && (this.stayRegion !== 'all' || this.stayCountry !== 'all')
+        ? '（此篩選條件暫無精準相符貼文，以下顯示全台最新住宿相關動態）'
+        : '';
 
       const staySuggestChips = [];
       (this.intel.searchDemand.googleSuggest || []).forEach((g) => {
@@ -6435,9 +7395,9 @@
             <div class="fp-panel-title" style="margin-bottom:8px;">🔍 各國旅客此刻在 Google 搜尋的台灣住宿熱詞</div>
             <div class="fp-suggest-chips">
               ${staySuggestChips.map((sc) => `
-                <button type="button" class="fp-suggest-chip-btn fp-focusable" tabindex="0" data-fp-action="search-term-jump" data-term="${escapeHtml(sc.term)}">
+                <button type="button" class="fp-suggest-chip-btn fp-focusable" tabindex="0" data-fp-action="search-term-jump" data-term="${escapeHtml(sc.term)}" data-zh="${escapeHtml(sc.zh || '')}" data-cat="stay">
                   <span>${escapeHtml(sc.flag)} ${escapeHtml(sc.term)}</span>
-                  ${sc.zh ? `<span style="color:var(--fp-accent);font-size:0.72rem;">(${escapeHtml(sc.zh)})</span>` : ''}
+                  ${sc.zh ? `<span class="fp-suggest-chip-zh">(${escapeHtml(sc.zh)})</span>` : ''}
                 </button>
               `).join('')}
             </div>
@@ -6479,12 +7439,12 @@
         </section>
 
         <div class="fp-section-heading-row">
-          <div class="fp-feed-title">📸 最新外國人在台住宿相關評論與動態（依最新時間排序 ‧ ${stayPosts.length} 則）</div>
-          <div class="fp-panel-sub">涵蓋飯店開箱、住宿區域選擇與溫泉民宿體驗</div>
+          <div class="fp-feed-title">📸 最新外國人在台住宿相關評論與動態（依最新時間排序 ‧ ${displayedStayPosts.length} 則）</div>
+          <div class="fp-panel-sub">${escapeHtml(stayFilterNotice || '涵蓋飯店開箱、住宿區域選擇與溫泉民宿體驗')}</div>
         </div>
         <div class="fp-feed-grid">
-          ${stayPosts.length > 0
-            ? stayPosts.slice(0, 12).map((p) => this._renderPostCardHtml(p)).join('')
+          ${displayedStayPosts.length > 0
+            ? displayedStayPosts.slice(0, 12).map((p) => this._renderPostCardHtml(p)).join('')
             : '<div class="fp-honest-note">近期公開社群中明確提及住宿的貼文較少，您可直接點擊上方 12 大熱區的 Google 地圖／Booking／Agoda／TripAdvisor 連結檢視最新外國住客評價。</div>'
           }
         </div>
@@ -6568,7 +7528,7 @@
                         <div class="fp-suggest-actions">
                           <span class="fp-cat-badge ${catMeta.css}">${catMeta.icon} ${escapeHtml(catMeta.label)}</span>
                           <div style="display:flex;gap:5px;">
-                            <button type="button" class="fp-zone-link fp-focusable" tabindex="0" data-fp-action="search-term-jump" data-term="${escapeHtml(it.term)}">站內查</button>
+                            <button type="button" class="fp-zone-link fp-focusable" tabindex="0" data-fp-action="search-term-jump" data-term="${escapeHtml(it.term)}" data-zh="${escapeHtml(it.zh || '')}" data-cat="${escapeHtml(it.category || '')}">站內查</button>
                             <a class="fp-zone-link" href="${escapeHtml(gTrendUrl)}" target="_blank" rel="noopener noreferrer">📈 Trends</a>
                           </div>
                         </div>
@@ -6591,8 +7551,9 @@
             const gCls = w.growthPct > 2 ? 'is-up' : (w.growthPct < -2 ? 'is-down' : 'is-flat');
             const gSign = w.growthPct > 0 ? '+' : '';
             const pct = (n) => Math.round(((n || 0) / total) * 100);
+            const hasSpotMatch = TAIWAN_SPOTS_CATALOG.some((sp) => sp.name.includes(w.name) || w.name.includes(sp.name));
             return `
-              <article class="fp-wiki-trend-card">
+              <article class="fp-wiki-trend-card ${hasSpotMatch ? 'is-clickable fp-focusable' : ''}" ${hasSpotMatch ? `tabindex="0" data-fp-action="open-spot-by-name" data-spot-name="${escapeHtml(w.name)}" title="點擊開啟景點深度資訊與 4K 實況"` : ''}>
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                   <div style="display:flex;align-items:center;gap:7px;">
                     <span class="fp-rank-num ${idx < 3 ? 'is-top' : ''}">${idx + 1}</span>
@@ -6601,9 +7562,9 @@
                   </div>
                   <span class="fp-growth-badge ${gCls}">${gSign}${w.growthPct}% (7日)</span>
                 </div>
-                <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--text-muted);">
+                <div class="fp-wiki-meta-row">
                   <span>近 7 日五語總覽量：<strong style="color:var(--text-main);font-family:var(--font-mono);">${w.views7d.toLocaleString()}</strong> 次</span>
-                  <span>🇯🇵${w.byLang.ja} 🇰🇷${w.byLang.ko} 🇺🇸${w.byLang.en} 🇹🇭${w.byLang.th} 🇻🇳${w.byLang.vi}</span>
+                  <span class="fp-wiki-langs">🇯🇵${w.byLang.ja} 🇰🇷${w.byLang.ko} 🇺🇸${w.byLang.en} 🇹🇭${w.byLang.th} 🇻🇳${w.byLang.vi}</span>
                 </div>
                 <div class="fp-stacked-bar" title="日/韓/英/泰/越 瀏覽佔比">
                   <span class="fp-stack-seg fp-stack-ja" style="width:${pct(w.byLang.ja)}%;"></span>
@@ -6634,15 +7595,46 @@
             <tbody>
               ${forecastRows.map((row) => `
                 <tr>
-                  <td style="font-family:var(--font-mono);font-weight:800;color:var(--fp-accent);white-space:nowrap;">${escapeHtml(row.window)}</td>
-                  <td style="font-weight:700;color:var(--text-main);">${escapeHtml(row.signal)}</td>
-                  <td>${escapeHtml(row.prediction)}</td>
-                  <td><div class="fp-zone-tags">${(row.targets || []).map((t) => `<span class="fp-zone-tag">📍 ${escapeHtml(t)}</span>`).join('')}</div></td>
+                  <td data-label="預測時窗" style="font-family:var(--font-mono);font-weight:800;color:var(--fp-accent);white-space:nowrap;">${escapeHtml(row.window)}</td>
+                  <td data-label="即時觸發訊號" style="font-weight:700;color:var(--text-main);">${escapeHtml(row.signal)}</td>
+                  <td data-label="預估外籍人流變化">${escapeHtml(row.prediction)}</td>
+                  <td data-label="重點影響車站／商圈"><div class="fp-zone-tags">${(row.targets || []).map((t) => `<button type="button" class="fp-zone-tag is-clickable fp-focusable" tabindex="0" data-fp-action="jump-north-station" data-station-hint="${escapeHtml(t)}">📍 ${escapeHtml(t)}</button>`).join('')}</div></td>
                 </tr>
               `).join('')}
             </tbody>
           </table>
         </div>
+
+        <div class="fp-section-heading-row" id="fpForumDirSection" style="margin-top:22px;">
+          <div class="fp-feed-title">💬 各國當地熱門旅遊論壇 ＆ 在地遊記直達總覽</div>
+          <div class="fp-panel-sub">開放 RSS 站台（note.com、はてな、FlyAgain、VnExpress、TaiwanObsessed 等）已自動即時收錄；附設 Cloudflare／登入防護之熱門討論區（LIHKG、Pantip、4travel、DCInside、Reddit、TripAdvisor）提供一鍵直達查看最新原帖</div>
+        </div>
+        <section class="fp-forum-dir-grid">
+          ${(this.regionalForums || FALLBACK_REGIONAL_FORUMS).map((rf) => {
+            const liveCnt = this.posts.filter((p) => p.platform === 'forum' && p.forumCountry === rf.countryCode).length;
+            return `
+              <article class="fp-forum-dir-card">
+                <div class="fp-forum-dir-head">
+                  <div style="display:flex;align-items:center;gap:7px;">
+                    <span style="font-size:1.2rem;">${escapeHtml(rf.flag)}</span>
+                    <strong>${escapeHtml(rf.countryName)}</strong>
+                  </div>
+                  ${liveCnt > 0 ? `<button type="button" class="fp-btn fp-btn-sm fp-btn-primary fp-focusable" tabindex="0" data-fp-action="filter-forum-country" data-val="${escapeHtml(rf.countryCode)}">看站內 ${liveCnt} 則 →</button>` : '<span class="fp-zone-tag">外部直達</span>'}
+                </div>
+                <div class="fp-forum-dir-live">
+                  <span>● 已即時收錄：</span>${escapeHtml((rf.liveFeeds || []).join('、'))}
+                </div>
+                <div class="fp-forum-dir-links">
+                  ${(rf.explorerLinks || []).map((lk) => `
+                    <a class="fp-zone-link ${lk.live ? 'is-live' : ''}" href="${escapeHtml(sanitizeHttpUrl(lk.url))}" target="_blank" rel="noopener noreferrer">
+                      ${lk.live ? '🟢' : '↗'} ${escapeHtml(lk.label)}
+                    </a>
+                  `).join('')}
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </section>
       `;
     }
   }

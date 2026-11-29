@@ -1992,10 +1992,11 @@ async function fetchGoogleSuggestAll(opts = {}) {
         const seedNorm = job.seed.trim().toLowerCase();
         const picked = [];
         const seen = new Set();
+        const NON_TW_HOMONYM_RE = /(ลพบุรี|ชลบุรี|พัทยา|เชียงใหม่|ภูเก็ต|\blopburi\b|\bpattaya\b)/i;
         for (const s of rawSuggestions) {
           const clean = String(s || '').trim();
           const low = clean.toLowerCase();
-          if (!clean || low === seedNorm || seen.has(low)) continue;
+          if (!clean || low === seedNorm || seen.has(low) || NON_TW_HOMONYM_RE.test(clean)) continue;
           seen.add(low);
           picked.push(clean);
           if (picked.length >= 4) break;

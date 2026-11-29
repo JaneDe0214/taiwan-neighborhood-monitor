@@ -20,11 +20,11 @@ const OUTPUT_PATH = path.join(DATA_DIR, 'foreign-pulse.json');
 const TMP_PATH = `${OUTPUT_PATH}.tmp`;
 
 const FRESH_WINDOW_MS = 45 * 60 * 1000; // 45 分鐘防抖門檻
-const MAX_POSTS_TARGET = 120;
+const MAX_POSTS_TARGET = 136;
 const MAX_TEXT_CHARS = 420;
 const MAX_TRANSLATED_CHARS = 480;
-const PRE_TRANSLATE_LIMIT = 45;
-const TARGET_MAX_BYTES = 320 * 1024; // 含完整 intel 情報，維持在 ~220–320 KB 區間
+const PRE_TRANSLATE_LIMIT = 52;
+const TARGET_MAX_BYTES = 380 * 1024; // 含完整 intel 情報與各國論壇遊記，維持在 ~260–380 KB 區間
 
 function parseCliArgs(argv) {
   const args = new Set(argv.slice(2));
@@ -82,6 +82,8 @@ function slimPost(post) {
     id: String(post.id || ''),
     source: String(post.source || ''),
     sourceLabel: String(post.sourceLabel || ''),
+    ...(post.forumCountry ? { forumCountry: String(post.forumCountry) } : {}),
+    ...(post.forumSite ? { forumSite: trimStr(post.forumSite, 48) } : {}),
     url: String(post.url || ''),
     createdAt: String(post.createdAt || ''),
     lang: String(post.lang || 'en'),
@@ -214,6 +216,7 @@ function buildSlimSnapshotPayload(rawPayload) {
     },
     langBreakdown: rawPayload.langBreakdown,
     inboundBenchmark: rawPayload.inboundBenchmark,
+    ...(Array.isArray(rawPayload.regionalForums) ? { regionalForums: rawPayload.regionalForums } : {}),
     spots: baseSpots,
     flowCorridors: rawPayload.flowCorridors,
     posts: postsSubset,
