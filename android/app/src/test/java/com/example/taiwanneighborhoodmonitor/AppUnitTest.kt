@@ -497,4 +497,29 @@ class AppUnitTest {
         val denmarkMale = GentleVoiceSelector.VoiceCandidate("da-DK-Male-Jeppe", "da-DK", 400, false)
         assertEquals(0, GentleVoiceSelector.pickBestVoiceIndex(listOf(denmarkFemale, denmarkMale), "da-DK"))
     }
+
+    @Test
+    fun foreignPulseRouting_supportsExternalAssetsViewDeepLinkAndSocialDomains() {
+        val cssSpec = WebAssetRouting.assetContentSpec("foreign-pulse.css")
+        assertEquals("text/css", cssSpec.mimeType)
+        assertFalse(cssSpec.isBinary)
+
+        val jsSpec = WebAssetRouting.assetContentSpec("foreign-pulse.js")
+        assertEquals("application/javascript", jsSpec.mimeType)
+        assertFalse(jsSpec.isBinary)
+
+        assertEquals(
+            "https://appassets.androidplatform.net/index.html?view=tw_foreign",
+            WebAssetRouting.buildDeepLinkAppUrl("view=tw_foreign&evil=1")
+        )
+
+        assertTrue(WebAssetRouting.isNativeInterceptHost("public.api.bsky.app"))
+        assertTrue(WebAssetRouting.isNativeInterceptHost("mastodon.social"))
+        assertTrue(WebAssetRouting.isNativeInterceptHost("fedibird.com"))
+        assertTrue(WebAssetRouting.isNativeInterceptHost("www.flickr.com"))
+        assertTrue(WebAssetRouting.isNativeInterceptHost("translate.googleapis.com"))
+        assertTrue(WebAssetRouting.isNativeInterceptHost("api.mymemory.translated.net"))
+        assertTrue(WebAssetRouting.isNativeInterceptHost("commons.wikimedia.org"))
+        assertTrue(WebAssetRouting.isNativeInterceptHost("en.wikivoyage.org"))
+    }
 }

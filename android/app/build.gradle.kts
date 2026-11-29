@@ -45,7 +45,15 @@ kotlin {
 val repoRootDir = rootProject.projectDir.parentFile
 val syncWebAssets = tasks.register<Copy>("syncWebAssets") {
     from(repoRootDir) {
-        include("index.html", "manifest.json", "dpuLogo.jpg", "dpuLogo_icon.png", "favicon.png")
+        include(
+            "index.html",
+            "manifest.json",
+            "foreign-pulse.css",
+            "foreign-pulse.js",
+            "dpuLogo.jpg",
+            "dpuLogo_icon.png",
+            "favicon.png"
+        )
     }
     from(File(repoRootDir, "data")) {
         into("data")

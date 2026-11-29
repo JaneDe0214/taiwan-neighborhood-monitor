@@ -64,6 +64,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   </noscript>
+  <link rel="stylesheet" href="foreign-pulse.css">
 
   <!-- 雙埔生活 ‧ Obsidian Telemetry 主設計系統 -->
   <style>
@@ -11910,6 +11911,20 @@ html[data-theme="light"] .immersive-subtab-btn.active {
   color: #5b21b6 !important;
 }
 
+/* 台灣在地外國人動態 × 即時旅遊景點瀏覽器專屬全頁視圖切換 */
+body.mode-tw-foreign .top-nav-secondary,
+body.mode-tw-foreign .dashboard-container,
+body.mode-tw-foreign #btnToggleSidebar,
+body.mode-tw-foreign #btnCinemaMode {
+  display: none !important;
+}
+body.mode-tw-foreign #foreignPulseSection {
+  display: block;
+}
+#foreignPulseSection[hidden] {
+  display: none !important;
+}
+
 /* 中型螢幕與平板最佳化 (max-width: 1200px) */
 @media (max-width: 1200px) {
   .top-nav-primary {
@@ -11923,7 +11938,7 @@ html[data-theme="light"] .immersive-subtab-btn.active {
     max-width: 100%;
     box-sizing: border-box;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
   .domain-tab-btn {
     justify-content: center;
@@ -12901,7 +12916,7 @@ html[data-theme="light"] .wp-journey-pill.is-teleport {
         </div>
       </div>
 
-      <!-- 5 大核心領域切換膠囊 (清晰區隔日常通勤、台灣漫遊、世界之窗、自然療癒與專屬收藏) -->
+      <!-- 6 大核心領域切換膠囊 (清晰區隔日常通勤、台灣漫遊、國際旅人、世界之窗、自然療癒與專屬收藏) -->
       <nav id="domainSwitchBar" class="domain-switch-bar" aria-label="主領域切換">
         <button type="button" class="domain-tab-btn active" data-domain-tab="taiwan" onclick="window.monitorApp?.switchDomain('taiwan')" title="日常通勤與生活監控：附近、雙埔、青埔、新埔">
           <i class="fa-solid fa-house-signal"></i>
@@ -12910,6 +12925,10 @@ html[data-theme="light"] .wp-journey-pill.is-teleport {
         <button type="button" class="domain-tab-btn" data-domain-tab="tw_tour" onclick="window.monitorApp?.switchDomain('tw_tour')" title="台灣漫遊 12 大縣市專區：全台精選、台北市、新北市、桃園、宜蘭、台中、南投嘉義、台南、高雄、屏東墾丁、花蓮、台東">
           <i class="fa-solid fa-compass"></i>
           <span>台灣漫遊</span>
+        </button>
+        <button type="button" class="domain-tab-btn" data-domain-tab="tw_foreign" onclick="window.monitorApp?.switchDomain('tw_foreign')" title="台灣在地外國人動態 × 即時台灣旅遊景點資訊瀏覽器：多國社群打卡、照片原文翻譯與旅人世界動向">
+          <i class="fa-solid fa-earth-americas"></i>
+          <span>國際旅人</span>
         </button>
         <button type="button" class="domain-tab-btn" data-domain-tab="world" onclick="window.monitorApp?.switchDomain('world')" title="世界之窗各大洲 4K 實況：全球4K、日本、韓國、亞太、歐洲、美洲">
           <i class="fa-solid fa-earth-asia"></i>
@@ -13614,6 +13633,9 @@ html[data-theme="light"] .wp-journey-pill.is-teleport {
 
     </aside>
   </main>
+
+  <!-- 🌍 台灣在地外國人動態 × 即時台灣旅遊景點資訊瀏覽器 (獨立全頁視圖) -->
+  <section id="foreignPulseSection" class="fp-root-section" hidden aria-label="台灣在地外國人動態與即時旅遊景點資訊瀏覽器"></section>
 
   <!-- 🎬 劇院沉浸視窗模式：懸浮玻璃現場感知控制艙 (滑鼠閒置自動淡出，移動即喚醒) -->
   <div id="cinemaFloatingHud" class="cinema-floating-hud" style="display:none;" role="region" aria-label="劇院沉浸視窗懸浮控制列"></div>
@@ -55868,16 +55890,61 @@ class MonitorApp {
     }
   }
 
+  enterForeignPulseView() {
+    this.activeDomain = 'tw_foreign';
+    if (this.isCinemaMode) {
+      this.toggleCinemaMode(false);
+    }
+    if (this.playerEngine && typeof this.playerEngine.destroyAllPlayers === 'function') {
+      try { this.playerEngine.destroyAllPlayers(); } catch (_) {}
+    }
+    if (typeof document !== 'undefined') {
+      document.body.classList.add('mode-tw-foreign');
+      document.body.dataset.themeCenter = 'tw_foreign';
+      document.querySelectorAll('.domain-tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.domainTab === 'tw_foreign');
+      });
+      const fpSec = document.getElementById('foreignPulseSection');
+      if (fpSec) fpSec.hidden = false;
+    }
+    if (typeof window !== 'undefined' && window.ForeignPulseApp && typeof window.ForeignPulseApp.mount === 'function') {
+      window.ForeignPulseApp.mount();
+    } else if (typeof window !== 'undefined') {
+      window._pendingForeignPulseMount = true;
+    }
+    this.syncUrlQueryState();
+  }
+
+  exitForeignPulseView() {
+    if (typeof document !== 'undefined') {
+      document.body.classList.remove('mode-tw-foreign');
+      const fpSec = document.getElementById('foreignPulseSection');
+      if (fpSec) fpSec.hidden = true;
+    }
+    if (typeof window !== 'undefined' && window.ForeignPulseApp && typeof window.ForeignPulseApp.unmount === 'function') {
+      try { window.ForeignPulseApp.unmount(); } catch (_) {}
+    }
+  }
+
   switchDomain(domainId) {
+    if (domainId === 'tw_foreign') {
+      if (typeof window !== 'undefined' && typeof window.triggerHaptic === 'function') window.triggerHaptic();
+      this.enterForeignPulseView();
+      return;
+    }
     if (!['taiwan', 'tw_tour', 'world', 'nature', 'favorites'].includes(domainId)) return;
     if (typeof window !== 'undefined' && typeof window.triggerHaptic === 'function') window.triggerHaptic();
+    const wasForeign = typeof document !== 'undefined' && document.body.classList.contains('mode-tw-foreign');
+    if (wasForeign) {
+      this.exitForeignPulseView();
+    }
     if (!this._lastCenterByDomain) {
       this._lastCenterByDomain = { taiwan: 'dual', tw_tour: 'tourist', world: 'world', nature: 'polar', favorites: 'favorites' };
     }
     const fallbackMap = { taiwan: 'dual', tw_tour: 'tourist', world: 'world', nature: 'polar', favorites: 'favorites' };
     const targetCenter = this._lastCenterByDomain[domainId] || fallbackMap[domainId] || 'dual';
     this.syncDomainNavForCenter(targetCenter);
-    if (targetCenter !== this.currentCenterId) {
+    if (wasForeign || targetCenter !== this.currentCenterId) {
       this.switchCenter(targetCenter);
     }
   }
@@ -55961,8 +56028,10 @@ class MonitorApp {
     let bootQuery = '';
     let bootGrid = '';
     let bootCam = '';
+    let bootView = '';
     try {
       const sp = new URLSearchParams(window.location.search || '');
+      bootView = (sp.get('view') || '').trim();
       const qCenter = (sp.get('center') || '').trim();
       if (!importedWall && qCenter && (window.CAMERAS_DATA?.cameras?.[qCenter] || ['dual', 'nearby', 'favorites', 'world', 'scenic', 'daynight'].includes(qCenter))) {
         bootCenter = qCenter;
@@ -55982,7 +56051,13 @@ class MonitorApp {
       }
     } catch (_) {}
     this._suppressUrlSync = true;
-    await this.switchCenter(bootCenter);
+    if (!importedWall && bootView === 'tw_foreign') {
+      this.syncDomainNavForCenter(bootCenter);
+      this._suppressUrlSync = false;
+      this.enterForeignPulseView();
+    } else {
+      await this.switchCenter(bootCenter);
+    }
     const validBootGrid = bootGrid && ['grid-1', 'grid-4', 'grid-6', 'grid-9', 'grid-10', 'grid-12', 'grid-16', 'grid-all'].includes(bootGrid) ? bootGrid : '';
     if (validBootGrid && validBootGrid !== this.currentGridMode) {
       this.currentGridMode = validBootGrid;
@@ -56006,13 +56081,15 @@ class MonitorApp {
       if (sClr) sClr.classList.toggle('is-visible', true);
     }
     this._suppressUrlSync = false;
-    if (validBootGrid || bootTag || bootQuery) {
-      this.renderVideoMatrix();
-    } else {
-      this.syncUrlQueryState();
-    }
-    if (bootCam) {
-      setTimeout(() => this.scrollToCamera(bootCam), 160);
+    if (!importedWall && bootView !== 'tw_foreign') {
+      if (validBootGrid || bootTag || bootQuery) {
+        this.renderVideoMatrix();
+      } else {
+        this.syncUrlQueryState();
+      }
+      if (bootCam) {
+        setTimeout(() => this.scrollToCamera(bootCam), 160);
+      }
     }
 
     // 持久化還原與 ARIA 狀態同步：若使用者上次收合了側邊欄，自動套用收合狀態
@@ -57452,6 +57529,7 @@ class MonitorApp {
     const q = rawQuery.toLowerCase();
 
     const centerItems = [
+      { title: '開啟「台灣在地外國人動態 × 即時旅遊景點瀏覽器」', sub: '多國旅客打卡、照片原文繁中翻譯、熱門景點人潮與旅人世界動向航跡地圖 (foreign travel)', badge: '國際旅人', icon: 'fa-earth-americas', run: () => this.switchDomain('tw_foreign') },
       { title: '切換至「附近」生活圈', sub: 'GPS 自動距離排序鄰近監視器', badge: '區域中心', icon: 'fa-location-crosshairs', run: () => this.switchCenter('nearby') },
       { title: '切換至「雙埔」生活模式', sub: '青埔 × 新埔雙核心聯防與軌道走廊', badge: '區域中心', icon: 'fa-layer-group', run: () => this.switchCenter('dual') },
       { title: '切換至「青埔」高鐵特區', sub: '高鐵桃園站、A18/A19 與周邊路口', badge: '區域中心', icon: 'fa-building-user', run: () => this.switchCenter('qingpu') },
@@ -58169,7 +58247,7 @@ class MonitorApp {
     window.addEventListener('keydown', (e) => {
       // 全站無障礙焦點鎖定 (Focus Trap)：確保 Tab / Shift+Tab 在任何開啟中的 Modal 內循環不外逸
       if (e.key === 'Tab') {
-        const activeDialog = ['earthquakeModalOverlay', 'wallSyncModal', 'commandPaletteOverlay', 'cameraModal']
+        const activeDialog = ['earthquakeModalOverlay', 'wallSyncModal', 'commandPaletteOverlay', 'cameraModal', 'fpPhotoModal', 'fpByokModal', 'fpAuthorModal', 'fpSpotModal']
           .map(id => document.getElementById(id))
           .find(el => el && el.classList.contains('active'));
         if (activeDialog) {
@@ -58224,7 +58302,8 @@ class MonitorApp {
           return;
         }
       }
-      if (!isInputFocused && !isCpActive && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const isForeignView = document.body.classList.contains('mode-tw-foreign');
+      if (!isForeignView && !isInputFocused && !isCpActive && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.key === 'z' || e.key === 'Z') {
           const modalEl = document.getElementById('cameraModal');
           if (!modalEl || !modalEl.classList.contains('active')) {
@@ -58275,6 +58354,9 @@ class MonitorApp {
         if (camModal && camModal.classList.contains('active')) {
           this.closeModal();
           return;
+        }
+        if (window.ForeignPulseApp && typeof window.ForeignPulseApp.closeActiveModal === 'function') {
+          if (window.ForeignPulseApp.closeActiveModal()) return;
         }
         if (this.isCinemaMode) {
           this.toggleCinemaMode(false);
@@ -60645,18 +60727,22 @@ class MonitorApp {
     if (window.location.protocol === 'file:' || window.location.hostname === 'appassets.androidplatform.net') return;
     try {
       const params = new URLSearchParams();
-      if (this.currentCenterId && this.currentCenterId !== 'dual') {
-        params.set('center', this.currentCenterId);
-      }
-      if (this.filterTag && this.filterTag !== 'all') {
-        params.set('tag', this.filterTag);
-      }
-      if (this.filterKeyword) {
-        params.set('q', this.filterKeyword);
-      }
-      if (this.currentGridMode === 'grid-1' && this._lastVisibleCams?.[0]?.id) {
-        params.set('grid', 'grid-1');
-        params.set('cam', this._lastVisibleCams[0].id);
+      if (this.activeDomain === 'tw_foreign') {
+        params.set('view', 'tw_foreign');
+      } else {
+        if (this.currentCenterId && this.currentCenterId !== 'dual') {
+          params.set('center', this.currentCenterId);
+        }
+        if (this.filterTag && this.filterTag !== 'all') {
+          params.set('tag', this.filterTag);
+        }
+        if (this.filterKeyword) {
+          params.set('q', this.filterKeyword);
+        }
+        if (this.currentGridMode === 'grid-1' && this._lastVisibleCams?.[0]?.id) {
+          params.set('grid', 'grid-1');
+          params.set('cam', this._lastVisibleCams[0].id);
+        }
       }
       const qs = params.toString();
       const hash = window.location.hash || '';
@@ -60942,6 +61028,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
 
 </script>
+<script defer src="foreign-pulse.js"></script>
 
 </body>
 </html>

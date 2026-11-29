@@ -296,6 +296,18 @@ class MainActivity : ComponentActivity() {
                             if (closeBtn) closeBtn.click();
                             return true;
                         }
+                        if (window.ForeignPulseApp && typeof window.ForeignPulseApp.closeActiveModal === 'function') {
+                            if (window.ForeignPulseApp.closeActiveModal()) return true;
+                        }
+                        const fpModalIds = ['fpPhotoModal', 'fpByokModal', 'fpAuthorModal', 'fpSpotModal'];
+                        for (let i = 0; i < fpModalIds.length; i++) {
+                            const fm = document.getElementById(fpModalIds[i]);
+                            if (fm && fm.classList.contains('active')) {
+                                fm.classList.remove('active');
+                                fm.setAttribute('aria-hidden', 'true');
+                                return true;
+                            }
+                        }
                         return false;
                     })();
                     """.trimIndent()
@@ -3080,7 +3092,7 @@ internal object WebAssetRouting {
     fun buildDeepLinkAppUrl(rawEncodedQuery: String?): String {
         val base = "https://appassets.androidplatform.net/index.html"
         if (rawEncodedQuery.isNullOrBlank()) return base
-        val allowedKeys = setOf("center", "tag", "q", "grid", "cam")
+        val allowedKeys = setOf("center", "tag", "q", "grid", "cam", "view")
         val kept = rawEncodedQuery.split('&').mapNotNull { pair ->
             val eqIdx = pair.indexOf('=')
             if (eqIdx <= 0) return@mapNotNull null
@@ -3305,7 +3317,25 @@ internal object WebAssetRouting {
         "wikipedia.org",
         "nager.at",
         "wheretheiss.at",
-        "news.google.com"
+        "news.google.com",
+        "public.api.bsky.app",
+        "bsky.social",
+        "cdn.bsky.app",
+        "mastodon.social",
+        "mastodon.online",
+        "mastodon.world",
+        "fedibird.com",
+        "mstdn.jp",
+        "planet.moe",
+        "flickr.com",
+        "staticflickr.com",
+        "commons.wikimedia.org",
+        "wikivoyage.org",
+        "travel.tycg.gov.tw",
+        "translate.googleapis.com",
+        "api.mymemory.translated.net",
+        "places.googleapis.com",
+        "tiktok.com"
     )
 
     fun isNativeInterceptHost(rawHost: String?): Boolean {

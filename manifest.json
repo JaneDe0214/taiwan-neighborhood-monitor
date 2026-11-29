@@ -53,6 +53,13 @@
       "icons": [{ "src": "favicon.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
+      "name": "國際旅人台灣動態",
+      "short_name": "國際旅人",
+      "description": "即時掌握外國旅客在台灣熱門景點打卡、多語翻譯與世界移動足跡",
+      "url": "./index.html?view=tw_foreign",
+      "icons": [{ "src": "favicon.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
       "name": "極地極光與自然療癒",
       "short_name": "極地療癒",
       "description": "芬蘭極光、格陵蘭浮冰、雨林飛羽與海底珊瑚礁",

@@ -1,0 +1,2199 @@
+/* ============================================================================
+ * 台灣在地外國人動態 × 即時台灣旅遊景點資訊瀏覽器 (Foreign Pulse Telemetry)
+ * 100% 融入「雙埔生活 × 世界即時之窗」Obsidian Telemetry & Porcelain Daylight 設計系統
+ * 支援：桌面寬螢幕 (1440px+) / 平板 (1024px) / 手機 (<=768px) / Google TV D-Pad
+ * ============================================================================ */
+
+body[data-theme-center="tw_foreign"] {
+  --ambient-accent: 34, 211, 238;
+  --ambient-secondary: 249, 115, 22;
+}
+
+.fp-root-section {
+  --fp-accent: var(--color-primary, #22d3ee);
+  --fp-accent-warm: #fb923c;
+  --fp-accent-emerald: var(--color-success, #10b981);
+  --fp-accent-violet: var(--color-purple, #a78bfa);
+  --fp-accent-rose: #f43f5e;
+  --fp-surface: var(--bg-surface, rgba(12, 18, 32, 0.80));
+  --fp-card: var(--bg-card, rgba(12, 18, 32, 0.84));
+  --fp-card-hover: var(--bg-card-hover, rgba(17, 26, 45, 0.94));
+  --fp-elevated: var(--bg-elevated, rgba(20, 30, 52, 0.92));
+  --fp-hairline: var(--hairline, rgba(255, 255, 255, 0.08));
+  --fp-hairline-strong: var(--hairline-strong, rgba(255, 255, 255, 0.14));
+  --fp-border: var(--border-color, rgba(148, 163, 184, 0.16));
+  --fp-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+  --fp-shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.28);
+
+  width: 100%;
+  max-width: 1640px;
+  margin: 0 auto;
+  padding: 14px 18px 42px;
+  color: var(--text-main, #f8fafc);
+  font-family: var(--font-family);
+  animation: fpFadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes fpFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fpPulseDot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.45; transform: scale(0.84); }
+}
+
+@keyframes fpShimmer {
+  0%   { background-position: -220% 0; }
+  100% { background-position: 220% 0; }
+}
+
+@keyframes fpSpin {
+  to { transform: rotate(360deg); }
+}
+
+.fp-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-spin {
+  display: inline-block;
+  animation: fpSpin 0.85s linear infinite;
+}
+
+/* ============================================================================
+ * 一、Hero Telemetry Header (頂部即時情報指揮列)
+ * ============================================================================ */
+.fp-hero {
+  position: relative;
+  background:
+    linear-gradient(135deg, rgba(34, 211, 238, 0.09) 0%, rgba(12, 18, 32, 0.88) 42%, rgba(249, 115, 22, 0.08) 100%);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: var(--radius-xl, 18px);
+  padding: 18px 20px;
+  box-shadow: var(--fp-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  margin-bottom: 14px;
+  overflow: hidden;
+}
+
+.fp-hero-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.fp-hero-title-group {
+  min-width: 260px;
+  flex: 1 1 420px;
+}
+
+.fp-hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fp-accent);
+  margin-bottom: 6px;
+}
+
+.fp-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fp-accent-emerald);
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.85);
+  animation: fpPulseDot 1.8s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+.fp-live-dot.is-warn {
+  background: var(--color-warning, #f59e0b);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.75);
+}
+
+.fp-live-dot.is-err {
+  background: var(--color-danger, #ef4444);
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.75);
+  animation: none;
+}
+
+.fp-hero-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.22rem, 2vw, 1.62rem);
+  font-weight: 800;
+  line-height: 1.26;
+  letter-spacing: -0.015em;
+  color: var(--text-main);
+  margin-bottom: 6px;
+}
+
+.fp-hero-sub {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+  max-width: 780px;
+}
+
+/* 來源即時狀態徽章列 */
+.fp-source-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.fp-source-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.62);
+  border: 1px solid var(--fp-hairline);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.fp-source-pill .fp-src-count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--fp-accent);
+  font-weight: 700;
+}
+
+.fp-source-pill.is-updated {
+  color: var(--text-muted);
+  border-style: dashed;
+}
+
+/* 頂部操作列 */
+.fp-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.fp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--radius-md, 10px);
+  border: 1px solid var(--fp-hairline-strong);
+  background: rgba(15, 23, 42, 0.72);
+  color: var(--text-main);
+  font-family: var(--font-family);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 0.16s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.fp-btn:hover:not(:disabled) {
+  background: rgba(30, 41, 59, 0.92);
+  border-color: rgba(34, 211, 238, 0.45);
+  transform: translateY(-1px);
+}
+
+.fp-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.fp-btn:disabled {
+  opacity: 0.56;
+  cursor: wait;
+}
+
+.fp-btn-primary {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.28), rgba(34, 211, 238, 0.20));
+  border-color: rgba(34, 211, 238, 0.52);
+  color: #e0f2fe;
+}
+
+.fp-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.42), rgba(34, 211, 238, 0.30));
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.22);
+}
+
+.fp-btn-warm {
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.26), rgba(245, 158, 11, 0.20));
+  border-color: rgba(251, 146, 60, 0.52);
+  color: #ffedd5;
+}
+
+.fp-btn-warm:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.40), rgba(245, 158, 11, 0.30));
+  box-shadow: 0 0 18px rgba(249, 115, 22, 0.24);
+}
+
+.fp-btn-footprint {
+  background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 46%, #f97316 100%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgba(14, 165, 233, 0.28);
+}
+
+.fp-btn-footprint:hover:not(:disabled) {
+  filter: brightness(1.1);
+  box-shadow: 0 8px 24px rgba(14, 165, 233, 0.4);
+}
+
+.fp-btn-sm {
+  min-height: 36px;
+  padding: 0 11px;
+  font-size: 0.77rem;
+  border-radius: 8px;
+}
+
+/* 三段語言顯示模式切換器 */
+.fp-display-segmented {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(6, 10, 19, 0.72);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: var(--radius-md, 10px);
+  padding: 3px;
+  gap: 2px;
+}
+
+.fp-seg-btn {
+  min-height: 34px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-family);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+  white-space: nowrap;
+}
+
+.fp-seg-btn:hover {
+  color: var(--text-main);
+}
+
+.fp-seg-btn.active {
+  background: rgba(34, 211, 238, 0.20);
+  color: #e0f2fe;
+  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.42);
+}
+
+/* 4 張 KPI 脈動卡 */
+.fp-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.fp-kpi-card {
+  position: relative;
+  background: rgba(8, 13, 24, 0.68);
+  border: 1px solid var(--fp-hairline);
+  border-radius: var(--radius-lg, 14px);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.fp-kpi-card:hover {
+  border-color: rgba(34, 211, 238, 0.34);
+  transform: translateY(-1px);
+}
+
+.fp-kpi-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.fp-kpi-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.42rem;
+  font-weight: 800;
+  color: var(--text-main);
+  line-height: 1.15;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.fp-kpi-val.is-cyan   { color: #38bdf8; }
+.fp-kpi-val.is-warm   { color: #fb923c; }
+.fp-kpi-val.is-green  { color: #34d399; }
+.fp-kpi-val.is-violet { color: #c4b5fd; }
+
+.fp-kpi-meta {
+  font-size: 0.74rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 搜尋欄 */
+.fp-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.fp-search-box {
+  position: relative;
+  flex: 1 1 320px;
+  display: flex;
+  align-items: center;
+}
+
+.fp-search-icon {
+  position: absolute;
+  left: 13px;
+  color: var(--text-dim);
+  font-size: 0.9rem;
+  pointer-events: none;
+}
+
+.fp-search-input {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 38px 0 38px;
+  border-radius: var(--radius-md, 10px);
+  border: 1px solid var(--fp-hairline-strong);
+  background: rgba(6, 10, 19, 0.75);
+  color: var(--text-main);
+  font-family: var(--font-family);
+  font-size: 0.88rem;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.fp-search-input::placeholder {
+  color: var(--text-dim);
+}
+
+.fp-search-input:focus {
+  border-color: var(--fp-accent);
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.16);
+}
+
+.fp-search-clear {
+  position: absolute;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.86rem;
+}
+
+.fp-search-clear[hidden] {
+  display: none;
+}
+
+/* ============================================================================
+ * 二、多維度篩選膠囊列 (Filter Bar)
+ * ============================================================================ */
+.fp-filter-panel {
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline);
+  border-radius: var(--radius-lg, 14px);
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.fp-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fp-filter-row-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-dim);
+  min-width: 66px;
+  flex-shrink: 0;
+}
+
+.fp-pill-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+}
+
+.fp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--fp-hairline);
+  background: rgba(15, 23, 42, 0.56);
+  color: var(--text-secondary);
+  font-family: var(--font-family);
+  font-size: 0.77rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+}
+
+.fp-pill:hover {
+  background: rgba(30, 41, 59, 0.88);
+  border-color: rgba(34, 211, 238, 0.36);
+  color: var(--text-main);
+}
+
+.fp-pill.active {
+  background: rgba(34, 211, 238, 0.18);
+  border-color: rgba(34, 211, 238, 0.65);
+  color: #e0f2fe;
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.16);
+}
+
+.fp-pill.is-toggle.active {
+  background: rgba(249, 115, 22, 0.2);
+  border-color: rgba(251, 146, 60, 0.65);
+  color: #ffedd5;
+}
+
+.fp-pill .fp-pill-cnt {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  opacity: 0.82;
+}
+
+.fp-active-spot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(249, 115, 22, 0.22);
+  border: 1px solid rgba(251, 146, 60, 0.6);
+  color: #ffedd5;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.fp-active-spot-chip button {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.9rem;
+  padding: 0 2px;
+}
+
+/* ============================================================================
+ * 三、互動雙核情報主舞台 (Map 62% + Analytics/Hotspots 38%)
+ * ============================================================================ */
+.fp-stage-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
+  gap: 14px;
+  margin-bottom: 18px;
+  align-items: stretch;
+}
+
+.fp-panel {
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: var(--radius-xl, 18px);
+  box-shadow: var(--fp-shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.fp-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--fp-hairline);
+  background: rgba(8, 13, 24, 0.52);
+}
+
+.fp-panel-title {
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fp-panel-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+/* 左側地圖容器 */
+.fp-map-wrapper {
+  position: relative;
+  width: 100%;
+  height: 510px;
+  background: #070b14;
+}
+
+.fp-leaflet-map {
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  background: #070b14;
+}
+
+/* 深色主題下將免費 OpenStreetMap 底圖平滑轉為 Obsidian 暗色質感，不影響前景熱點與航跡色澤 */
+html:not([data-theme="light"]) .fp-leaflet-map .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(192deg) brightness(88%) contrast(94%) saturate(75%);
+}
+
+.fp-map-toolbar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 420;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: calc(100% - 64px);
+  justify-content: flex-end;
+}
+
+.fp-map-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(8, 13, 24, 0.86);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #e2e8f0;
+  font-family: var(--font-family);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.fp-map-tool-btn:hover {
+  border-color: rgba(34, 211, 238, 0.6);
+  background: rgba(15, 23, 42, 0.96);
+}
+
+.fp-map-tool-btn.active {
+  background: rgba(14, 165, 233, 0.28);
+  border-color: rgba(56, 189, 248, 0.78);
+  color: #f0f9ff;
+}
+
+.fp-map-legend {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 420;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: rgba(8, 13, 24, 0.84);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 0.72rem;
+  color: #cbd5e1;
+  max-width: calc(100% - 24px);
+}
+
+.fp-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.fp-legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.fp-legend-line {
+  width: 18px;
+  height: 0;
+  border-top: 2px dashed #38bdf8;
+  display: inline-block;
+}
+
+/* Leaflet 自訂 Tooltip 深淺主題美化 */
+.fp-leaflet-tooltip.leaflet-tooltip {
+  background: rgba(8, 13, 24, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  border-radius: 10px;
+  color: #f8fafc;
+  padding: 7px 10px;
+  font-family: var(--font-family);
+  font-size: 0.76rem;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+}
+
+.fp-leaflet-tooltip.leaflet-tooltip-top::before {
+  border-top-color: rgba(56, 189, 248, 0.42);
+}
+
+/* 右側分析＋熱門榜雙分頁 */
+.fp-side-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--fp-hairline);
+  background: rgba(8, 13, 24, 0.46);
+}
+
+.fp-side-tab-btn {
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: rgba(15, 23, 42, 0.52);
+  color: var(--text-muted);
+  font-family: var(--font-family);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.fp-side-tab-btn:hover {
+  color: var(--text-main);
+}
+
+.fp-side-tab-btn.active {
+  background: rgba(34, 211, 238, 0.16);
+  border-color: rgba(34, 211, 238, 0.52);
+  color: #e0f2fe;
+}
+
+.fp-side-body {
+  padding: 12px;
+  overflow-y: auto;
+  max-height: 500px;
+  flex: 1;
+}
+
+.fp-honest-note {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  background: rgba(34, 211, 238, 0.08);
+  border: 1px solid rgba(34, 211, 238, 0.2);
+  border-radius: 8px;
+  padding: 7px 10px;
+  margin-bottom: 10px;
+  line-height: 1.45;
+}
+
+/* 熱門景點榜清單 */
+.fp-hotspot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fp-hotspot-item {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.54);
+  border: 1px solid var(--fp-hairline);
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.14s ease;
+}
+
+.fp-hotspot-item:hover {
+  background: rgba(20, 30, 52, 0.84);
+  border-color: rgba(34, 211, 238, 0.36);
+}
+
+.fp-hotspot-item.is-selected {
+  border-color: rgba(251, 146, 60, 0.72);
+  background: rgba(249, 115, 22, 0.11);
+}
+
+.fp-hotspot-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fp-hotspot-rank {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: rgba(148, 163, 184, 0.15);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.fp-hotspot-rank.rank-1 { background: rgba(244, 63, 94, 0.24); color: #fda4af; }
+.fp-hotspot-rank.rank-2 { background: rgba(249, 115, 22, 0.24); color: #fdba74; }
+.fp-hotspot-rank.rank-3 { background: rgba(245, 158, 11, 0.24); color: #fcd34d; }
+
+.fp-hotspot-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.fp-hotspot-name {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.fp-hotspot-city {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.fp-heat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.fp-heat-badge.heat-hot  { background: rgba(244, 63, 94, 0.2);  color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.42); }
+.fp-heat-badge.heat-warm { background: rgba(249, 115, 22, 0.2); color: #fdba74; border: 1px solid rgba(249, 115, 22, 0.42); }
+.fp-heat-badge.heat-cool { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.38); }
+
+.fp-hotspot-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.fp-hotspot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* 各國人流與客源分析分頁 */
+.fp-analytics-block {
+  margin-bottom: 14px;
+}
+
+.fp-analytics-title {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--text-main);
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fp-bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.fp-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.5);
+  border: 1px solid var(--fp-hairline);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.fp-bar-row:hover {
+  border-color: rgba(34, 211, 238, 0.45);
+  background: rgba(20, 30, 52, 0.8);
+}
+
+.fp-bar-row.active {
+  border-color: rgba(34, 211, 238, 0.75);
+  background: rgba(34, 211, 238, 0.12);
+}
+
+.fp-bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.fp-bar-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+}
+
+.fp-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0ea5e9, #22d3ee);
+  transition: width 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.fp-bar-fill.is-official {
+  background: linear-gradient(90deg, #f59e0b, #fb923c);
+}
+
+.fp-official-card {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.46);
+  border: 1px solid var(--fp-hairline);
+  margin-bottom: 7px;
+}
+
+.fp-official-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.fp-mini-tag {
+  font-size: 0.7rem;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-secondary);
+  border: 1px solid var(--fp-hairline);
+  cursor: pointer;
+}
+
+.fp-mini-tag:hover {
+  border-color: rgba(34, 211, 238, 0.5);
+  color: var(--text-main);
+}
+
+/* ============================================================================
+ * 四、全社群即時打卡動態牆 (Live Multi-Source Traveler Feed)
+ * ============================================================================ */
+.fp-feed-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.fp-feed-title {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fp-feed-count-badge {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(34, 211, 238, 0.14);
+  color: var(--fp-accent);
+  border: 1px solid rgba(34, 211, 238, 0.35);
+}
+
+.fp-feed-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.fp-post-card {
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline);
+  border-radius: var(--radius-xl, 18px);
+  padding: 14px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--fp-shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition: transform 0.18s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.fp-post-card:hover {
+  background: var(--fp-card-hover);
+  border-color: rgba(34, 211, 238, 0.34);
+  transform: translateY(-2px);
+}
+
+.fp-post-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.fp-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--fp-hairline-strong);
+  background: rgba(30, 41, 59, 0.9);
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #e0f2fe;
+}
+
+.fp-author-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.fp-author-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.fp-author-name {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 190px;
+}
+
+.fp-author-handle {
+  font-size: 0.73rem;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fp-post-submeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+/* 平台與語言徽章 */
+.fp-platform-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.69rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.fp-platform-bluesky  { background: rgba(14, 165, 233, 0.2);  color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.4); }
+.fp-platform-mastodon { background: rgba(139, 92, 246, 0.22); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.42); }
+.fp-platform-flickr   { background: rgba(236, 72, 153, 0.2);  color: #f9a8d4; border: 1px solid rgba(244, 114, 182, 0.4); }
+.fp-platform-reddit   { background: rgba(249, 115, 22, 0.2);  color: #fdba74; border: 1px solid rgba(251, 146, 60, 0.42); }
+.fp-platform-news     { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.4); }
+
+.fp-lang-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text-secondary);
+  font-size: 0.69rem;
+  font-weight: 700;
+}
+
+/* 偵測景點膠囊 */
+.fp-post-spots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fp-spot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(249, 115, 22, 0.14);
+  border: 1px solid rgba(251, 146, 60, 0.4);
+  color: #fed7aa;
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.14s ease;
+}
+
+.fp-spot-chip:hover {
+  background: rgba(249, 115, 22, 0.28);
+  transform: translateY(-1px);
+}
+
+/* 照片畫廊網格 (1~4張) */
+.fp-photo-grid {
+  display: grid;
+  gap: 6px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.fp-photo-grid.count-1 { grid-template-columns: 1fr; }
+.fp-photo-grid.count-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fp-photo-grid.count-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fp-photo-grid.count-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.fp-photo-thumb-btn {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border: none;
+  padding: 0;
+  border-radius: 9px;
+  overflow: hidden;
+  background: rgba(15, 23, 42, 0.9);
+  cursor: zoom-in;
+}
+
+.fp-photo-grid.count-3 .fp-photo-thumb-btn:first-child {
+  grid-column: span 2;
+  aspect-ratio: 16 / 9;
+}
+
+.fp-photo-thumb-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.28s ease;
+}
+
+.fp-photo-thumb-btn:hover img {
+  transform: scale(1.04);
+}
+
+.fp-photo-more-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(3, 6, 12, 0.8);
+  color: #f8fafc;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+/* 內容與雙語對照區 */
+.fp-post-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fp-text-zh-box {
+  background: rgba(34, 211, 238, 0.08);
+  border-left: 3px solid var(--fp-accent);
+  border-radius: 0 9px 9px 0;
+  padding: 8px 11px;
+  font-size: 0.86rem;
+  line-height: 1.58;
+  color: var(--text-main);
+  word-break: break-word;
+}
+
+.fp-text-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--fp-accent);
+  margin-bottom: 4px;
+  letter-spacing: 0.03em;
+}
+
+.fp-text-orig {
+  font-size: 0.83rem;
+  line-height: 1.56;
+  color: var(--text-secondary);
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.fp-text-clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.fp-expand-btn {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  color: var(--fp-accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 0;
+}
+
+/* 卡片底部互動列 */
+.fp-post-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  padding-top: 6px;
+  border-top: 1px solid var(--fp-hairline);
+}
+
+.fp-post-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.fp-post-footer .fp-btn-footprint {
+  flex: 1 1 auto;
+}
+
+.fp-load-more-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
+}
+
+/* Skeleton 與空狀態 */
+.fp-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.fp-skeleton-card {
+  height: 250px;
+  border-radius: var(--radius-xl, 18px);
+  border: 1px solid var(--fp-hairline);
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.72) 25%, rgba(30, 41, 59, 0.88) 50%, rgba(15, 23, 42, 0.72) 75%);
+  background-size: 200% 100%;
+  animation: fpShimmer 1.4s infinite linear;
+}
+
+.fp-empty-state {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 42px 20px;
+  border-radius: var(--radius-xl, 18px);
+  background: var(--fp-card);
+  border: 1px dashed var(--fp-hairline-strong);
+  color: var(--text-muted);
+}
+
+.fp-empty-state h3 {
+  font-size: 1.05rem;
+  color: var(--text-main);
+  margin: 8px 0 6px;
+}
+
+/* ============================================================================
+ * 五、四大深度互動彈窗 (z-index 精準設計在主站 #cameraModal 2600 之下)
+ * ============================================================================ */
+.fp-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(3, 6, 12, 0.84);
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0.2s;
+}
+
+#fpSpotModal   { z-index: 2520; }
+#fpAuthorModal { z-index: 2540; }
+#fpByokModal   { z-index: 2560; }
+#fpPhotoModal  { z-index: 2580; }
+
+.fp-modal-overlay.active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0s;
+}
+
+.fp-modal-dialog {
+  width: min(1120px, 100%);
+  max-height: 92vh;
+  background: rgba(11, 17, 30, 0.97);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 18px;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(34, 211, 238, 0.14);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform: scale(0.95) translateY(14px);
+  transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+  color: var(--text-main);
+}
+
+.fp-modal-overlay.active .fp-modal-dialog {
+  transform: scale(1) translateY(0);
+}
+
+.fp-modal-dialog.is-compact {
+  width: min(760px, 100%);
+}
+
+.fp-modal-dialog.is-photo {
+  width: min(980px, 100%);
+  background: rgba(6, 10, 19, 0.98);
+}
+
+.fp-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 18px;
+  background: rgba(8, 13, 24, 0.96);
+  border-bottom: 1px solid var(--fp-hairline);
+}
+
+.fp-modal-title-wrap {
+  min-width: 0;
+  flex: 1;
+}
+
+.fp-modal-title {
+  font-family: var(--font-display);
+  font-size: 1.06rem;
+  font-weight: 800;
+  color: var(--text-main);
+  line-height: 1.3;
+}
+
+.fp-modal-subtitle {
+  font-size: 0.77rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.fp-modal-close {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--fp-hairline-strong);
+  background: rgba(30, 41, 59, 0.72);
+  color: var(--text-main);
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.fp-modal-close:hover {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(239, 68, 68, 0.58);
+}
+
+.fp-modal-body {
+  padding: 16px 18px 20px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.fp-modal-body > * {
+  flex-shrink: 0;
+}
+
+/* ---------- 1. #fpAuthorModal 世界動向航跡彈窗 ---------- */
+.fp-author-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.66);
+  border: 1px solid var(--fp-hairline);
+}
+
+.fp-phase-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fp-phase-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--fp-hairline);
+  background: rgba(15, 23, 42, 0.56);
+}
+
+.fp-phase-card.phase-before { border-left: 3px solid #38bdf8; }
+.fp-phase-card.phase-taiwan { border-left: 3px solid #fb923c; }
+.fp-phase-card.phase-after  { border-left: 3px solid #34d399; }
+
+.fp-phase-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.fp-phase-count {
+  font-family: var(--font-mono);
+  font-size: 1.18rem;
+  font-weight: 800;
+  margin-top: 2px;
+}
+
+.fp-author-map-box {
+  position: relative;
+  width: 100%;
+  height: 360px;
+  min-height: 360px;
+  flex: 0 0 360px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--fp-hairline-strong);
+  background: #070b14;
+}
+
+.fp-country-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.fp-country-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(34, 211, 238, 0.12);
+  border: 1px solid rgba(34, 211, 238, 0.3);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.fp-author-subtabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fp-timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fp-timeline-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid var(--fp-hairline);
+  border-left: 4px solid #38bdf8;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.fp-timeline-card.phase-taiwan { border-left-color: #fb923c; }
+.fp-timeline-card.phase-after  { border-left-color: #34d399; }
+
+.fp-timeline-card:hover,
+.fp-timeline-card.is-active {
+  background: rgba(23, 37, 64, 0.9);
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.fp-timeline-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.fp-timeline-place {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.fp-timeline-date {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+/* ---------- 2. #fpSpotModal 台灣景點深度詳情彈窗 ---------- */
+.fp-spot-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fp-info-tile {
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.58);
+  border: 1px solid var(--fp-hairline);
+}
+
+.fp-info-tile-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.fp-info-tile-val {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text-main);
+  line-height: 1.4;
+}
+
+.fp-section-card {
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.48);
+  border: 1px solid var(--fp-hairline);
+}
+
+.fp-section-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.fp-section-card-title {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.fp-cam-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fp-cam-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(34, 211, 238, 0.34);
+  background: rgba(14, 165, 233, 0.12);
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  min-height: 44px;
+  transition: background 0.16s ease, transform 0.14s ease;
+}
+
+.fp-cam-btn:hover {
+  background: rgba(14, 165, 233, 0.24);
+  transform: translateY(-1px);
+}
+
+.fp-wiki-gallery {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.fp-wiki-img-btn {
+  border: none;
+  padding: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  background: rgba(15, 23, 42, 0.86);
+  cursor: zoom-in;
+}
+
+.fp-wiki-img-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fp-social-matrix {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fp-social-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--fp-hairline-strong);
+  color: var(--text-main);
+  text-decoration: none;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: center;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+
+.fp-social-link:hover {
+  background: rgba(34, 211, 238, 0.18);
+  border-color: rgba(34, 211, 238, 0.55);
+  transform: translateY(-1px);
+}
+
+.fp-review-card {
+  padding: 11px 12px;
+  border-radius: 11px;
+  background: rgba(8, 13, 24, 0.62);
+  border: 1px solid var(--fp-hairline);
+  margin-bottom: 8px;
+}
+
+.fp-stars {
+  color: #fbbf24;
+  letter-spacing: 1px;
+  font-size: 0.84rem;
+}
+
+/* ---------- 3. #fpPhotoModal 高畫質照片燈箱 ---------- */
+.fp-photo-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #02050b;
+  border-radius: 12px;
+  min-height: 300px;
+  max-height: 66vh;
+  overflow: hidden;
+}
+
+.fp-photo-stage img {
+  max-width: 100%;
+  max-height: 66vh;
+  object-fit: contain;
+  display: block;
+}
+
+.fp-photo-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(3, 6, 12, 0.72);
+  color: #f8fafc;
+  font-size: 1.25rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fp-photo-nav:hover {
+  background: rgba(14, 165, 233, 0.72);
+}
+
+.fp-photo-nav.prev { left: 12px; }
+.fp-photo-nav.next { right: 12px; }
+.fp-photo-nav[hidden] { display: none; }
+
+.fp-photo-caption {
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+/* ---------- 4. #fpByokModal 金鑰與 oEmbed 貼文預覽器 ---------- */
+.fp-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.fp-form-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.fp-input {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--fp-hairline-strong);
+  background: rgba(6, 10, 19, 0.8);
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  font-size: 0.83rem;
+  outline: none;
+}
+
+.fp-input:focus {
+  border-color: var(--fp-accent);
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.16);
+}
+
+.fp-form-help {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  line-height: 1.48;
+}
+
+.fp-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.fp-status-pill.is-on  { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+.fp-status-pill.is-off { background: rgba(148, 163, 184, 0.15); color: var(--text-muted); border: 1px solid var(--fp-hairline); }
+
+.fp-oembed-preview {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(8, 13, 24, 0.72);
+  border: 1px solid var(--fp-hairline-strong);
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.fp-oembed-preview img {
+  width: 132px;
+  height: 132px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+/* ============================================================================
+ * 六、Google TV / Android TV D-Pad 與鍵盤焦點無障礙樣式
+ * ============================================================================ */
+.fp-focusable:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.28);
+}
+
+body.native-tv-mode .fp-focusable:focus,
+body.native-tv-mode .fp-focusable:focus-visible {
+  outline: 3px solid #38bdf8 !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.42) !important;
+  transform: translateY(-1px);
+}
+
+/* ============================================================================
+ * 七、淺色模式 Porcelain Daylight Telemetry 完整高對比微調
+ * ============================================================================ */
+html[data-theme="light"] .fp-root-section {
+  --fp-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+  --fp-shadow-sm: 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+html[data-theme="light"] .fp-hero {
+  background: linear-gradient(135deg, rgba(224, 242, 254, 0.92) 0%, rgba(255, 255, 255, 0.96) 52%, rgba(255, 237, 213, 0.88) 100%);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+html[data-theme="light"] .fp-hero-eyebrow { color: #0369a1; }
+html[data-theme="light"] .fp-hero-title   { color: #0f172a; }
+html[data-theme="light"] .fp-hero-sub     { color: #334155; }
+
+html[data-theme="light"] .fp-source-pill {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.13);
+  color: #1e293b;
+}
+
+html[data-theme="light"] .fp-source-pill .fp-src-count { color: #0369a1; }
+
+html[data-theme="light"] .fp-btn {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #0f172a;
+}
+
+html[data-theme="light"] .fp-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #0284c7;
+}
+
+html[data-theme="light"] .fp-btn-primary {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  color: #075985;
+}
+
+html[data-theme="light"] .fp-btn-warm {
+  background: #ffedd5;
+  border-color: #ea580c;
+  color: #9a3412;
+}
+
+html[data-theme="light"] .fp-btn-footprint {
+  color: #ffffff;
+  background: linear-gradient(135deg, #0369a1 0%, #0284c7 50%, #ea580c 100%);
+}
+
+html[data-theme="light"] .fp-display-segmented {
+  background: #e2e8f0;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+html[data-theme="light"] .fp-seg-btn { color: #334155; }
+html[data-theme="light"] .fp-seg-btn.active {
+  background: #ffffff;
+  color: #0369a1;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08), inset 0 0 0 1px rgba(2, 132, 199, 0.36);
+}
+
+html[data-theme="light"] .fp-kpi-card {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.10);
+}
+
+html[data-theme="light"] .fp-kpi-val.is-cyan   { color: #0369a1; }
+html[data-theme="light"] .fp-kpi-val.is-warm   { color: #c2410c; }
+html[data-theme="light"] .fp-kpi-val.is-green  { color: #047857; }
+html[data-theme="light"] .fp-kpi-val.is-violet { color: #6d28d9; }
+
+html[data-theme="light"] .fp-search-input,
+html[data-theme="light"] .fp-input {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.18);
+  color: #0f172a;
+}
+
+html[data-theme="light"] .fp-pill {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.13);
+  color: #334155;
+}
+
+html[data-theme="light"] .fp-pill:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+html[data-theme="light"] .fp-pill.active {
+  background: #0284c7;
+  border-color: #0369a1;
+  color: #ffffff;
+}
+
+html[data-theme="light"] .fp-pill.is-toggle.active {
+  background: #ea580c;
+  border-color: #c2410c;
+  color: #ffffff;
+}
+
+html[data-theme="light"] .fp-active-spot-chip {
+  background: #ffedd5;
+  border-color: #ea580c;
+  color: #9a3412;
+}
+
+html[data-theme="light"] .fp-panel-header,
+html[data-theme="light"] .fp-side-tabs {
+  background: #f8fafc;
+}
+
+html[data-theme="light"] .fp-side-tab-btn {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+html[data-theme="light"] .fp-side-tab-btn.active {
+  background: #ffffff;
+  border-color: #0284c7;
+  color: #0369a1;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+html[data-theme="light"] .fp-map-wrapper,
+html[data-theme="light"] .fp-leaflet-map,
+html[data-theme="light"] .fp-author-map-box {
+  background: #e2e8f0;
+}
+
+html[data-theme="light"] .fp-map-tool-btn,
+html[data-theme="light"] .fp-map-legend {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #0f172a;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+}
+
+html[data-theme="light"] .fp-map-tool-btn.active {
+  background: #0284c7;
+  border-color: #0369a1;
+  color: #ffffff;
+}
+
+html[data-theme="light"] .fp-leaflet-tooltip.leaflet-tooltip {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: #0284c7;
+  color: #0f172a;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.16);
+}
+
+html[data-theme="light"] .fp-hotspot-item,
+html[data-theme="light"] .fp-bar-row,
+html[data-theme="light"] .fp-official-card,
+html[data-theme="light"] .fp-info-tile,
+html[data-theme="light"] .fp-section-card,
+html[data-theme="light"] .fp-author-banner,
+html[data-theme="light"] .fp-phase-card,
+html[data-theme="light"] .fp-timeline-card,
+html[data-theme="light"] .fp-review-card,
+html[data-theme="light"] .fp-oembed-preview {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.11);
+}
+
+html[data-theme="light"] .fp-hotspot-item:hover,
+html[data-theme="light"] .fp-bar-row:hover,
+html[data-theme="light"] .fp-timeline-card:hover {
+  background: #ffffff;
+  border-color: #0284c7;
+}
+
+html[data-theme="light"] .fp-honest-note {
+  background: #e0f2fe;
+  border-color: rgba(2, 132, 199, 0.3);
+  color: #0c4a6e;
+}
+
+html[data-theme="light"] .fp-heat-badge.heat-hot  { background: #ffe4e6; color: #be123c; border-color: #fda4af; }
+html[data-theme="light"] .fp-heat-badge.heat-warm { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
+html[data-theme="light"] .fp-heat-badge.heat-cool { background: #d1fae5; color: #047857; border-color: #6ee7b7; }
+
+html[data-theme="light"] .fp-platform-bluesky  { background: #e0f2fe; color: #0369a1; border-color: #7dd3fc; }
+html[data-theme="light"] .fp-platform-mastodon { background: #ede9fe; color: #6d28d9; border-color: #c4b5fd; }
+html[data-theme="light"] .fp-platform-flickr   { background: #fce7f3; color: #be185d; border-color: #f9a8d4; }
+html[data-theme="light"] .fp-platform-reddit   { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
+html[data-theme="light"] .fp-platform-news     { background: #d1fae5; color: #047857; border-color: #6ee7b7; }
+
+html[data-theme="light"] .fp-spot-chip {
+  background: #ffedd5;
+  border-color: #fb923c;
+  color: #9a3412;
+}
+
+html[data-theme="light"] .fp-text-zh-box {
+  background: #f0f9ff;
+  border-left-color: #0284c7;
+  color: #0f172a;
+}
+
+html[data-theme="light"] .fp-text-label { color: #0369a1; }
+
+html[data-theme="light"] .fp-modal-overlay {
+  background: rgba(15, 23, 42, 0.56);
+}
+
+html[data-theme="light"] .fp-modal-dialog {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.24);
+}
+
+html[data-theme="light"] .fp-modal-header {
+  background: #f8fafc;
+  border-bottom-color: rgba(15, 23, 42, 0.1);
+}
+
+html[data-theme="light"] .fp-modal-close {
+  background: #e2e8f0;
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #0f172a;
+}
+
+html[data-theme="light"] .fp-cam-btn {
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #0c4a6e;
+}
+
+html[data-theme="light"] .fp-social-link {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #0f172a;
+}
+
+html[data-theme="light"] .fp-social-link:hover {
+  background: #e0f2fe;
+  border-color: #0284c7;
+}
+
+html[data-theme="light"] .fp-status-pill.is-on {
+  background: #d1fae5;
+  color: #065f46;
+  border-color: #34d399;
+}
+
+html[data-theme="light"] .fp-skeleton-card {
+  background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+  background-size: 200% 100%;
+}
+
+/* ============================================================================
+ * 八、響應式斷點 (平板 <= 1160px / 手機 <= 768px)
+ * ============================================================================ */
+@media (max-width: 1160px) {
+  .fp-stage-grid {
+    grid-template-columns: 1fr;
+  }
+  .fp-map-wrapper {
+    height: 400px;
+  }
+  .fp-side-body {
+    max-height: 420px;
+  }
+  .fp-feed-grid,
+  .fp-skeleton-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fp-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .fp-root-section {
+    padding: 10px 10px 36px;
+  }
+  .fp-hero {
+    padding: 14px 12px;
+    border-radius: 14px;
+  }
+  .fp-hero-actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+  .fp-hero-actions .fp-btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+  .fp-display-segmented {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .fp-seg-btn {
+    min-height: 40px;
+  }
+  .fp-pill {
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: 0.8rem;
+  }
+  .fp-btn,
+  .fp-btn-sm,
+  .fp-map-tool-btn,
+  .fp-side-tab-btn,
+  .fp-social-link {
+    min-height: 42px;
+  }
+  .fp-map-wrapper {
+    height: 330px;
+  }
+  .fp-author-map-box {
+    height: 280px;
+    min-height: 280px;
+    flex: 0 0 280px;
+  }
+  .fp-feed-grid,
+  .fp-skeleton-grid {
+    grid-template-columns: 1fr;
+  }
+  .fp-spot-meta-grid,
+  .fp-phase-stats,
+  .fp-cam-grid {
+    grid-template-columns: 1fr;
+  }
+  .fp-wiki-gallery,
+  .fp-social-matrix {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fp-modal-overlay {
+    padding: 8px;
+  }
+  .fp-modal-dialog {
+    max-height: 95vh;
+    border-radius: 14px;
+  }
+  .fp-modal-body {
+    padding: 12px;
+  }
+  .fp-oembed-preview {
+    flex-direction: column;
+  }
+  .fp-oembed-preview img {
+    width: 100%;
+    height: 180px;
+  }
+}

@@ -1,0 +1,56 @@
+name: 自動更新台灣在地外國人旅遊動態與熱門景點快照
+
+on:
+  schedule:
+    # 每 2 小時錯峰執行一次，避開大眾運輸高頻排程整點尖峰
+    - cron: '28 */2 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+# 與既有大眾運輸同步共用 concurrency group，防止同時執行時 Git push 互搶衝突
+concurrency:
+  group: transit-data-sync
+  cancel-in-progress: false
+
+jobs:
+  update-foreign-pulse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - name: 檢出專案程式碼 (淺層檢出極速加速)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: 設定 Node.js 環境
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: 執行台灣在地外國人動態與熱門景點快照同步
+        run: node scripts/sync-foreign-pulse.js --force
+
+      - name: 提交並推送最新外籍旅遊動態快照至 GitHub Pages 同源資料庫
+        run: |
+          set -euo pipefail
+          git config --local user.name "github-actions[bot]"
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git add data/foreign-pulse.json
+            if git diff --cached --quiet; then
+              echo "無外籍動態資料異動，略過提交"
+              exit 0
+            fi
+            git commit -m "chore: 更新台灣在地外國人旅遊動態與熱門景點快照 [skip ci]"
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "推送發生遠端更新衝突，重設至最新 origin/main 後重新執行同步 (第 ${attempt} 次)..."
+            git fetch origin main --depth=2
+            git reset --hard origin/main
+            node scripts/sync-foreign-pulse.js --force
+          done
+          exit 1

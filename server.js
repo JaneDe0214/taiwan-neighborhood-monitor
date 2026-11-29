@@ -4941,6 +4941,8 @@ function handleWallSyncApi(req, res, parsedUrl) {
 const STATIC_ROOT_ALLOWMAP = new Map([
   ['index.html', 'index.html'],
   ['manifest.json', 'manifest.json'],
+  ['foreign-pulse.css', 'foreign-pulse.css'],
+  ['foreign-pulse.js', 'foreign-pulse.js'],
   ['favicon.png', 'favicon.png'],
   ['dpulogo.jpg', 'dpuLogo.jpg'],
   ['dpulogo_icon.png', 'dpuLogo_icon.png']
@@ -5101,6 +5103,13 @@ async function handleSizenkenLiveProxy(req, res, parsedUrl) {
     }));
   }
 }
+
+const foreignPulseEngine = require('./scripts/foreign-pulse-engine.js');
+foreignPulseEngine.configure({
+  isDisallowedRedirectHost,
+  setBoundedMap,
+  snapshotFilePath: path.join(PUBLIC_DIR, 'data', 'foreign-pulse.json')
+});
 
 function runAsyncRoute(fn, req, res, ...args) {
   Promise.resolve(fn(req, res, ...args)).catch((err) => {
@@ -5274,6 +5283,34 @@ const server = http.createServer((req, res) => {
     runAsyncRoute(handleSizenkenLiveProxy, req, res, parsedUrl);
     return;
   }
+  if (pathname === '/api/foreign-pulse/feed') {
+    runAsyncRoute(foreignPulseEngine.handleFeedApi, req, res, parsedUrl);
+    return;
+  }
+  if (pathname === '/api/foreign-pulse/author') {
+    runAsyncRoute(foreignPulseEngine.handleAuthorApi, req, res, parsedUrl);
+    return;
+  }
+  if (pathname === '/api/foreign-pulse/translate') {
+    runAsyncRoute(foreignPulseEngine.handleTranslateApi, req, res, parsedUrl);
+    return;
+  }
+  if (pathname === '/api/foreign-pulse/spot-media') {
+    runAsyncRoute(foreignPulseEngine.handleSpotMediaApi, req, res, parsedUrl);
+    return;
+  }
+  if (pathname === '/api/foreign-pulse/google-reviews') {
+    runAsyncRoute(foreignPulseEngine.handleGoogleReviewsApi, req, res, parsedUrl);
+    return;
+  }
+  if (pathname === '/api/foreign-pulse/oembed') {
+    runAsyncRoute(foreignPulseEngine.handleOembedApi, req, res, parsedUrl);
+    return;
+  }
+  if (pathname === '/api/foreign-pulse/image') {
+    runAsyncRoute(foreignPulseEngine.handleImageProxy, req, res, parsedUrl);
+    return;
+  }
   if (pathname === '/api/bote/prewarm') {
     runAsyncRoute(handleBotePrewarm, req, res, parsedUrl);
     return;
@@ -5425,6 +5462,7 @@ server.handleSizenkenLiveProxy = handleSizenkenLiveProxy;
 server.isDisallowedRedirectHost = isDisallowedRedirectHost;
 server.decodeXmlEntities = decodeXmlEntities;
 server.parseParkingHtml = parseParkingHtml;
+server.foreignPulseEngine = foreignPulseEngine;
 server._internal = { cache, boteCookieJar, botePrewarmCooldown };
 
 module.exports = server;
