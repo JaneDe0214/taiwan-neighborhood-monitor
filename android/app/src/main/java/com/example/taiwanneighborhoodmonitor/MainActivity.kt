@@ -3330,11 +3330,13 @@ internal object WebAssetRouting {
         "flickr.com",
         "staticflickr.com",
         "commons.wikimedia.org",
+        "wikimedia.org",
         "wikivoyage.org",
         "travel.tycg.gov.tw",
         "translate.googleapis.com",
         "api.mymemory.translated.net",
         "places.googleapis.com",
+        "suggestqueries.google.com",
         "tiktok.com"
     )
 

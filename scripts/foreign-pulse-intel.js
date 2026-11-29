@@ -1,0 +1,2831 @@
+/**
+ * 台灣在地外國人動態資訊頁 × 即時台灣旅遊景點瀏覽器 - 即時情報與北部交通觀光推算引擎
+ *
+ * 核心能力（零外部 NPM 套件，Pure Node.js 24）：
+ * 1. 即時台灣空域國際航班雷達（FlightRadar24 TPE 桃園 / TSA 松山）與進離場人流波段推算
+ * 2. 即時台北天氣監測（Open-Meteo）與晴雨室內外動線移轉建議
+ * 3. 真實跨國搜尋需求預測（Google Search Autocomplete 5 語 × 3 類 ＋ Wikimedia 5 語近 14 日頁面瀏覽量成長率）
+ * 4. 北部 16 大交通車站分時國別模型、10 條移動動脈、12 大住宿熱區與 12 大在台飲食熱點
+ * 5. 此刻與未來 1–3 小時動向推演引擎（nowAndNext）
+ *
+ * 透明口徑：
+ * - 所有航班、天氣、搜尋建議與維基瀏覽量皆來自真實公開端點，絕不偽造即時數據
+ * - 車站分時國別分數係結合即時航班國別波段、真實旅遊貼文熱度與觀光分時權重推算（非未公開電信信令）
+ */
+
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+// ============================================================================
+// 一、安全設定、有界快取與 HTTP 抓取工具
+// ============================================================================
+
+const DEFAULT_BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+const WIKIMEDIA_UA = 'TaiwanNeighborhoodMonitor/2.0 (https://github.com/taiwan-neighborhood-monitor; taiwan-live-travel-bot)';
+
+function defaultIsDisallowedRedirectHost(hostname) {
+  let h = String(hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h) return true;
+  if (h.includes('%')) h = h.split('%')[0];
+  if (
+    h === 'localhost' ||
+    h.endsWith('.local') ||
+    h.endsWith('.internal') ||
+    h.endsWith('.localhost') ||
+    h === '::1' ||
+    h === '::' ||
+    h === '0.0.0.0'
+  ) {
+    return true;
+  }
+  if (h.startsWith('::ffff:')) {
+    const tail = h.slice(7);
+    if (tail.includes('.')) return defaultIsDisallowedRedirectHost(tail);
+    const hexParts = tail.split(':');
+    if (
+      hexParts.length === 2 &&
+      /^[0-9a-f]{1,4}$/.test(hexParts[0]) &&
+      /^[0-9a-f]{1,4}$/.test(hexParts[1])
+    ) {
+      const hi = parseInt(hexParts[0], 16);
+      const lo = parseInt(hexParts[1], 16);
+      const mappedIpv4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+      return defaultIsDisallowedRedirectHost(mappedIpv4);
+    }
+    return true;
+  }
+  if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(h)) {
+    return true;
+  }
+  if (/^(f[cd][0-9a-f]{0,2}:|fe[89ab][0-9a-f]:|0*:0*:0*:0*:0*:0*:0*:[01]$)/i.test(h)) {
+    return true;
+  }
+  return false;
+}
+
+function defaultSetBoundedMap(map, key, value, maxEntries = 200) {
+  if (map.has(key)) {
+    map.delete(key);
+  } else {
+    while (map.size >= maxEntries) {
+      const oldestKey = map.keys().next().value;
+      if (oldestKey === undefined) break;
+      map.delete(oldestKey);
+    }
+  }
+  map.set(key, value);
+}
+
+const intelConfig = {
+  isDisallowedRedirectHost: defaultIsDisallowedRedirectHost,
+  setBoundedMap: defaultSetBoundedMap,
+  translateTexts: null,
+  getFeedContext: null,
+  snapshotFilePath: path.resolve(__dirname, '..', 'data', 'foreign-pulse.json')
+};
+
+function configure(opts = {}) {
+  if (typeof opts.isDisallowedRedirectHost === 'function') {
+    intelConfig.isDisallowedRedirectHost = opts.isDisallowedRedirectHost;
+  }
+  if (typeof opts.setBoundedMap === 'function') {
+    intelConfig.setBoundedMap = opts.setBoundedMap;
+  }
+  if (typeof opts.translateTexts === 'function') {
+    intelConfig.translateTexts = opts.translateTexts;
+  }
+  if (typeof opts.getFeedContext === 'function') {
+    intelConfig.getFeedContext = opts.getFeedContext;
+  }
+  if (typeof opts.snapshotFilePath === 'string' && opts.snapshotFilePath.trim()) {
+    intelConfig.snapshotFilePath = opts.snapshotFilePath.trim();
+  }
+}
+
+function isHostBlocked(hostname, customCheck) {
+  if (defaultIsDisallowedRedirectHost(hostname)) return true;
+  if (intelConfig.isDisallowedRedirectHost(hostname)) return true;
+  if (typeof customCheck === 'function' && customCheck(hostname)) return true;
+  return false;
+}
+
+function assertSafeHttpsUrl(rawUrl, customCheck) {
+  let parsed;
+  try {
+    parsed = new URL(String(rawUrl || '').trim());
+  } catch (_) {
+    throw new Error('無效的外部網址格式');
+  }
+  if (parsed.protocol !== 'https:') {
+    throw new Error(`僅允許 HTTPS 協定: ${parsed.protocol}`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('網址不可包含憑證資訊');
+  }
+  if (isHostBlocked(parsed.hostname, customCheck)) {
+    throw new Error(`禁止連線至內網或受限主機: ${parsed.hostname}`);
+  }
+  return parsed;
+}
+
+async function readResponseBufferWithLimit(response, maxBytes) {
+  const contentLen = Number(response.headers.get('content-length') || 0);
+  if (Number.isFinite(contentLen) && contentLen > maxBytes) {
+    throw new Error('遠端回應大小超過安全上限');
+  }
+  if (!response.body || typeof response.body.getReader !== 'function') {
+    const ab = await response.arrayBuffer();
+    if (ab.byteLength > maxBytes) throw new Error('遠端回應大小超過安全上限');
+    return Buffer.from(ab);
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          try { await reader.cancel(); } catch (_) {}
+          throw new Error('遠端回應大小超過安全上限');
+        }
+        chunks.push(Buffer.from(value));
+      }
+    }
+  } finally {
+    try { reader.releaseLock(); } catch (_) {}
+  }
+  return Buffer.concat(chunks, total);
+}
+
+async function safeFetch(rawUrl, options = {}) {
+  const {
+    headers = {},
+    timeoutMs = 7000,
+    maxRedirects = 3,
+    maxBytes = 4 * 1024 * 1024,
+    isDisallowedRedirectHost = null
+  } = options;
+
+  let currentUrl = assertSafeHttpsUrl(rawUrl, isDisallowedRedirectHost).toString();
+  let hops = 0;
+
+  while (true) {
+    const res = await fetch(currentUrl, {
+      method: 'GET',
+      headers: {
+        'User-Agent': DEFAULT_BROWSER_UA,
+        ...headers
+      },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+
+    if ([301, 302, 303, 307, 308].includes(res.status) && res.headers.get('location')) {
+      try { res.body?.cancel(); } catch (_) {}
+      if (hops >= maxRedirects) throw new Error('遠端重新導向次數過多');
+      const nextRaw = new URL(res.headers.get('location'), currentUrl).toString();
+      currentUrl = assertSafeHttpsUrl(nextRaw, isDisallowedRedirectHost).toString();
+      hops += 1;
+      continue;
+    }
+
+    const buffer = await readResponseBufferWithLimit(res, maxBytes);
+    return {
+      ok: res.ok,
+      status: res.status,
+      url: currentUrl,
+      buffer,
+      text: () => buffer.toString('utf8'),
+      json: () => JSON.parse(buffer.toString('utf8'))
+    };
+  }
+}
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function getTaiwanClock(nowMs = Date.now()) {
+  const tw = new Date(nowMs + 8 * 3600 * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  const hour = tw.getUTCHours();
+  const taiwanTime = `${tw.getUTCFullYear()}/${pad(tw.getUTCMonth() + 1)}/${pad(tw.getUTCDate())} ${pad(hour)}:${pad(tw.getUTCMinutes())}`;
+
+  let activeSlot = '22-02';
+  if (hour >= 6 && hour < 9) activeSlot = '06-09';
+  else if (hour >= 9 && hour < 12) activeSlot = '09-12';
+  else if (hour >= 12 && hour < 15) activeSlot = '12-15';
+  else if (hour >= 15 && hour < 18) activeSlot = '15-18';
+  else if (hour >= 18 && hour < 22) activeSlot = '18-22';
+
+  const isoDateHour = `${tw.getUTCFullYear()}-${pad(tw.getUTCMonth() + 1)}-${pad(tw.getUTCDate())}T${pad(hour)}:00`;
+  return { taiwanTime, taiwanHour: hour, activeSlot, isoDateHour };
+}
+
+function clamp(val, min, max) {
+  return Math.max(min, Math.min(max, val));
+}
+
+// ============================================================================
+// 二、客源國字典、150+ 國際機場 IATA 字典與 100+ 航空公司代碼字典
+// ============================================================================
+
+const COUNTRY_META = {
+  JP: { code: 'JP', name: '日本', flag: '🇯🇵', group: 'JP', lang: 'ja' },
+  KR: { code: 'KR', name: '韓國', flag: '🇰🇷', group: 'KR', lang: 'ko' },
+  HK: { code: 'HK', name: '香港', flag: '🇭🇰', group: 'HK', lang: 'zh' },
+  MO: { code: 'MO', name: '澳門', flag: '🇲🇴', group: 'HK', lang: 'zh' },
+  US_EU: { code: 'US_EU', name: '歐美澳', flag: '🇺🇸', group: 'US_EU', lang: 'en' },
+  EN: { code: 'EN', name: '歐美英語圈', flag: '🇺🇸', group: 'US_EU', lang: 'en' },
+  TH: { code: 'TH', name: '泰國', flag: '🇹🇭', group: 'TH', lang: 'th' },
+  VN: { code: 'VN', name: '越南', flag: '🇻🇳', group: 'VN', lang: 'vi' },
+  SG_MY: { code: 'SG_MY', name: '星馬東南亞', flag: '🇸🇬', group: 'SG_MY', lang: 'en' },
+  SG: { code: 'SG', name: '新加坡', flag: '🇸🇬', group: 'SG_MY', lang: 'en' },
+  MY: { code: 'MY', name: '馬來西亞', flag: '🇲🇾', group: 'SG_MY', lang: 'en' },
+  PH: { code: 'PH', name: '菲律賓', flag: '🇵🇭', group: 'SG_MY', lang: 'en' },
+  ID: { code: 'ID', name: '印尼', flag: '🇮🇩', group: 'SG_MY', lang: 'id' },
+  KH: { code: 'KH', name: '柬埔寨', flag: '🇰🇭', group: 'SG_MY', lang: 'en' },
+  BN: { code: 'BN', name: '汶萊', flag: '🇧🇳', group: 'SG_MY', lang: 'en' },
+  LA: { code: 'LA', name: '寮國', flag: '🇱🇦', group: 'TH', lang: 'en' },
+  MM: { code: 'MM', name: '緬甸', flag: '🇲🇲', group: 'TH', lang: 'en' },
+  US: { code: 'US', name: '美國', flag: '🇺🇸', group: 'US_EU', lang: 'en' },
+  CA: { code: 'CA', name: '加拿大', flag: '🇨🇦', group: 'US_EU', lang: 'en' },
+  GB: { code: 'GB', name: '英國', flag: '🇬🇧', group: 'US_EU', lang: 'en' },
+  FR: { code: 'FR', name: '法國', flag: '🇫🇷', group: 'US_EU', lang: 'fr' },
+  DE: { code: 'DE', name: '德國', flag: '🇩🇪', group: 'US_EU', lang: 'de' },
+  NL: { code: 'NL', name: '荷蘭', flag: '🇳🇱', group: 'US_EU', lang: 'en' },
+  AT: { code: 'AT', name: '奧地利', flag: '🇦🇹', group: 'US_EU', lang: 'de' },
+  IT: { code: 'IT', name: '義大利', flag: '🇮🇹', group: 'US_EU', lang: 'en' },
+  CH: { code: 'CH', name: '瑞士', flag: '🇨🇭', group: 'US_EU', lang: 'de' },
+  ES: { code: 'ES', name: '西班牙', flag: '🇪🇸', group: 'US_EU', lang: 'es' },
+  PT: { code: 'PT', name: '葡萄牙', flag: '🇵🇹', group: 'US_EU', lang: 'en' },
+  CZ: { code: 'CZ', name: '捷克', flag: '🇨🇿', group: 'US_EU', lang: 'en' },
+  TR: { code: 'TR', name: '土耳其', flag: '🇹🇷', group: 'US_EU', lang: 'en' },
+  DK: { code: 'DK', name: '丹麥', flag: '🇩🇰', group: 'US_EU', lang: 'en' },
+  SE: { code: 'SE', name: '瑞典', flag: '🇸🇪', group: 'US_EU', lang: 'en' },
+  NO: { code: 'NO', name: '挪威', flag: '🇳🇴', group: 'US_EU', lang: 'en' },
+  FI: { code: 'FI', name: '芬蘭', flag: '🇫🇮', group: 'US_EU', lang: 'en' },
+  IE: { code: 'IE', name: '愛爾蘭', flag: '🇮🇪', group: 'US_EU', lang: 'en' },
+  BE: { code: 'BE', name: '比利時', flag: '🇧🇪', group: 'US_EU', lang: 'fr' },
+  PL: { code: 'PL', name: '波蘭', flag: '🇵🇱', group: 'US_EU', lang: 'en' },
+  HU: { code: 'HU', name: '匈牙利', flag: '🇭🇺', group: 'US_EU', lang: 'en' },
+  GR: { code: 'GR', name: '希臘', flag: '🇬🇷', group: 'US_EU', lang: 'en' },
+  AU: { code: 'AU', name: '澳洲', flag: '🇦🇺', group: 'US_EU', lang: 'en' },
+  NZ: { code: 'NZ', name: '紐西蘭', flag: '🇳🇿', group: 'US_EU', lang: 'en' },
+  GU: { code: 'GU', name: '關島', flag: '🇬🇺', group: 'US_EU', lang: 'en' },
+  PW: { code: 'PW', name: '帛琉', flag: '🇵🇼', group: 'US_EU', lang: 'en' },
+  AE: { code: 'AE', name: '阿聯杜拜', flag: '🇦🇪', group: 'US_EU', lang: 'en' },
+  QA: { code: 'QA', name: '卡達', flag: '🇶🇦', group: 'US_EU', lang: 'en' },
+  SA: { code: 'SA', name: '沙烏地阿拉伯', flag: '🇸🇦', group: 'US_EU', lang: 'en' },
+  IN: { code: 'IN', name: '印度', flag: '🇮🇳', group: 'SG_MY', lang: 'en' },
+  NP: { code: 'NP', name: '尼泊爾', flag: '🇳🇵', group: 'SG_MY', lang: 'en' },
+  LK: { code: 'LK', name: '斯里蘭卡', flag: '🇱🇰', group: 'SG_MY', lang: 'en' },
+  CN: { code: 'CN', name: '中國大陸', flag: '🇨🇳', group: 'HK', lang: 'zh' },
+  TW: { code: 'TW', name: '台灣', flag: '🇹🇼', group: 'TW', lang: 'zh' },
+  OTHER: { code: 'OTHER', name: '其他國際', flag: '🌐', group: 'US_EU', lang: 'en' }
+};
+
+const STATION_COUNTRY_GROUPS = ['JP', 'KR', 'HK', 'US_EU', 'TH', 'VN', 'SG_MY'];
+
+// 台灣國內線機場代碼集合（彼此互飛絕不計入外籍國際航班）
+const TW_DOMESTIC_IATAS = new Set([
+  'TPE', 'TSA', 'KHH', 'RMQ', 'TNN', 'HUN', 'TTT',
+  'MZG', 'KNH', 'LZN', 'MFK', 'CYI', 'PIF', 'GNI', 'KYD', 'CMJ', 'WOT'
+]);
+
+const NORTH_GATEWAY_COORDS = {
+  TPE: { iata: 'TPE', name: '桃園國際機場', lat: 25.0777, lon: 121.2328 },
+  TSA: { iata: 'TSA', name: '台北松山機場', lat: 25.0694, lon: 121.5522 }
+};
+
+// 150+ 國際機場 IATA 對應 [繁體中文機場名, 國家代碼]
+const AIRPORT_RAW_LIST = [
+  // 日本 (35)
+  ['NRT', '東京成田', 'JP'], ['HND', '東京羽田', 'JP'], ['KIX', '大阪關西', 'JP'],
+  ['ITM', '大阪伊丹', 'JP'], ['UKB', '神戶', 'JP'], ['NGO', '名古屋中部', 'JP'],
+  ['CTS', '札幌新千歲', 'JP'], ['FUK', '福岡', 'JP'], ['OKA', '沖繩那霸', 'JP'],
+  ['SDJ', '仙台', 'JP'], ['HIJ', '廣島', 'JP'], ['OKJ', '岡山', 'JP'],
+  ['TAK', '高松', 'JP'], ['KMJ', '熊本', 'JP'], ['KOJ', '鹿兒島', 'JP'],
+  ['KKJ', '北九州', 'JP'], ['NGS', '長崎', 'JP'], ['KMQ', '小松', 'JP'],
+  ['ISG', '石垣島', 'JP'], ['MMY', '宮古島', 'JP'], ['MYJ', '愛媛松山', 'JP'],
+  ['HKD', '函館', 'JP'], ['AKJ', '旭川', 'JP'], ['OIT', '大分', 'JP'],
+  ['KMI', '宮崎', 'JP'], ['IBR', '茨城', 'JP'], ['TOY', '富山', 'JP'],
+  ['FSZ', '靜岡', 'JP'], ['KIJ', '新潟', 'JP'], ['AXT', '秋田', 'JP'],
+  ['AOJ', '青森', 'JP'], ['HNA', '花卷', 'JP'], ['KCZ', '高知', 'JP'],
+  ['TKS', '德島', 'JP'], ['HSG', '佐賀', 'JP'], ['YGJ', '米子', 'JP'],
+
+  // 韓國 (10)
+  ['ICN', '首爾仁川', 'KR'], ['GMP', '首爾金浦', 'KR'], ['PUS', '釜山金海', 'KR'],
+  ['CJU', '濟州', 'KR'], ['TAE', '大邱', 'KR'], ['CJJ', '清州', 'KR'],
+  ['MWX', '務安', 'KR'], ['RSU', '麗水', 'KR'], ['USN', '蔚山', 'KR'],
+  ['YNY', '襄陽', 'KR'],
+
+  // 港澳 (2)
+  ['HKG', '香港赤鱲角', 'HK'], ['MFM', '澳門', 'MO'],
+
+  // 泰國 (9)
+  ['BKK', '曼谷素萬那普', 'TH'], ['DMK', '曼谷廊曼', 'TH'], ['CNX', '清邁', 'TH'],
+  ['HKT', '普吉島', 'TH'], ['USM', '蘇美島', 'TH'], ['KBV', '喀比', 'TH'],
+  ['HDY', '合艾', 'TH'], ['UTP', '芭達雅烏打拋', 'TH'], ['CEI', '清萊', 'TH'],
+
+  // 越南 (9)
+  ['SGN', '胡志明市新山一', 'VN'], ['HAN', '河內內排', 'VN'], ['DAD', '峴港', 'VN'],
+  ['PQC', '富國島', 'VN'], ['CXR', '芽莊金蘭', 'VN'], ['HPH', '海防', 'VN'],
+  ['VCA', '芹苴', 'VN'], ['HUI', '順化', 'VN'], ['DLI', '大叻', 'VN'],
+
+  // 新加坡與馬來西亞 (10)
+  ['SIN', '新加坡樟宜', 'SG'], ['XSP', '新加坡實里達', 'SG'],
+  ['KUL', '吉隆坡', 'MY'], ['SZB', '吉隆坡梳邦', 'MY'], ['PEN', '檳城', 'MY'],
+  ['BKI', '沙巴亞庇', 'MY'], ['KCH', '古晉', 'MY'], ['LGK', '蘭卡威', 'MY'],
+  ['JHB', '新山', 'MY'], ['MYY', '美里', 'MY'],
+
+  // 菲律賓 (9)
+  ['MNL', '馬尼拉', 'PH'], ['CEB', '宿霧', 'PH'], ['CRK', '克拉克', 'PH'],
+  ['DVO', '達沃', 'PH'], ['ILO', '怡朗', 'PH'], ['KLO', '卡利博長灘', 'PH'],
+  ['MPH', '卡蒂克蘭長灘', 'PH'], ['TAG', '薄荷島', 'PH'], ['LAO', '佬沃', 'PH'],
+
+  // 印尼與中南半島 (14)
+  ['CGK', '雅加達蘇加諾', 'ID'], ['DPS', '峇里島登巴薩', 'ID'], ['SUB', '泗水', 'ID'],
+  ['KNO', '棉蘭', 'ID'], ['UPG', '望加錫', 'ID'], ['YIA', '日惹', 'ID'],
+  ['BPN', '峇里巴板', 'ID'],
+  ['PNH', '金邊', 'KH'], ['SAI', '暹粒吳哥', 'KH'], ['REP', '暹粒', 'KH'],
+  ['VTE', '永珍', 'LA'], ['LPQ', '龍坡邦', 'LA'], ['RGN', '仰光', 'MM'],
+  ['BWN', '汶萊斯里巴加灣', 'BN'],
+
+  // 北美 (24)
+  ['LAX', '洛杉磯', 'US'], ['SFO', '舊金山', 'US'], ['ONT', '洛杉磯安大略', 'US'],
+  ['SEA', '西雅圖', 'US'], ['JFK', '紐約甘迺迪', 'US'], ['EWR', '紐約紐華克', 'US'],
+  ['ORD', '芝加哥歐海爾', 'US'], ['IAH', '休士頓', 'US'], ['DFW', '達拉斯', 'US'],
+  ['BOS', '波士頓', 'US'], ['IAD', '華盛頓杜勒斯', 'US'], ['ATL', '亞特蘭大', 'US'],
+  ['HNL', '夏威夷檀香山', 'US'], ['GUM', '關島', 'GU'], ['LAS', '拉斯維加斯', 'US'],
+  ['PHX', '鳳凰城', 'US'], ['DEN', '丹佛', 'US'], ['MIA', '邁阿密', 'US'],
+  ['SJC', '聖荷西', 'US'], ['SAN', '聖地牙哥', 'US'], ['ANC', '安克拉治', 'US'],
+  ['YVR', '溫哥華', 'CA'], ['YYZ', '多倫多', 'CA'], ['YUL', '蒙特婁', 'CA'],
+
+  // 歐洲 (26)
+  ['LHR', '倫敦希斯洛', 'GB'], ['LGW', '倫敦蓋威克', 'GB'], ['MAN', '曼徹斯特', 'GB'],
+  ['AMS', '阿姆斯特丹', 'NL'], ['CDG', '巴黎戴高樂', 'FR'], ['ORY', '巴黎奧利', 'FR'],
+  ['FRA', '法蘭克福', 'DE'], ['MUC', '慕尼黑', 'DE'], ['BER', '柏林', 'DE'],
+  ['VIE', '維也納', 'AT'], ['ZRH', '蘇黎世', 'CH'], ['GVA', '日內瓦', 'CH'],
+  ['FCO', '羅馬達文西', 'IT'], ['MXP', '米蘭馬爾彭薩', 'IT'], ['VCE', '威尼斯', 'IT'],
+  ['MAD', '馬德里', 'ES'], ['BCN', '巴塞隆納', 'ES'], ['LIS', '里斯本', 'PT'],
+  ['PRG', '布拉格', 'CZ'], ['IST', '伊斯坦堡', 'TR'], ['CPH', '哥本哈根', 'DK'],
+  ['ARN', '斯德哥爾摩', 'SE'], ['OSL', '奧斯陸', 'NO'], ['HEL', '赫爾辛基', 'FI'],
+  ['BRU', '布魯塞爾', 'BE'], ['DUB', '都柏林', 'IE'],
+
+  // 大洋洲與太平洋 (10)
+  ['SYD', '雪梨', 'AU'], ['MEL', '墨爾本', 'AU'], ['BNE', '布里斯本', 'AU'],
+  ['PER', '伯斯', 'AU'], ['ADL', '阿得雷德', 'AU'], ['AKL', '奧克蘭', 'NZ'],
+  ['CHC', '基督城', 'NZ'], ['WLG', '威靈頓', 'NZ'], ['ROR', '帛琉', 'PW'],
+  ['SPN', '塞班島', 'US'],
+
+  // 中東與南亞 (10)
+  ['DXB', '杜拜', 'AE'], ['AUH', '阿布達比', 'AE'], ['DOH', '杜哈', 'QA'],
+  ['RUH', '利雅德', 'SA'], ['DEL', '新德里', 'IN'], ['BOM', '孟買', 'IN'],
+  ['BLR', '班加羅爾', 'IN'], ['MAA', '清奈', 'IN'], ['KTM', '加德滿都', 'NP'],
+  ['CMB', '可倫坡', 'LK'],
+
+  // 中國大陸直航門戶 (22)
+  ['PVG', '上海浦東', 'CN'], ['SHA', '上海虹橋', 'CN'], ['PEK', '北京首都', 'CN'],
+  ['PKX', '北京大興', 'CN'], ['CAN', '廣州白雲', 'CN'], ['SZX', '深圳寶安', 'CN'],
+  ['XMN', '廈門高崎', 'CN'], ['FOC', '福州長樂', 'CN'], ['HGH', '杭州蕭山', 'CN'],
+  ['NKG', '南京祿口', 'CN'], ['CTU', '成都雙流', 'CN'], ['TFU', '成都天府', 'CN'],
+  ['CKG', '重慶江北', 'CN'], ['WUH', '武漢天河', 'CN'], ['XIY', '西安咸陽', 'CN'],
+  ['TAO', '青島膠東', 'CN'], ['NGB', '寧波櫟社', 'CN'], ['WNZ', '溫州龍灣', 'CN'],
+  ['CSX', '長沙黃花', 'CN'], ['KMG', '昆明長水', 'CN'], ['TSN', '天津濱海', 'CN'],
+  ['DLC', '大連周水子', 'CN']
+];
+
+const AIRPORT_DICT = Object.create(null);
+for (const [iata, name, countryCode] of AIRPORT_RAW_LIST) {
+  const cMeta = COUNTRY_META[countryCode] || COUNTRY_META.OTHER;
+  AIRPORT_DICT[iata] = {
+    iata,
+    name,
+    countryCode,
+    countryName: cMeta.name,
+    flag: cMeta.flag,
+    group: cMeta.group
+  };
+}
+
+// 100+ 航空公司代碼對照繁體中文名稱（ICAO 3碼 + IATA 2碼）
+const AIRLINE_DICT = {
+  // 台灣籍
+  CAL: '中華航空', CI: '中華航空',
+  EVA: '長榮航空', BR: '長榮航空',
+  SJX: '星宇航空', JX: '星宇航空',
+  TTW: '台灣虎航', IT: '台灣虎航',
+  MDA: '華信航空', AE: '華信航空',
+  UIA: '立榮航空', B7: '立榮航空',
+  // 港澳
+  CPA: '國泰航空', CX: '國泰航空',
+  HKE: '香港快運', UO: '香港快運',
+  CRK: '香港航空', HX: '香港航空',
+  HGB: '大灣區航空', HB: '大灣區航空',
+  AMU: '澳門航空', NX: '澳門航空',
+  // 日本
+  JAL: '日本航空', JL: '日本航空',
+  ANA: '全日空', NH: '全日空',
+  APJ: '樂桃航空', MM: '樂桃航空',
+  JJP: '捷星日本', GK: '捷星日本',
+  TZP: 'ZIPAIR 東京', ZG: 'ZIPAIR 東京',
+  SFJ: '星悅航空', '7G': '星悅航空',
+  SKY: '天馬航空', BC: '天馬航空',
+  // 韓國
+  KAL: '大韓航空', KE: '大韓航空',
+  AAR: '韓亞航空', OZ: '韓亞航空',
+  JJA: '濟州航空', '7C': '濟州航空',
+  JNA: '真航空', LJ: '真航空',
+  TWB: '德威航空', TW: '德威航空',
+  ABL: '釜山航空', BX: '釜山航空',
+  ESR: '易斯達航空', ZE: '易斯達航空',
+  EOK: '可依航空', RF: '可依航空',
+  APZ: '普萊米婭航空', YP: '普萊米婭航空',
+  ASV: '首爾航空', RS: '首爾航空',
+  // 泰國
+  THA: '泰國國際航空', TG: '泰國國際航空',
+  TLM: '泰國獅航', SL: '泰國獅航',
+  AIQ: '泰國亞洲航空', FD: '泰國亞洲航空',
+  TAX: '泰亞航長途', XJ: '泰亞航長途',
+  TVJ: '泰越捷航空', VZ: '泰越捷航空',
+  BKP: '曼谷航空', PG: '曼谷航空',
+  NOK: '酷鳥航空', DD: '酷鳥航空',
+  // 越南
+  HVN: '越南航空', VN: '越南航空',
+  VJC: '越捷航空', VJ: '越捷航空',
+  BAV: '越竹航空', QH: '越竹航空',
+  VAG: '越旅航空', VU: '越旅航空',
+  // 星馬菲印
+  SIA: '新加坡航空', SQ: '新加坡航空',
+  TGW: '酷航', TR: '酷航',
+  JSA: '捷星亞洲', '3K': '捷星亞洲',
+  MAS: '馬來西亞航空', MH: '馬來西亞航空',
+  AXM: '亞洲航空', AK: '亞洲航空',
+  XAX: '全亞航', D7: '全亞航',
+  MXD: '峇迪航空', OD: '峇迪航空',
+  PAL: '菲律賓航空', PR: '菲律賓航空',
+  CEB: '宿霧太平洋航空', '5J': '宿霧太平洋航空',
+  APG: '菲律賓亞航', Z2: '菲律賓亞航',
+  GAP: '菲航快運', '2P': '菲航快運',
+  RBA: '汶萊皇家航空', BI: '汶萊皇家航空',
+  GIA: '嘉魯達印尼航空', GA: '嘉魯達印尼航空',
+  // 美加歐澳中東
+  UAL: '聯合航空', UA: '聯合航空',
+  DAL: '達美航空', DL: '達美航空',
+  AAL: '美國航空', AA: '美國航空',
+  ACA: '加拿大航空', AC: '加拿大航空',
+  KLM: '荷蘭皇家航空', KL: '荷蘭皇家航空',
+  AFR: '法國航空', AF: '法國航空',
+  DLH: '德國漢莎航空', LH: '德國漢莎航空',
+  BAW: '英國航空', BA: '英國航空',
+  THY: '土耳其航空', TK: '土耳其航空',
+  UAE: '阿聯酋航空', EK: '阿聯酋航空',
+  QTR: '卡達航空', QR: '卡達航空',
+  ETD: '阿提哈德航空', EY: '阿提哈德航空',
+  ANZ: '紐西蘭航空', NZ: '紐西蘭航空',
+  QFA: '澳洲航空', QF: '澳洲航空',
+  // 中國大陸民航
+  CCA: '中國國際航空', CA: '中國國際航空',
+  CES: '中國東方航空', MU: '中國東方航空',
+  CSN: '中國南方航空', CZ: '中國南方航空',
+  CXA: '廈門航空', MF: '廈門航空',
+  CHH: '海南航空', HU: '海南航空',
+  CSZ: '深圳航空', ZH: '深圳航空',
+  DKH: '吉祥航空', HO: '吉祥航空',
+  CQH: '春秋航空', '9C': '春秋航空',
+  CSC: '四川航空', '3U': '四川航空',
+  CDG: '山東航空', SC: '山東航空'
+};
+
+// 純貨運航空與純貨機型號（排除於外籍旅客推算之外）
+const CARGO_AIRLINE_CODES = new Set([
+  'FDX', 'FX', 'UPS', '5X', 'CLX', 'CV', 'GTI', '5Y', 'PAC', 'PO', 'CKS', 'K4',
+  'NCA', 'KZ', 'BOX', '3S', 'DHK', 'D0', 'ABW', 'RU', 'SQC', 'AHK', 'LD',
+  'KZR', 'ATN', '8C', 'GEC', 'QY', 'MPH', 'MP', 'AZG', '7L', 'CKK', 'CK',
+  'YZR', 'Y8', 'CSS', 'O3', 'CAO', 'CJT', 'W8'
+]);
+
+const CARGO_AIRCRAFT_RE = /^(B74F|B77F|B77L|B76F|B75F|B73F|A33F|A306|MD1F|MD11|DC10|B744F|B748F|A30F)$/i;
+
+function isLikelyCargoFlight(flightNo, callsign, airlineIcao, acCode) {
+  const icao = String(airlineIcao || '').toUpperCase();
+  const iata = String(flightNo || '').slice(0, 2).toUpperCase();
+  const csPrefix = String(callsign || '').slice(0, 3).toUpperCase();
+  if (CARGO_AIRLINE_CODES.has(icao) || CARGO_AIRLINE_CODES.has(iata) || CARGO_AIRLINE_CODES.has(csPrefix)) {
+    return true;
+  }
+  if (acCode && CARGO_AIRCRAFT_RE.test(acCode)) return true;
+  // 華航 CI5xxx 與長榮 BR6xxx 屬固定全貨機班號區段
+  if (/^(CI5\d{3}|CAL5\d{3}|BR6\d{2,3}|EVA6\d{2,3})$/i.test(flightNo || callsign)) {
+    return true;
+  }
+  return false;
+}
+
+function resolveAirlineName(flightNo, callsign, airlineIcao) {
+  const icao = String(airlineIcao || '').trim().toUpperCase() || String(callsign || '').trim().slice(0, 3).toUpperCase();
+  if (AIRLINE_DICT[icao]) return AIRLINE_DICT[icao];
+  const iata = String(flightNo || '').trim().slice(0, 2).toUpperCase();
+  if (AIRLINE_DICT[iata]) return AIRLINE_DICT[iata];
+  return icao || iata || '國際民航';
+}
+
+function resolveAirportInfo(iata) {
+  const code = String(iata || '').trim().toUpperCase();
+  if (!code) {
+    return { iata: '', name: '國際機場', countryCode: 'OTHER', countryName: '其他國際', flag: '🌐', group: 'US_EU' };
+  }
+  if (AIRPORT_DICT[code]) return AIRPORT_DICT[code];
+  return { iata: code, name: code, countryCode: 'OTHER', countryName: '其他國際', flag: '🌐', group: 'US_EU' };
+}
+
+// ============================================================================
+// 三、靜態參考結構：北部 16 大車站、10 條移動路線、12 住宿熱區、12 飲食熱點
+// ============================================================================
+
+const TIME_SLOTS = [
+  { id: '06-09', label: '06–09 早班與早餐' },
+  { id: '09-12', label: '09–12 觀光出發' },
+  { id: '12-15', label: '12–15 午間美食與Check-in' },
+  { id: '15-18', label: '15–18 夕照山城與進城' },
+  { id: '18-22', label: '18–22 夜市晚餐尖峰' },
+  { id: '22-02', label: '22–02 紅眼班機與消夜' }
+];
+
+// 各客源國在 6 個時段的典型旅遊作息微調倍率（反映紅眼班機、夜生活與早出偏好）
+const COUNTRY_SLOT_MOD = {
+  JP:    { '06-09': 0.96, '09-12': 1.06, '12-15': 1.08, '15-18': 1.04, '18-22': 0.98, '22-02': 0.78 },
+  KR:    { '06-09': 0.92, '09-12': 1.02, '12-15': 1.04, '15-18': 1.08, '18-22': 1.10, '22-02': 1.02 },
+  HK:    { '06-09': 0.85, '09-12': 0.96, '12-15': 1.06, '15-18': 1.06, '18-22': 1.12, '22-02': 1.10 },
+  US_EU: { '06-09': 1.02, '09-12': 1.05, '12-15': 1.02, '15-18': 1.04, '18-22': 1.02, '22-02': 0.92 },
+  TH:    { '06-09': 1.04, '09-12': 1.04, '12-15': 1.02, '15-18': 1.06, '18-22': 1.08, '22-02': 0.96 },
+  VN:    { '06-09': 1.02, '09-12': 1.02, '12-15': 1.00, '15-18': 1.02, '18-22': 1.04, '22-02': 0.90 },
+  SG_MY: { '06-09': 0.90, '09-12': 1.00, '12-15': 1.05, '15-18': 1.06, '18-22': 1.10, '22-02': 1.04 }
+};
+
+// 北部 16 大核心交通車站靜態基準（執行期將疊加即時航班波段、景點打卡與台北天氣動態推算）
+const NORTH_STATIONS = [
+  {
+    id: 'st-a12',
+    name: '機捷 A12 機場第一航廈站',
+    enName: 'Taoyuan Airport T1 (A12)',
+    city: '桃園市',
+    system: '桃園機場捷運',
+    systemType: 'airport_mrt',
+    lat: 25.0815,
+    lon: 121.2367,
+    isAirportHub: true,
+    outdoorSensitive: false,
+    baseSlotScores: { '06-09': 76, '09-12': 82, '12-15': 88, '15-18': 92, '18-22': 84, '22-02': 74 },
+    countryAffinity: { JP: 0.96, KR: 1.02, HK: 1.05, US_EU: 0.82, TH: 1.08, VN: 1.04, SG_MY: 1.02 },
+    topCountries: ['HK', 'TH', 'KR', 'JP', 'SG_MY'],
+    nearbySpots: ['taoyuan-airport'],
+    keyRoutes: ['直達車 35 分鐘抵 A1 台北車站', '普通車往 A18 高鐵桃園站轉南下', '國光客運 1819 直達台北'],
+    typicalReason: '亞洲廉航、港澳與東南亞入境旅客主要航廈，出關後首波集中於機捷與客運月台',
+    camKeywords: ['桃園機場', '機場', '大園', '桃園']
+  },
+  {
+    id: 'st-a13',
+    name: '機捷 A13 機場第二航廈站',
+    enName: 'Taoyuan Airport T2 (A13)',
+    city: '桃園市',
+    system: '桃園機場捷運',
+    systemType: 'airport_mrt',
+    lat: 25.0772,
+    lon: 121.2323,
+    isAirportHub: true,
+    outdoorSensitive: false,
+    baseSlotScores: { '06-09': 82, '09-12': 84, '12-15': 90, '15-18': 94, '18-22': 86, '22-02': 80 },
+    countryAffinity: { JP: 1.08, KR: 0.96, HK: 0.95, US_EU: 1.12, TH: 0.92, VN: 0.94, SG_MY: 1.04 },
+    topCountries: ['JP', 'US_EU', 'SG_MY', 'KR', 'HK'],
+    nearbySpots: ['taoyuan-airport'],
+    keyRoutes: ['直達車 38 分鐘直奔台北車站', '機捷南下 19 分鐘抵 A18 高鐵桃園站', '雙語外籍計程車排班處'],
+    typicalReason: '長榮、華航歐美澳長程與日籍傳統航空主力航廈，清晨與午後兩波進城最密集',
+    camKeywords: ['桃園機場', '機場', '青埔', '桃園']
+  },
+  {
+    id: 'st-a1',
+    name: '機捷 A1 台北車站（三鐵共構樞紐）',
+    enName: 'Taipei Main Station (A1 / HSR / TRA / MRT)',
+    city: '台北市',
+    system: '機捷 / 高鐵 / 台鐵 / 北捷板南與紅線',
+    systemType: 'hub',
+    lat: 25.0478,
+    lon: 121.5170,
+    isAirportHub: true,
+    outdoorSensitive: false,
+    baseSlotScores: { '06-09': 72, '09-12': 90, '12-15': 92, '15-18': 95, '18-22': 88, '22-02': 64 },
+    countryAffinity: { JP: 1.06, KR: 1.04, HK: 1.06, US_EU: 1.04, TH: 1.00, VN: 0.96, SG_MY: 1.04 },
+    topCountries: ['JP', 'HK', 'KR', 'US_EU', 'SG_MY'],
+    nearbySpots: ['ximending', 'dadaocheng', 'cks-memorial'],
+    keyRoutes: ['A1 市區預辦登機與行李託運', '高鐵南下台中/台南/高雄', '台鐵東行往瑞芳九份與宜蘭花蓮'],
+    typicalReason: '全台灣外國自由行最大轉乘心臟，串聯機場進城、預辦登機與環島雙鐵出發',
+    camKeywords: ['台北車站', '忠孝西路', '北門', '台北']
+  },
+  {
+    id: 'st-a18',
+    name: '高鐵桃園站（機捷 A18 轉乘）',
+    enName: 'THSR Taoyuan / Airport MRT A18',
+    city: '桃園市',
+    system: '台灣高鐵 / 桃園機場捷運',
+    systemType: 'hsr',
+    lat: 25.0129,
+    lon: 121.2147,
+    isAirportHub: true,
+    outdoorSensitive: false,
+    baseSlotScores: { '06-09': 54, '09-12': 78, '12-15': 82, '15-18': 86, '18-22': 74, '22-02': 44 },
+    countryAffinity: { JP: 0.94, KR: 0.88, HK: 1.04, US_EU: 0.98, TH: 0.92, VN: 0.96, SG_MY: 1.08 },
+    topCountries: ['SG_MY', 'HK', 'US_EU', 'JP', 'VN'],
+    nearbySpots: ['taoyuan-airport'],
+    keyRoutes: ['機場入境 19 分鐘轉高鐵往台中/台南/左營', '步行直達華泰名品城與 Xpark 水族館'],
+    typicalReason: '入境直接跳過台北南下中南部、或離境前順遊青埔 Outlet 的外籍旅客核心轉乘點',
+    camKeywords: ['青埔', '高鐵桃園', '桃園']
+  },
+  {
+    id: 'st-ximen',
+    name: '捷運西門站',
+    enName: 'Ximen MRT',
+    city: '台北市',
+    system: '北捷板南線 / 松山新店線',
+    systemType: 'mrt',
+    lat: 25.0421,
+    lon: 121.5082,
+    isAirportHub: false,
+    outdoorSensitive: false,
+    baseSlotScores: { '06-09': 36, '09-12': 64, '12-15': 82, '15-18': 88, '18-22': 98, '22-02': 76 },
+    countryAffinity: { JP: 0.92, KR: 1.12, HK: 1.14, US_EU: 0.90, TH: 1.12, VN: 1.00, SG_MY: 1.10 },
+    topCountries: ['HK', 'KR', 'TH', 'SG_MY', 'JP'],
+    nearbySpots: ['ximending', 'longshan-temple'],
+    keyRoutes: ['板南線 2 分鐘直達台北車站', '松山線 1 站往北門大稻埕／2 站往中山', '九份十分一日團集合上車點'],
+    typicalReason: '全台最高密度外國自由行住宿、消夜小吃與伴手禮採買集散地，晚間熱度稱冠',
+    camKeywords: ['西門', '萬華', '中華路', '台北車站']
+  },
+  {
+    id: 'st-101',
+    name: '捷運台北101/世貿站',
+    enName: 'Taipei 101 / World Trade Center MRT',
+    city: '台北市',
+    system: '北捷淡水信義線',
+    systemType: 'mrt',
+    lat: 25.0330,
+    lon: 121.5637,
+    isAirportHub: false,
+    outdoorSensitive: false,
+    baseSlotScores: { '06-09': 30, '09-12': 74, '12-15': 88, '15-18': 94, '18-22': 92, '22-02': 48 },
+    countryAffinity: { JP: 1.06, KR: 1.08, HK: 0.98, US_EU: 1.12, TH: 1.04, VN: 1.08, SG_MY: 1.02 },
+    topCountries: ['US_EU', 'KR', 'VN', 'JP', 'TH'],
+    nearbySpots: ['taipei-101', 'xiangshan'],
+    keyRoutes: ['4 號出口直達台北101觀景台與鼎泰豐', '續搭 1 站至象山站登高拍夕陽夜景', '淡水信義線直達東門與士林'],
+    typicalReason: '全體外籍訪客首次來台必訪地標，午後觀景、百貨用餐與雨天室內備案人潮最集中',
+    camKeywords: ['101', '信義', '象山', '市府', '台北']
+  },
+  {
+    id: 'st-zhongshan',
+    name: '捷運中山站',
+    enName: 'Zhongshan MRT',
+    city: '台北市',
+    system: '北捷淡水信義線 / 松山新店線',
+    systemType: 'mrt',
+    lat: 25.0527,
+    lon: 121.5204,
+    isAirportHub: false,
+    outdoorSensitive: false,
+    baseSlotScores: { '06-09': 34, '09-12': 62, '12-15': 84, '15-18': 90, '18-22': 92, '22-02': 52 },
+    countryAffinity: { JP: 1.18, KR: 1.08, HK: 1.04, US_EU: 0.92, TH: 0.94, VN: 0.86, SG_MY: 0.96 },
+    topCountries: ['JP', 'KR', 'HK', 'SG_MY', 'US_EU'],
+    nearbySpots: ['ningxia-night-market', 'dadaocheng'],
+    keyRoutes: ['步行 8 分鐘至寧夏夜市', '赤峰街與心中山線形公園文創逛街', '日系商旅大倉久和／老爺飯店聚落'],
+    typicalReason: '日本與韓國年輕自由行最愛文青選物、咖啡甜點與日系商旅核心圈',
+    camKeywords: ['中山', '南京西路', '寧夏', '台北']
+  },
+  {
+    id: 'st-dongmen',
+    name: '捷運東門站（永康街）',
+    enName: 'Dongmen MRT (Yongkang St.)',
+    city: '台北市',
+    system: '北捷淡水信義線 / 中和新蘆線',
+    systemType: 'mrt',
+    lat: 25.0338,
+    lon: 121.5287,
+    isAirportHub: false,
+    outdoorSensitive: false,
+    baseSlotScores: { '06-09': 32, '09-12': 70, '12-15': 94, '15-18': 86, '18-22': 84, '22-02': 30 },
+    countryAffinity: { JP: 1.18, KR: 1.12, HK: 1.00, US_EU: 1.08, TH: 0.96, VN: 0.90, SG_MY: 0.98 },
+    topCountries: ['JP', 'KR', 'US_EU', 'HK', 'SG_MY'],
+    nearbySpots: ['yongkang-street', 'cks-memorial'],
+    keyRoutes: ['5 號出口步行 2 分鐘抵永康街美食區', '紅線 1 站抵中正紀念堂／4 站抵台北101'],
+    typicalReason: '小籠包、牛肉麵、芒果冰與茶藝館一級戰區，午間 12–15 與傍晚排隊外籍客極多',
+    camKeywords: ['永康', '東門', '大安', '台北']
+  },
+  {
+    id: 'st-jiantan',
+    name: '捷運劍潭站（士林夜市）',
+    enName: 'Jiantan MRT (Shilin Night Market)',
+    city: '台北市',
+    system: '北捷淡水信義線',
+    systemType: 'mrt',
+    lat: 25.0849,
+    lon: 121.5250,
+    isAirportHub: false,
+    outdoorSensitive: true,
+    baseSlotScores: { '06-09': 20, '09-12': 38, '12-15': 46, '15-18': 74, '18-22': 96, '22-02': 64 },
+    countryAffinity: { JP: 1.02, KR: 1.06, HK: 1.04, US_EU: 1.02, TH: 1.04, VN: 1.02, SG_MY: 1.08 },
+    topCountries: ['SG_MY', 'KR', 'HK', 'TH', 'JP'],
+    nearbySpots: ['shilin-night-market', 'npm'],
+    keyRoutes: ['1 號出口步行 4 分鐘直抵士林夜市', '轉搭紅 30 / 260 公車往故宮與陽明山'],
+    typicalReason: '台北知名度最高觀光夜市入口，傍晚 17:30 起湧現大批各國美食與逛街人潮',
+    camKeywords: ['士林', '劍潭', '夜市', '台北']
+  },
+  {
+    id: 'st-songshan',
+    name: '捷運松山站（饒河街夜市）',
+    enName: 'Songshan MRT / TRA (Raohe Market)',
+    city: '台北市',
+    system: '北捷松山新店線 / 台鐵縱貫線',
+    systemType: 'mrt',
+    lat: 25.0497,
+    lon: 121.5778,
+    isAirportHub: false,
+    outdoorSensitive: true,
+    baseSlotScores: { '06-09': 24, '09-12': 44, '12-15': 48, '15-18': 76, '18-22': 96, '22-02': 60 },
+    countryAffinity: { JP: 1.08, KR: 1.06, HK: 1.02, US_EU: 1.12, TH: 1.00, VN: 0.92, SG_MY: 1.04 },
+    topCountries: ['US_EU', 'JP', 'KR', 'SG_MY', 'HK'],
+    nearbySpots: ['raohe-night-market'],
+    keyRoutes: ['5 號出口直對松山慈祐宮與饒河夜市牌樓', '台鐵順遊九份瑞芳返程下車逛夜市首選'],
+    typicalReason: '歐美與日韓評選評價最高夜市，許多旅客傍晚從九份搭台鐵回松山站無縫接軌晚餐',
+    camKeywords: ['饒河', '松山', '彩虹橋', '台北']
+  },
+  {
+    id: 'st-tamsui',
+    name: '捷運淡水站',
+    enName: 'Tamsui MRT',
+    city: '新北市',
+    system: '北捷淡水信義線',
+    systemType: 'mrt',
+    lat: 25.1678,
+    lon: 121.4456,
+    isAirportHub: false,
+    outdoorSensitive: true,
+    baseSlotScores: { '06-09': 22, '09-12': 62, '12-15': 78, '15-18': 94, '18-22': 72, '22-02': 22 },
+    countryAffinity: { JP: 1.08, KR: 1.12, HK: 1.06, US_EU: 0.92, TH: 1.02, VN: 0.94, SG_MY: 1.00 },
+    topCountries: ['KR', 'JP', 'HK', 'TH', 'SG_MY'],
+    nearbySpots: ['tamsui'],
+    keyRoutes: ['紅線直達免轉車（台北車站約 40 分鐘）', '轉搭渡輪往八里與漁人碼頭看夕陽'],
+    typicalReason: '日韓港旅客最愛河岸老街與夕陽拍攝點，午後 14:30 至日落時段人潮最旺',
+    camKeywords: ['淡水', '漁人碼頭', '八里', '新北']
+  },
+  {
+    id: 'st-xinbeitou',
+    name: '捷運新北投站',
+    enName: 'Xinbeitou MRT',
+    city: '台北市',
+    system: '北捷新北投支線',
+    systemType: 'mrt',
+    lat: 25.1369,
+    lon: 121.5025,
+    isAirportHub: false,
+    outdoorSensitive: false,
+    baseSlotScores: { '06-09': 26, '09-12': 64, '12-15': 78, '15-18': 86, '18-22': 66, '22-02': 24 },
+    countryAffinity: { JP: 1.14, KR: 1.00, HK: 1.08, US_EU: 1.04, TH: 0.94, VN: 0.86, SG_MY: 1.06 },
+    topCountries: ['JP', 'HK', 'SG_MY', 'US_EU', 'KR'],
+    nearbySpots: ['beitou'],
+    keyRoutes: ['北投站轉乘溫泉彩繪支線 3 分鐘即達', '常與淡水夕陽排成紅線半日／一日遊'],
+    typicalReason: '地熱谷、溫泉博物館與湯屋飯店林立，微涼或雨天時外籍泡湯意願反而走升',
+    camKeywords: ['北投', '溫泉', '關渡', '台北']
+  },
+  {
+    id: 'st-beimen',
+    name: '捷運北門站（大稻埕／迪化街）',
+    enName: 'Beimen MRT (Dadaocheng)',
+    city: '台北市',
+    system: '北捷松山新店線 / 連通機捷 A1',
+    systemType: 'mrt',
+    lat: 25.0496,
+    lon: 121.5102,
+    isAirportHub: false,
+    outdoorSensitive: false,
+    baseSlotScores: { '06-09': 32, '09-12': 68, '12-15': 82, '15-18': 88, '18-22': 78, '22-02': 38 },
+    countryAffinity: { JP: 1.18, KR: 1.02, HK: 1.04, US_EU: 1.04, TH: 0.96, VN: 0.88, SG_MY: 0.98 },
+    topCountries: ['JP', 'HK', 'US_EU', 'KR', 'SG_MY'],
+    nearbySpots: ['dadaocheng', 'ningxia-night-market'],
+    keyRoutes: ['地下連通道步行 5 分鐘銜接機捷 A1', '步行往迪化街採買伴手禮與大稻埕碼頭貨櫃市集'],
+    typicalReason: '日本旅客最愛歷史老街、南北貨伴手禮與河岸夕陽微醺聚落，緊鄰機捷進城動線',
+    camKeywords: ['大稻埕', '碼頭', '迪化', '北門', '台北']
+  },
+  {
+    id: 'st-longshan',
+    name: '捷運龍山寺站',
+    enName: 'Longshan Temple MRT',
+    city: '台北市',
+    system: '北捷板南線',
+    systemType: 'mrt',
+    lat: 25.0353,
+    lon: 121.4998,
+    isAirportHub: false,
+    outdoorSensitive: false,
+    baseSlotScores: { '06-09': 46, '09-12': 82, '12-15': 78, '15-18': 76, '18-22': 74, '22-02': 28 },
+    countryAffinity: { JP: 1.14, KR: 1.00, HK: 0.98, US_EU: 1.04, TH: 1.18, VN: 1.02, SG_MY: 1.00 },
+    topCountries: ['TH', 'JP', 'US_EU', 'VN', 'KR'],
+    nearbySpots: ['longshan-temple', 'ximending'],
+    keyRoutes: ['1 號出口出站即達艋舺龍山寺', '板南線 1 站回西門町、2 站達台北車站', '串聯剝皮寮與華西街夜市'],
+    typicalReason: '泰國與日本旅客求籤祈福、體驗台灣傳統信仰文化與老艋舺美食的首選名勝',
+    camKeywords: ['龍山寺', '萬華', '艋舺', '台北']
+  },
+  {
+    id: 'st-ruifang',
+    name: '台鐵瑞芳站（九份十分轉乘樞紐）',
+    enName: 'TRA Ruifang Station',
+    city: '新北市',
+    system: '台鐵宜蘭線 / 平溪深澳支線',
+    systemType: 'tra',
+    lat: 25.1089,
+    lon: 121.8062,
+    isAirportHub: false,
+    outdoorSensitive: true,
+    baseSlotScores: { '06-09': 44, '09-12': 86, '12-15': 88, '15-18': 94, '18-22': 68, '22-02': 14 },
+    countryAffinity: { JP: 1.16, KR: 1.18, HK: 1.04, US_EU: 1.00, TH: 1.10, VN: 0.96, SG_MY: 1.04 },
+    topCountries: ['KR', 'JP', 'TH', 'HK', 'SG_MY'],
+    nearbySpots: ['jiufen', 'shifen', 'pingxi'],
+    keyRoutes: ['台北車站搭台鐵 45 分鐘直抵', '站前轉乘 788 / 827 / 965 公車上九份老街', '月台轉乘平溪線往猴硐與十分'],
+    typicalReason: '前往九份山城與平溪十分天燈必經鐵道門戶，上午進山與傍晚點燈前後人潮湧動',
+    camKeywords: ['九份', '瑞芳', '金瓜石', '新北']
+  },
+  {
+    id: 'st-shifen-bus',
+    name: '台鐵十分站 ／ 台北轉運站',
+    enName: 'TRA Shifen / Taipei Bus Station',
+    city: '新北市／台北市',
+    system: '台鐵平溪支線 / 國道客運轉運樞紐',
+    systemType: 'tra_bus',
+    lat: 25.0425,
+    lon: 121.7768,
+    isAirportHub: false,
+    outdoorSensitive: true,
+    baseSlotScores: { '06-09': 48, '09-12': 84, '12-15': 90, '15-18': 86, '18-22': 58, '22-02': 24 },
+    countryAffinity: { JP: 1.06, KR: 1.18, HK: 1.02, US_EU: 0.98, TH: 1.14, VN: 0.96, SG_MY: 1.04 },
+    topCountries: ['KR', 'TH', 'JP', 'SG_MY', 'HK'],
+    nearbySpots: ['shifen', 'pingxi', 'jiaoxi'],
+    keyRoutes: ['十分老街放天燈＋十分瀑布步道', '台北轉運站搭葛瑪蘭／國光客運往宜蘭礁溪、日月潭與野柳'],
+    typicalReason: '韓泰日最夯鐵道天燈打卡地，並涵蓋台北轉運站長途客運串聯北海岸與宜蘭溫泉',
+    camKeywords: ['十分', '平溪', '天燈', '台北車站', '新北']
+  }
+];
+
+// 北部 10 條核心移動路線
+const NORTH_MOBILITY_ROUTES = [
+  {
+    id: 'route-tpe-a1',
+    title: '桃園機場 ⇄ 台北車站（進城／離境動脈）',
+    modes: ['桃園機捷直達車', '機捷普通車', '國光客運 1819'],
+    durationMin: '35–55 分鐘',
+    fareTwd: 'NT$135–160',
+    peakSlots: ['09-12', '15-18', '22-02'],
+    topCountries: ['JP', 'KR', 'HK', 'US_EU', 'TH'],
+    fromLat: 25.0777,
+    fromLon: 121.2328,
+    toLat: 25.0478,
+    toLon: 121.5170,
+    insight: 'A1 台北車站提供市區預辦登機與行李託運，出境班機起飛前 2.5–3 小時外籍旅客最密集'
+  },
+  {
+    id: 'route-tpe-a18-hsr',
+    title: '桃園機場 ⇄ 高鐵桃園站 A18（直奔台中／台南／高雄）',
+    modes: ['桃園機捷普通車', '台灣高鐵'],
+    durationMin: '19 分鐘（轉高鐵南下 35–95 分鐘）',
+    fareTwd: 'NT$35＋高鐵票',
+    peakSlots: ['09-12', '12-15', '15-18'],
+    topCountries: ['SG_MY', 'HK', 'JP', 'US_EU'],
+    fromLat: 25.0777,
+    fromLon: 121.2328,
+    toLat: 25.0129,
+    toLon: 121.2147,
+    insight: '入境直接下中南部旅遊的星馬港澳與回訪客主力動線，亦銜接華泰名品城與 Xpark'
+  },
+  {
+    id: 'route-a1-ximen',
+    title: '台北車站 ⇄ 西門町 ⇄ 龍山寺（住宿與美食金三角）',
+    modes: ['北捷板南線', '市區步行'],
+    durationMin: '5–12 分鐘',
+    fareTwd: 'NT$20',
+    peakSlots: ['12-15', '15-18', '18-22', '22-02'],
+    topCountries: ['HK', 'KR', 'TH', 'SG_MY', 'JP'],
+    fromLat: 25.0478,
+    fromLon: 121.5170,
+    toLat: 25.0353,
+    toLon: 121.4998,
+    insight: '超過半數自由行旅客下榻西門與北車周邊，白天拜龍山寺、晚上回西門町大啖小吃與採買'
+  },
+  {
+    id: 'route-taipei-jiufen',
+    title: '台北車站／西門 ⇄ 瑞芳 ⇄ 九份老街（山城經典軸線）',
+    modes: ['台鐵區間快車', '965 台灣好行快線', '1062 客運'],
+    durationMin: '65–85 分鐘',
+    fareTwd: 'NT$90–120',
+    peakSlots: ['09-12', '15-18', '18-22'],
+    topCountries: ['JP', 'KR', 'TH', 'HK', 'US_EU'],
+    fromLat: 25.0421,
+    fromLon: 121.5082,
+    toLat: 25.1099,
+    toLon: 121.8452,
+    insight: '965 公車從捷運西門與北門直達九份免轉車，傍晚 17:00–19:30 點燈紅燈籠時段返程人潮最旺'
+  },
+  {
+    id: 'route-ruifang-shifen',
+    title: '瑞芳車站 ⇄ 猴硐貓村 ⇄ 十分天燈（平溪支線鐵道遊）',
+    modes: ['台鐵平溪線區間車', '一日包車／拼車團'],
+    durationMin: '30–45 分鐘',
+    fareTwd: 'NT$20–80（一日券）',
+    peakSlots: ['09-12', '12-15', '15-18'],
+    topCountries: ['KR', 'TH', 'JP', 'SG_MY'],
+    fromLat: 25.1089,
+    fromLon: 121.8062,
+    toLat: 25.0426,
+    toLon: 121.7769,
+    insight: '「野柳＋十分天燈＋九份」為韓泰星馬旅客經典北台灣一日套裝黃金三角'
+  },
+  {
+    id: 'route-redline-tamsui',
+    title: '台北車站 ⇄ 劍潭士林夜市 ⇄ 北投溫泉 ⇄ 淡水夕陽',
+    modes: ['北捷淡水信義線', '新北投支線'],
+    durationMin: '25–42 分鐘',
+    fareTwd: 'NT$25–50',
+    peakSlots: ['12-15', '15-18', '18-22'],
+    topCountries: ['JP', 'KR', 'HK', 'SG_MY'],
+    fromLat: 25.0478,
+    fromLon: 121.5170,
+    toLat: 25.1678,
+    toLon: 121.4456,
+    insight: '單一紅線即可串聯白天北投泡湯、傍晚淡水賞夕陽、晚間回程劍潭逛士林夜市'
+  },
+  {
+    id: 'route-redline-101',
+    title: '台北車站 ⇄ 東門永康街 ⇄ 台北101／象山夜景',
+    modes: ['北捷淡水信義線'],
+    durationMin: '12–18 分鐘',
+    fareTwd: 'NT$20–25',
+    peakSlots: ['12-15', '15-18', '18-22'],
+    topCountries: ['US_EU', 'JP', 'KR', 'VN'],
+    fromLat: 25.0478,
+    fromLon: 121.5170,
+    toLat: 25.0273,
+    toLon: 121.5761,
+    insight: '中午永康街吃小籠包牛肉麵與芒果冰，午後逛 101 觀景台，傍晚登象山拍台北天際線'
+  },
+  {
+    id: 'route-greenline-raohe',
+    title: '西門 ⇄ 北門大稻埕 ⇄ 中山 ⇄ 松山饒河街夜市',
+    modes: ['北捷松山新店線'],
+    durationMin: '18–25 分鐘',
+    fareTwd: 'NT$25–30',
+    peakSlots: ['15-18', '18-22'],
+    topCountries: ['JP', 'US_EU', 'KR', 'HK'],
+    fromLat: 25.0421,
+    fromLon: 121.5082,
+    toLat: 25.0509,
+    toLon: 121.5776,
+    insight: '綠線橫貫台北老城區至東區，串起大稻埕夕陽、中山選物與饒河胡椒餅夜市'
+  },
+  {
+    id: 'route-keelung-yehliu',
+    title: '台北車站／市府 ⇄ 野柳地質公園 ⇄ 基隆廟口夜市',
+    modes: ['國光客運 1815', '基隆客運 790', '台鐵基隆線'],
+    durationMin: '55–80 分鐘',
+    fareTwd: 'NT$50–105',
+    peakSlots: ['09-12', '12-15', '18-22'],
+    topCountries: ['KR', 'JP', 'TH', 'US_EU'],
+    fromLat: 25.0478,
+    fromLon: 121.5170,
+    toLat: 25.2064,
+    toLon: 121.6905,
+    insight: '韓日與郵輪旅客最愛北海岸地質奇景，返程順道停靠正濱漁港與基隆廟口品嚐海鮮小吃'
+  },
+  {
+    id: 'route-taipei-yilan',
+    title: '台北轉運站／市府 ⇄ 宜蘭礁溪溫泉 ⇄ 羅東夜市',
+    modes: ['葛瑪蘭客運 1915', '首都客運 1572', '台鐵自強號'],
+    durationMin: '55–75 分鐘',
+    fareTwd: 'NT$104–143',
+    peakSlots: ['09-12', '15-18', '18-22'],
+    topCountries: ['HK', 'SG_MY', 'JP', 'US_EU'],
+    fromLat: 25.0490,
+    fromLon: 121.5205,
+    toLat: 24.8274,
+    toLon: 121.7712,
+    insight: '週末與秋冬泡湯季港澳星馬二訪客最夯延伸線，穿越雪隧一小時即抵蘭陽溫泉區'
+  }
+];
+
+// 12 大在台外籍旅客住宿熱區（北部 9 區 ＋ 台中/台南/高雄 3 區）
+const STAY_ZONES = [
+  {
+    id: 'stay-ximen',
+    name: '西門町商圈住宿區',
+    enName: 'Ximending Stay Hub',
+    city: '台北市',
+    region: 'north',
+    lat: 25.0425,
+    lon: 121.5074,
+    airportTransit: '機捷 A1 轉步行／北捷 1 站（約 45 分鐘）',
+    nearestStation: '捷運西門站 (BL11 / G12)',
+    priceTier: '平價商旅～設計旅店',
+    topCountries: ['HK', 'KR', 'TH', 'SG_MY', 'JP'],
+    baseHeat: 94,
+    highlights: ['步行可達夜市與伴手禮街', '夜間營業店家與消夜密集', '韓港泰星馬自由行首選'],
+    googleMapsQuery: 'Ximending Taipei hotel reviews',
+    bookingQuery: 'Ximending Taipei',
+    spotIds: ['ximending', 'longshan-temple'],
+    keywords: ['ximen', '西門', '西门', '시먼', 'ซีเหมิน']
+  },
+  {
+    id: 'stay-taipei-main',
+    name: '台北車站／京站交通樞紐區',
+    enName: 'Taipei Main Station Hub',
+    city: '台北市',
+    region: 'north',
+    lat: 25.0478,
+    lon: 121.5170,
+    airportTransit: '機捷 A1 直達車終點（約 35 分鐘）',
+    nearestStation: '台北車站 (A1 / BL12 / R10)',
+    priceTier: '高 CP 值商旅～四星飯店',
+    topCountries: ['JP', 'HK', 'KR', 'SG_MY', 'US_EU'],
+    baseHeat: 91,
+    highlights: ['下機捷即拖行李入住免轉車', '環島搭高鐵／台鐵／客運最便利', '離境可利用 A1 市區預辦登機'],
+    googleMapsQuery: 'Taipei Main Station hotel reviews',
+    bookingQuery: 'Taipei Main Station',
+    spotIds: ['cks-memorial', 'huashan-1914'],
+    keywords: ['taipei main station', '台北車站', '台北駅', '타이베이 메인']
+  },
+  {
+    id: 'stay-zhongshan',
+    name: '中山南西／林森日系商旅區',
+    enName: 'Zhongshan & Nanxi Stay District',
+    city: '台北市',
+    region: 'north',
+    lat: 25.0528,
+    lon: 121.5225,
+    airportTransit: '機捷 A1 轉北捷紅線 1 站（約 48 分鐘）',
+    nearestStation: '捷運中山站 (R11 / G14)',
+    priceTier: '日系精緻商旅～五星飯店',
+    topCountries: ['JP', 'KR', 'HK', 'US_EU'],
+    baseHeat: 88,
+    highlights: ['日語友善飯店與日系連鎖密集', '百貨選物與赤峰街咖啡氛圍極佳', '步行可達寧夏夜市'],
+    googleMapsQuery: 'Zhongshan District Taipei hotel reviews',
+    bookingQuery: 'Zhongshan District Taipei',
+    spotIds: ['ningxia-night-market'],
+    keywords: ['zhongshan', '中山', '南西', '林森', '중산']
+  },
+  {
+    id: 'stay-xinyi',
+    name: '信義計畫區／台北101奢華飯店帶',
+    enName: 'Xinyi & Taipei 101 Luxury Zone',
+    city: '台北市',
+    region: 'north',
+    lat: 25.0355,
+    lon: 121.5655,
+    airportTransit: '機捷 A1 轉淡水信義線直達（約 55 分鐘）',
+    nearestStation: '捷運台北101/世貿站 (R03) ／ 市政府站 (BL18)',
+    priceTier: '國際五星奢華～商務旗艦',
+    topCountries: ['US_EU', 'JP', 'SG_MY', 'KR'],
+    baseHeat: 86,
+    highlights: ['歐美商務與高端旅客首選', '步行直達 101 景觀房與精品百貨', '夜生活酒吧與餐酒館林立'],
+    googleMapsQuery: 'Xinyi District Taipei 101 hotel reviews',
+    bookingQuery: 'Xinyi District Taipei',
+    spotIds: ['taipei-101', 'xiangshan'],
+    keywords: ['xinyi', 'taipei 101', '信義', 'grand hyatt', 'w taipei']
+  },
+  {
+    id: 'stay-daan-dongmen',
+    name: '大安／東門永康品味旅宿區',
+    enName: 'Da-an & Dongmen Boutique Stay',
+    city: '台北市',
+    region: 'north',
+    lat: 25.0334,
+    lon: 121.5350,
+    airportTransit: '機捷 A1 轉淡水信義線 3 站（約 52 分鐘）',
+    nearestStation: '捷運東門站 (R07 / O06) ／ 大安站',
+    priceTier: '精品設計旅店～質感商旅',
+    topCountries: ['JP', 'US_EU', 'KR', 'HK'],
+    baseHeat: 82,
+    highlights: ['緊鄰永康街美食與大安森林公園', '街道寧靜治安極佳深受日歐客喜愛', '精品咖啡與特色茶屋步行即達'],
+    googleMapsQuery: 'Daan Dongmen Taipei boutique hotel reviews',
+    bookingQuery: 'Daan District Taipei',
+    spotIds: ['yongkang-street'],
+    keywords: ['daan', 'dongmen', 'yongkang', '大安', '東門', '永康']
+  },
+  {
+    id: 'stay-dadaocheng',
+    name: '大稻埕／北門老宅設計旅店區',
+    enName: 'Dadaocheng & Beimen Heritage Stay',
+    city: '台北市',
+    region: 'north',
+    lat: 25.0535,
+    lon: 121.5105,
+    airportTransit: '機捷 A1 步行 6–10 分鐘（約 44 分鐘）',
+    nearestStation: '捷運北門站 (G13) ／ 大橋頭站',
+    priceTier: '老宅風格旅店～青旅文青宿',
+    topCountries: ['JP', 'US_EU', 'HK', 'KR'],
+    baseHeat: 79,
+    highlights: ['步行銜接機捷 A1 與迪化街老建築', '深度文化與攝影旅人高評價聚落', '傍晚散步大稻埕碼頭極近'],
+    googleMapsQuery: 'Dadaocheng Beimen Taipei hotel reviews',
+    bookingQuery: 'Dadaocheng Taipei',
+    spotIds: ['dadaocheng', 'ningxia-night-market'],
+    keywords: ['dadaocheng', 'dihua', 'beimen', '大稻埕', '迪化街', '北門']
+  },
+  {
+    id: 'stay-beitou',
+    name: '新北投溫泉度假飯店區',
+    enName: 'Beitou Hot Spring Resorts',
+    city: '台北市',
+    region: 'north',
+    lat: 25.1371,
+    lon: 121.5068,
+    airportTransit: '機捷 A1 轉紅線至北投換支線（約 75 分鐘）',
+    nearestStation: '捷運新北投站 (R22A)',
+    priceTier: '日式溫泉旅館～五星湯屋度假',
+    topCountries: ['JP', 'HK', 'SG_MY', 'US_EU'],
+    baseHeat: 81,
+    highlights: ['房內白磺泉私湯體驗深受港星日歡迎', '秋冬泡湯季訂房率全台名列前茅', '順遊淡水與陽明山極為便利'],
+    googleMapsQuery: 'Beitou hot spring hotel Taipei reviews',
+    bookingQuery: 'Beitou Taipei',
+    spotIds: ['beitou', 'yangmingshan'],
+    keywords: ['beitou', 'xinbeitou', 'hot spring', '北投', '溫泉', '温泉']
+  },
+  {
+    id: 'stay-jiufen',
+    name: '九份山城海景民宿區',
+    enName: 'Jiufen Mountain View B&B',
+    city: '新北市',
+    region: 'north',
+    lat: 25.1095,
+    lon: 121.8442,
+    airportTransit: '台北車站搭 965 客運或台鐵轉公車（約 80 分鐘）',
+    nearestStation: '台鐵瑞芳站（轉公車 15 分鐘）',
+    priceTier: '山海景觀民宿～茶屋旅宿',
+    topCountries: ['JP', 'KR', 'TH', 'US_EU'],
+    baseHeat: 84,
+    highlights: ['夜宿獨享退潮後的靜謐紅燈籠山城', '清晨俯瞰基隆嶼太平洋海景', '日韓歐美深度玩家口耳相傳'],
+    googleMapsQuery: 'Jiufen mountain view guesthouse reviews',
+    bookingQuery: 'Jiufen New Taipei',
+    spotIds: ['jiufen', 'shifen'],
+    keywords: ['jiufen', '九份', '지우펀', 'จิ่วเฟิ่น']
+  },
+  {
+    id: 'stay-taoyuan-qingpu',
+    name: '桃園青埔高鐵／機場過境商旅區',
+    enName: 'Taoyuan HSR & Airport Transit Stay',
+    city: '桃園市',
+    region: 'north',
+    lat: 25.0145,
+    lon: 121.2158,
+    airportTransit: '桃園機場搭機捷 19 分鐘直達 A18',
+    nearestStation: '高鐵桃園站 ／ 機捷 A18',
+    priceTier: '機場過境飯店～親子主題飯店',
+    topCountries: ['SG_MY', 'HK', 'US_EU', 'JP'],
+    baseHeat: 74,
+    highlights: ['早班／紅眼班機最佳過境休息點', '步行即達華泰名品城與 Xpark 水族館', '隔日直搭高鐵南下或赴機場極省時'],
+    googleMapsQuery: 'Taoyuan HSR Qingpu hotel reviews',
+    bookingQuery: 'Taoyuan Airport Qingpu',
+    spotIds: ['taoyuan-airport'],
+    keywords: ['taoyuan', 'qingpu', '桃園機場', '青埔', 'cozzi blu', 'novotel']
+  },
+  {
+    id: 'stay-taichung-fengjia',
+    name: '台中逢甲／草悟道商旅區',
+    enName: 'Taichung Fengjia & Calligraphy Greenway',
+    city: '台中市',
+    region: 'central',
+    lat: 24.1650,
+    lon: 120.6540,
+    airportTransit: '高鐵桃園至台中站 40 分鐘轉捷運／公車',
+    nearestStation: '高鐵台中站 ／ 台中車站 ／ 捷運市政府站',
+    priceTier: '設計旅店～五星商旅',
+    topCountries: ['HK', 'SG_MY', 'JP', 'KR'],
+    baseHeat: 83,
+    highlights: ['港澳星馬中台灣行程首選落腳點', '下樓即逛逢甲夜市與文青草悟道', '前往日月潭、清境與高美濕地出發基地'],
+    googleMapsQuery: 'Taichung Fengjia hotel reviews',
+    bookingQuery: 'Taichung Taiwan',
+    spotIds: ['fengjia-night-market', 'miyahara', 'gaomei-wetlands'],
+    keywords: ['taichung', 'fengjia', '台中', '逢甲', '타이중']
+  },
+  {
+    id: 'stay-tainan-westcentral',
+    name: '台南中西區老屋民宿與星級旅宿帶',
+    enName: 'Tainan West Central Heritage Stay',
+    city: '台南市',
+    region: 'south',
+    lat: 22.9942,
+    lon: 120.2008,
+    airportTransit: '高鐵桃園至台南站 85 分鐘轉沙崙線',
+    nearestStation: '台鐵台南站',
+    priceTier: '特色老宅民宿～五星飯店',
+    topCountries: ['JP', 'HK', 'SG_MY', 'US_EU'],
+    baseHeat: 82,
+    highlights: ['步行探索神農街、赤崁樓與國華街美食', '日本二訪客與歐美文化旅人最愛古都氛圍', '高口碑老宅改建精品旅宿密集'],
+    googleMapsQuery: 'Tainan West Central District hotel reviews',
+    bookingQuery: 'Tainan West Central',
+    spotIds: ['shennong-guohua', 'chihkan-tower', 'anping-fort'],
+    keywords: ['tainan', 'anping', '台南', '神農街', '安平', '타이난']
+  },
+  {
+    id: 'stay-kaohsiung-pier2',
+    name: '高雄鹽埕駁二／美麗島港灣飯店區',
+    enName: 'Kaohsiung Pier-2 & Formosa Blvd Stay',
+    city: '高雄市',
+    region: 'south',
+    lat: 22.6258,
+    lon: 120.2920,
+    airportTransit: '高雄小港機場捷運紅線 15 分鐘直達／高鐵左營 18 分鐘',
+    nearestStation: '高捷美麗島站 ／ 鹽埕埔站',
+    priceTier: '港灣設計旅店～五星度假飯店',
+    topCountries: ['KR', 'JP', 'HK', 'SG_MY', 'VN'],
+    baseHeat: 80,
+    highlights: ['韓籍直飛高雄航線帶動港灣旅宿爆紅', '輕軌串聯駁二、愛河灣與六合瑞豐夜市', '前往墾丁與旗津的南台灣基地'],
+    googleMapsQuery: 'Kaohsiung Pier 2 Formosa Boulevard hotel reviews',
+    bookingQuery: 'Kaohsiung Taiwan',
+    spotIds: ['pier-2', 'liuhe-night-market', 'cijin', 'lotus-pond'],
+    keywords: ['kaohsiung', 'pier-2', '高雄', '駁二', '美麗島', '가오슝']
+  }
+];
+
+// 12 大外國人在台飲食熱點（北部 9 處 ＋ 中南 3 處）
+const FOOD_HOTSPOTS = [
+  {
+    id: 'food-yongkang',
+    name: '永康街 × 小籠包與芒果冰',
+    enName: 'Yongkang St. & Din Tai Fung',
+    city: '台北市',
+    region: 'north',
+    category: '經典台菜與冰品',
+    lat: 25.0332,
+    lon: 121.5295,
+    nearestStation: '捷運東門站 5 號出口（步行 2 分鐘）',
+    peakHours: '11:30–14:30 / 17:30–20:30',
+    topCountries: ['JP', 'KR', 'US_EU', 'HK'],
+    mustEats: ['小籠包', '紅燒牛肉麵', '鮮芒果雪花冰', '天津蔥抓餅'],
+    baseHeat: 93,
+    googleMapsQuery: 'Yongkang Street Taipei food reviews',
+    spotIds: ['yongkang-street'],
+    keywords: ['yongkang', 'din tai fung', 'xiaolongbao', 'mango ice', '永康街', '鼎泰豐', '小籠包', '芒果冰', '융캉제']
+  },
+  {
+    id: 'food-raohe',
+    name: '饒河街觀光夜市 × 胡椒餅與藥燉排骨',
+    enName: 'Raohe Street Night Market',
+    city: '台北市',
+    region: 'north',
+    category: '米其林必比登夜市',
+    lat: 25.0509,
+    lon: 121.5776,
+    nearestStation: '捷運松山站 5 號出口（步行 1 分鐘）',
+    peakHours: '18:00–22:30',
+    topCountries: ['US_EU', 'JP', 'KR', 'SG_MY'],
+    mustEats: ['福州世祖胡椒餅', '藥燉排骨', '臭豆腐', '蚵仔麵線'],
+    baseHeat: 94,
+    googleMapsQuery: 'Raohe Street Night Market Taipei food reviews',
+    spotIds: ['raohe-night-market'],
+    keywords: ['raohe', 'pepper bun', '饒河', '胡椒餅', '라오허']
+  },
+  {
+    id: 'food-ningxia',
+    name: '寧夏夜市 × 古早味小吃與必比登集中地',
+    enName: 'Ningxia Night Market',
+    city: '台北市',
+    region: 'north',
+    category: '老城傳統夜市',
+    lat: 25.0559,
+    lon: 121.5153,
+    nearestStation: '捷運雙連站 1 號出口 ／ 中山站（步行 8 分鐘）',
+    peakHours: '18:00–22:30',
+    topCountries: ['JP', 'HK', 'KR', 'US_EU'],
+    mustEats: ['蛋黃芋餅', '蚵仔煎', '雞肉飯', '手工豆花'],
+    baseHeat: 90,
+    googleMapsQuery: 'Ningxia Night Market Taipei food reviews',
+    spotIds: ['ningxia-night-market'],
+    keywords: ['ningxia', '寧夏夜市', '蚵仔煎', '芋餅', '닝샤']
+  },
+  {
+    id: 'food-shilin',
+    name: '士林夜市 × 豪大雞排與經典夜市小吃',
+    enName: 'Shilin Night Market',
+    city: '台北市',
+    region: 'north',
+    category: '大型觀光夜市',
+    lat: 25.0880,
+    lon: 121.5241,
+    nearestStation: '捷運劍潭站 1 號出口（步行 4 分鐘）',
+    peakHours: '18:00–23:00',
+    topCountries: ['SG_MY', 'KR', 'TH', 'HK', 'JP'],
+    mustEats: ['豪大雞排', '大腸包小腸', '生煎包', '黑糖珍珠鮮奶'],
+    baseHeat: 89,
+    googleMapsQuery: 'Shilin Night Market Taipei food reviews',
+    spotIds: ['shilin-night-market'],
+    keywords: ['shilin', '士林夜市', '雞排', '스린']
+  },
+  {
+    id: 'food-ximen-food',
+    name: '西門町美食巷 × 麵線、牛肉麵與手搖飲',
+    enName: 'Ximending Street Eats & Boba',
+    city: '台北市',
+    region: 'north',
+    category: '商圈小吃與消夜',
+    lat: 25.0432,
+    lon: 121.5078,
+    nearestStation: '捷運西門站 6 號出口（步行 2 分鐘）',
+    peakHours: '12:00–14:30 / 18:00–23:30',
+    topCountries: ['HK', 'KR', 'TH', 'SG_MY'],
+    mustEats: ['阿宗麵線', '24小時牛肉麵', '老天祿滷味', '黑糖珍奶與麻辣鍋'],
+    baseHeat: 91,
+    googleMapsQuery: 'Ximending Taipei street food reviews',
+    spotIds: ['ximending'],
+    keywords: ['ay-chung', 'ximen', '阿宗麵線', '西門町', '滷味', '珍奶', '시먼']
+  },
+  {
+    id: 'food-dadaocheng-food',
+    name: '大稻埕慈聖宮／迪化街 × 廟口台菜與老茶屋',
+    enName: 'Dadaocheng Cisheng Temple Eats',
+    city: '台北市',
+    region: 'north',
+    category: '廟口古早味與茶館',
+    lat: 25.0604,
+    lon: 121.5110,
+    nearestStation: '捷運大橋頭站 ／ 北門站',
+    peakHours: '10:30–14:30 / 16:30–19:30',
+    topCountries: ['JP', 'US_EU', 'KR', 'HK'],
+    mustEats: ['排骨湯', '炸紅燒肉', '吻仔魚炒飯', '台灣烏龍茶與杏仁茶'],
+    baseHeat: 85,
+    googleMapsQuery: 'Dadaocheng Cisheng Temple food Taipei reviews',
+    spotIds: ['dadaocheng'],
+    keywords: ['dadaocheng', 'dihua', 'cisheng', '大稻埕', '慈聖宮', '迪化街', '烏龍茶']
+  },
+  {
+    id: 'food-zhongshan-cafe',
+    name: '中山南西赤峰街 × 精品咖啡、早午餐與伴手禮',
+    enName: 'Zhongshan & Chifeng Cafe Strip',
+    city: '台北市',
+    region: 'north',
+    category: '咖啡甜點與特色餐酒',
+    lat: 25.0545,
+    lon: 121.5198,
+    nearestStation: '捷運中山站 4 號出口（步行 3 分鐘）',
+    peakHours: '11:30–17:30 / 18:30–21:00',
+    topCountries: ['JP', 'KR', 'HK', 'SG_MY'],
+    mustEats: ['精品手沖咖啡', '鳳梨酥與牛軋餅', '日式拉麵', '台味創意甜點'],
+    baseHeat: 84,
+    googleMapsQuery: 'Zhongshan Chifeng Street Taipei cafe food reviews',
+    spotIds: ['ningxia-night-market'],
+    keywords: ['zhongshan', 'chifeng', 'cafe', 'coffee', '中山', '赤峰街', '咖啡', '鳳梨酥']
+  },
+  {
+    id: 'food-fuhang-breakfast',
+    name: '華山市場／中正區 × 阜杭豆漿台式早餐',
+    enName: 'Fuhang Soy Milk & Taipei Breakfast',
+    city: '台北市',
+    region: 'north',
+    category: '台式經典早餐',
+    lat: 25.0442,
+    lon: 121.5248,
+    nearestStation: '捷運善導寺站 5 號出口（直通大樓）',
+    peakHours: '06:30–10:30',
+    topCountries: ['JP', 'KR', 'US_EU', 'HK'],
+    mustEats: ['厚燒餅夾蛋油條', '鹹豆漿', '蛋餅', '飯糰'],
+    baseHeat: 88,
+    googleMapsQuery: 'Fuhang Soy Milk Taipei reviews',
+    spotIds: ['huashan-1914'],
+    keywords: ['fuhang', 'soy milk', 'breakfast', '阜杭豆漿', '鹹豆漿', '蛋餅', '朝ごはん', '豆漿']
+  },
+  {
+    id: 'food-keelung-miaokou',
+    name: '基隆廟口夜市 × 鼎邊趖、營養三明治與海鮮',
+    enName: 'Keelung Miaokou Night Market',
+    city: '基隆市',
+    region: 'north',
+    category: '港都美食夜市',
+    lat: 25.1283,
+    lon: 121.7436,
+    nearestStation: '台鐵基隆站（步行 8 分鐘）',
+    peakHours: '17:30–22:00',
+    topCountries: ['JP', 'US_EU', 'KR', 'HK'],
+    mustEats: ['營養三明治', '泡泡冰', '天婦羅', '奶油螃蟹與鼎邊趖'],
+    baseHeat: 82,
+    googleMapsQuery: 'Keelung Miaokou Night Market food reviews',
+    spotIds: ['keelung-miaokou'],
+    keywords: ['keelung', 'miaokou', '基隆廟口', '營養三明治', '鼎邊趖']
+  },
+  {
+    id: 'food-fengjia',
+    name: '台中逢甲夜市 × 創意小吃與珍奶發源地',
+    enName: 'Taichung Fengjia Night Market',
+    city: '台中市',
+    region: 'central',
+    category: '中部最大創意夜市',
+    lat: 24.1795,
+    lon: 120.6462,
+    nearestStation: '台中逢甲大學商圈',
+    peakHours: '18:00–23:00',
+    topCountries: ['HK', 'SG_MY', 'KR', 'JP'],
+    mustEats: ['明倫蛋餅', '官芝霖大腸包小腸', '地瓜球', '日船章魚小丸子'],
+    baseHeat: 87,
+    googleMapsQuery: 'Fengjia Night Market Taichung food reviews',
+    spotIds: ['fengjia-night-market'],
+    keywords: ['fengjia', '逢甲', '地瓜球', '펑자']
+  },
+  {
+    id: 'food-tainan-guohua',
+    name: '台南國華街／保安路 × 溫體牛肉湯與古早味',
+    enName: 'Tainan Guohua & Baoan St. Eats',
+    city: '台南市',
+    region: 'south',
+    category: '府城小吃一級戰區',
+    lat: 22.9922,
+    lon: 120.1972,
+    nearestStation: '台鐵台南站轉公車／步行',
+    peakHours: '09:00–14:30 / 17:30–21:00',
+    topCountries: ['JP', 'HK', 'SG_MY', 'US_EU'],
+    mustEats: ['溫體牛肉湯', '富盛號碗粿', '小卷米粉', '虱目魚粥與豆花'],
+    baseHeat: 89,
+    googleMapsQuery: 'Guohua Street Tainan food reviews',
+    spotIds: ['shennong-guohua', 'chihkan-tower'],
+    keywords: ['guohua', 'tainan food', 'beef soup', '國華街', '牛肉湯', '虱目魚', '碗粿', '台南美食']
+  },
+  {
+    id: 'food-kaohsiung-ruifeng',
+    name: '高雄六合／瑞豐夜市 × 海鮮熱炒與木瓜牛奶',
+    enName: 'Kaohsiung Liuhe & Ruifeng Night Markets',
+    city: '高雄市',
+    region: 'south',
+    category: '南台灣人氣夜市',
+    lat: 22.6480,
+    lon: 120.2995,
+    nearestStation: '高捷美麗島站 ／ 巨蛋站',
+    peakHours: '18:00–23:00',
+    topCountries: ['KR', 'JP', 'HK', 'VN', 'SG_MY'],
+    mustEats: ['鄭老牌木瓜牛奶', '炭烤海鮮', '天使雞排', '鹹水雞與蚵仔包'],
+    baseHeat: 84,
+    googleMapsQuery: 'Liuhe Ruifeng Night Market Kaohsiung food reviews',
+    spotIds: ['liuhe-night-market', 'pier-2'],
+    keywords: ['liuhe', 'ruifeng', '六合夜市', '瑞豐夜市', '木瓜牛奶', '류허']
+  }
+];
+
+// ============================================================================
+// 四、真實外部即時資料抓取器（天氣 / 航班 / Google Suggest / 維基瀏覽量）
+// ============================================================================
+
+const upstreamCache = {
+  weather: { data: null, expireAt: 0, inFlight: null },
+  flights: { data: null, expireAt: 0, inFlight: null },
+  suggest: { data: null, expireAt: 0, inFlight: null },
+  wiki: { data: null, expireAt: 0, inFlight: null }
+};
+
+const WEATHER_TTL_MS = 10 * 60 * 1000;   // 氣象 10 分鐘
+const FLIGHTS_TTL_MS = 3 * 60 * 1000;    // 航班 3 分鐘
+const SEARCH_TTL_MS = 60 * 60 * 1000;    // Google Suggest & 維基 60 分鐘
+
+function mapWmoWeatherCode(code) {
+  const c = Number(code);
+  if (c === 0) return '晴朗無雲';
+  if (c === 1) return '晴時多雲';
+  if (c === 2) return '多雲舒適';
+  if (c === 3) return '陰天涼爽';
+  if (c === 45 || c === 48) return '局部霧氣';
+  if (c >= 51 && c <= 55) return '細雨綿綿';
+  if (c === 56 || c === 57) return '濕冷毛毛雨';
+  if (c === 61) return '小雨微濕';
+  if (c === 63) return '中雨有感';
+  if (c === 65) return '明顯大雨';
+  if (c >= 80 && c <= 82) return '短暫陣雨';
+  if (c >= 95) return '雷陣雨警戒';
+  return '多雲時晴';
+}
+
+function buildIndoorShiftHint(tempC, rainProb, isRainy) {
+  if (isRainy) {
+    return '台北降雨機率偏高，外籍旅客傾向轉往台北101觀景商場、中山誠品、華山文創、國立故宮與西門商圈等室內動線，九份／淡水人流略受影響';
+  }
+  if (Number.isFinite(tempC) && tempC >= 32) {
+    return '台北體感偏熱，午後室內商場、冰品（永康街芒果冰）與咖啡館人潮顯著增加，戶外行程集中於傍晚夕照與夜市時段';
+  }
+  if (Number.isFinite(tempC) && tempC <= 16) {
+    return '台北氣溫微涼舒適，北投溫泉泡湯、熱騰騰牛肉麵／藥燉排骨夜市與淡水山城漫步意願高';
+  }
+  return '天氣晴朗舒適，戶外山城（九份/淡水/象山）與夜市步行意願高';
+}
+
+async function fetchTaipeiWeather(opts = {}) {
+  const force = Boolean(opts.force);
+  const now = Date.now();
+  if (!force && upstreamCache.weather.data && now < upstreamCache.weather.expireAt) {
+    return upstreamCache.weather.data;
+  }
+  if (upstreamCache.weather.inFlight) return upstreamCache.weather.inFlight;
+
+  const task = (async () => {
+    try {
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude=25.0478&longitude=121.5170&current=temperature_2m,weather_code&hourly=precipitation_probability&forecast_days=1&timezone=Asia%2FTaipei';
+      const res = await safeFetch(url, {
+        timeoutMs: 6500,
+        headers: { Accept: 'application/json' },
+        isDisallowedRedirectHost: opts.isDisallowedRedirectHost
+      });
+      if (!res.ok) throw new Error(`Open-Meteo HTTP ${res.status}`);
+      const json = res.json();
+      const tempRaw = Number(json?.current?.temperature_2m);
+      const codeRaw = Number(json?.current?.weather_code);
+      const tempC = Number.isFinite(tempRaw) ? Math.round(tempRaw * 10) / 10 : null;
+      const weatherCode = Number.isFinite(codeRaw) ? codeRaw : null;
+
+      const { taiwanHour, isoDateHour } = getTaiwanClock();
+      let rainProb = null;
+      const times = Array.isArray(json?.hourly?.time) ? json.hourly.time : [];
+      const probs = Array.isArray(json?.hourly?.precipitation_probability) ? json.hourly.precipitation_probability : [];
+      const exactIdx = times.indexOf(isoDateHour);
+      const chosenProb = exactIdx >= 0 ? probs[exactIdx] : probs[taiwanHour];
+      if (Number.isFinite(Number(chosenProb))) {
+        rainProb = clamp(Math.round(Number(chosenProb)), 0, 100);
+      }
+
+      const conditionLabel = weatherCode !== null ? mapWmoWeatherCode(weatherCode) : '多雲時晴';
+      const isRainy = (weatherCode !== null && weatherCode >= 51) || (rainProb !== null && rainProb >= 55);
+      const indoorShiftHint = buildIndoorShiftHint(tempC, rainProb, isRainy);
+
+      const result = {
+        ok: true,
+        tempC,
+        rainProb,
+        weatherCode,
+        conditionLabel,
+        isRainy,
+        indoorShiftHint
+      };
+      upstreamCache.weather.data = result;
+      upstreamCache.weather.expireAt = Date.now() + WEATHER_TTL_MS;
+      return result;
+    } catch (err) {
+      if (upstreamCache.weather.data) {
+        return { ...upstreamCache.weather.data, stale: true };
+      }
+      return {
+        ok: false,
+        tempC: null,
+        rainProb: null,
+        weatherCode: null,
+        conditionLabel: '氣象暫無法取得',
+        isRainy: false,
+        indoorShiftHint: '即時氣象暫時無法連線，建議同時參考室內商場與戶外景點實拍狀況',
+        error: err ? err.message : '氣象抓取失敗'
+      };
+    }
+  })().finally(() => {
+    upstreamCache.weather.inFlight = null;
+  });
+
+  upstreamCache.weather.inFlight = task;
+  return task;
+}
+
+function summarizeTopCountries(flightList, maxItems = 4) {
+  const counts = new Map();
+  for (const f of flightList) {
+    const code = f.countryCode || 'OTHER';
+    if (code === 'OTHER') continue;
+    const prev = counts.get(code) || {
+      code,
+      name: f.countryName || (COUNTRY_META[code]?.name || code),
+      flag: f.flag || (COUNTRY_META[code]?.flag || '🌐'),
+      flights: 0
+    };
+    prev.flights += 1;
+    counts.set(code, prev);
+  }
+  return Array.from(counts.values())
+    .sort((a, b) => b.flights - a.flights)
+    .slice(0, maxItems);
+}
+
+function buildAirportTransitSurge(inboundList, outboundList) {
+  const tpeIn = inboundList.filter((f) => f.destIata === 'TPE');
+  const tpeOut = outboundList.filter((f) => f.originIata === 'TPE');
+  const tsaIn = inboundList.filter((f) => f.destIata === 'TSA');
+
+  const inSoon = tpeIn.filter((f) => f.etaMin <= 65);
+  const inCountries = summarizeTopCountries(inSoon.length >= 3 ? inSoon : tpeIn, 4);
+  const bothCountries = summarizeTopCountries([...tpeIn, ...tpeOut], 4);
+  const southTransitPool = tpeIn.filter((f) => ['HK', 'MO', 'SG', 'MY', 'US', 'CA', 'AU', 'VN', 'TH', 'JP', 'KR'].includes(f.countryCode));
+  const southCountries = summarizeTopCountries(southTransitPool.length > 0 ? southTransitPool : tpeIn, 4);
+
+  const fmtCountryNames = (arr) => (arr.length > 0 ? arr.map((c) => c.name).slice(0, 3).join('、') : '多國國際');
+
+  const a12Level = tpeIn.length >= 9 ? 'high' : tpeIn.length >= 4 ? 'medium' : 'low';
+  const a12Label = a12Level === 'high' ? '入境湧入高峰' : a12Level === 'medium' ? '入境穩定接駁' : '入境人流平緩';
+
+  const a1Total = tpeIn.length + tpeOut.length;
+  const a1Level = a1Total >= 18 ? 'high' : a1Total >= 8 ? 'medium' : 'low';
+  const a1Label = a1Level === 'high' ? '出入境雙峰交會' : a1Level === 'medium' ? '進離城雙向活躍' : '車站秩序順暢';
+
+  const a18Level = tpeIn.length >= 10 ? 'high' : tpeIn.length >= 4 ? 'medium' : 'low';
+  const a18Label = a18Level === 'high' ? '南下轉乘人潮轉強' : a18Level === 'medium' ? '中南部轉乘穩健' : '轉乘餘裕充裕';
+
+  const tsaSuffix = tsaIn.length > 0 ? `（另有 ${tsaIn.length} 班國際線進場松山 TSA）` : '';
+
+  return [
+    {
+      hubId: 'a12_a13',
+      hubName: '桃園機場 A12/A13 機捷站 & 客運月台',
+      direction: '入境往市區',
+      window: '未來 40–90 分鐘',
+      surgeLevel: a12Level,
+      surgeLabel: a12Label,
+      topCountries: inCountries,
+      detail:
+        tpeIn.length > 0
+          ? `依即時雷達 ${tpeIn.length} 班桃園進場國際客機推算：${fmtCountryNames(inCountries)}旅客通關後將陸續搭乘機捷直達車與 1819 客運進城${tsaSuffix}`
+          : '目前空域進場桃園之國際客機較少，機捷月台與客運候車順暢'
+    },
+    {
+      hubId: 'a1_taipei',
+      hubName: '機捷 A1 台北車站（預辦登機 / 入境進城首站）',
+      direction: '雙向樞紐',
+      window: '此刻 – 未來 2 小時',
+      surgeLevel: a1Level,
+      surgeLabel: a1Label,
+      topCountries: bothCountries,
+      detail:
+        a1Total > 0
+          ? `此刻桃園入境 ${tpeIn.length} 班與出境 ${tpeOut.length} 班交會：${fmtCountryNames(bothCountries)}旅客於 A1 大廳辦理預辦登機、寄放行李或轉乘北捷往西門與中山`
+          : '目前台北車站 A1 機捷大廳人流溫和，無明顯雙向排隊壅塞'
+    },
+    {
+      hubId: 'a18_thsr',
+      hubName: '高鐵桃園站 (機捷 A18 轉乘南下)',
+      direction: '入境轉高鐵往台中/台南/高雄',
+      window: '未來 60–110 分鐘',
+      surgeLevel: a18Level,
+      surgeLabel: a18Label,
+      topCountries: southCountries,
+      detail:
+        tpeIn.length > 0
+          ? `推估部分來自${fmtCountryNames(southCountries)}的自由行旅客出關後將搭機捷普通車至 A18 轉乘高鐵南下台中、台南或高雄`
+          : '目前由桃園機場轉高鐵南下之即時入境波段平緩，現場購票與轉乘從容'
+    }
+  ];
+}
+
+async function fetchLiveTaiwanFlights(opts = {}) {
+  const force = Boolean(opts.force);
+  const now = Date.now();
+  if (!force && upstreamCache.flights.data && now < upstreamCache.flights.expireAt) {
+    return upstreamCache.flights.data;
+  }
+  if (upstreamCache.flights.inFlight) return upstreamCache.flights.inFlight;
+
+  const task = (async () => {
+    try {
+      const frUrl =
+        'https://data-cloud.flightradar24.com/zones/fcgi/feed.js' +
+        '?bounds=27.8,21.5,117.5,125.5&faa=1&satellite=1&mlat=1&flarm=1&adsb=1&gnd=1&air=1&vehicles=0&estimated=1&maxage=14400&gliders=0&stats=1';
+
+      const res = await safeFetch(frUrl, {
+        timeoutMs: 7500,
+        headers: {
+          Accept: 'application/json,text/plain,*/*',
+          Origin: 'https://www.flightradar24.com',
+          Referer: 'https://www.flightradar24.com/'
+        },
+        isDisallowedRedirectHost: opts.isDisallowedRedirectHost
+      });
+      if (!res.ok) throw new Error(`FlightRadar24 HTTP ${res.status}`);
+      const frJson = res.json();
+      if (!frJson || typeof frJson !== 'object') throw new Error('雷達回應格式異常');
+
+      const inboundList = [];
+      const outboundList = [];
+      const seenFlightKeys = new Set();
+      const byCountryMap = new Map();
+
+      const addCountryStat = (countryCode, countryName, flag, isInbound) => {
+        const key = countryCode || 'OTHER';
+        const prev = byCountryMap.get(key) || {
+          code: key,
+          name: countryName || (COUNTRY_META[key]?.name || '其他國際'),
+          flag: flag || (COUNTRY_META[key]?.flag || '🌐'),
+          inbound: 0,
+          outbound: 0,
+          total: 0
+        };
+        if (isInbound) prev.inbound += 1;
+        else prev.outbound += 1;
+        prev.total += 1;
+        byCountryMap.set(key, prev);
+      };
+
+      for (const [, v] of Object.entries(frJson)) {
+        if (!Array.isArray(v) || v.length < 16) continue;
+        const fLat = Number(v[1]);
+        const fLon = Number(v[2]);
+        if (!Number.isFinite(fLat) || !Number.isFinite(fLon)) continue;
+
+        const altFt = Math.max(0, Math.round(Number(v[4]) || 0));
+        const gsKts = Math.max(0, Math.round(Number(v[5]) || 0));
+        const acCode = String(v[8] || '').trim().toUpperCase();
+        const reg = String(v[9] || '').trim();
+        const origIata = String(v[11] || '').trim().toUpperCase();
+        const destIata = String(v[12] || '').trim().toUpperCase();
+        const iataNo = String(v[13] || '').trim().toUpperCase();
+        const onGround = Number(v[14]) === 1 || altFt === 0;
+        const vRate = Math.round(Number(v[15]) || 0);
+        const callsign = String(v[16] || '').trim().toUpperCase();
+        const airlineIcao = String(v[18] || '').trim().toUpperCase();
+        const flightNo = iataNo || callsign || reg;
+        if (!flightNo || /^@+$/.test(flightNo)) continue;
+        if (!origIata || !destIata) continue;
+
+        // 過濾台灣國內線互飛，絕不混入外籍國際航班統計
+        if (TW_DOMESTIC_IATAS.has(origIata) && TW_DOMESTIC_IATAS.has(destIata)) continue;
+
+        // 過濾明確全貨機，避免貨運航班誤推為旅客潮
+        if (isLikelyCargoFlight(iataNo, callsign, airlineIcao, acCode)) continue;
+
+        const isInboundNorth = (destIata === 'TPE' || destIata === 'TSA') && !TW_DOMESTIC_IATAS.has(origIata);
+        const isOutboundNorth = (origIata === 'TPE' || origIata === 'TSA') && !TW_DOMESTIC_IATAS.has(destIata);
+        if (!isInboundNorth && !isOutboundNorth) continue;
+
+        const dedupKey = `${isInboundNorth ? 'IN' : 'OUT'}:${flightNo}:${origIata}:${destIata}`;
+        if (seenFlightKeys.has(dedupKey)) continue;
+        seenFlightKeys.add(dedupKey);
+
+        const airline = resolveAirlineName(iataNo, callsign, airlineIcao);
+
+        if (isInboundNorth) {
+          const gw = NORTH_GATEWAY_COORDS[destIata];
+          const originInfo = resolveAirportInfo(origIata);
+          const distKm = haversineKm(fLat, fLon, gw.lat, gw.lon);
+
+          let statusText = '飛抵台灣空域中';
+          let etaMin;
+          if ((onGround || altFt < 150) && distKm <= 10) {
+            statusText = '已降落滑行';
+            etaMin = 0;
+          } else {
+            if (altFt <= 2800 && distKm <= 35) statusText = '最後進場降落';
+            else if (vRate <= -250 || altFt <= 26000) statusText = '下降進場中';
+
+            const rawKmh = gsKts > 60 ? gsKts * 1.852 : 520;
+            // 依距離做合理進場減速平滑，避免低速或高空巡航估算失真
+            const effKmh = distKm <= 40 ? clamp(rawKmh * 0.78, 250, 420) : clamp(rawKmh * 0.9, 360, 820);
+            const approachBuffer = altFt > 12000 ? 7 : altFt > 3000 ? 4 : 2;
+            etaMin = clamp(Math.round((distKm / effKmh) * 60 + approachBuffer), 2, 160);
+          }
+
+          let customsWindowLabel;
+          let cityArrivalLabel;
+          if (destIata === 'TSA') {
+            const cMin = etaMin + 25;
+            const cMax = etaMin + 45;
+            customsWindowLabel = `約 ${cMin}–${cMax} 分鐘後出關搭捷運文湖線`;
+            cityArrivalLabel = `約 ${cMin + 15}–${cMax + 20} 分鐘後抵達中山／信義商圈`;
+          } else {
+            const cMin = etaMin + 40;
+            const cMax = etaMin + 75;
+            customsWindowLabel = `約 ${cMin}–${cMax} 分鐘後出關搭機捷/客運`;
+            cityArrivalLabel = `約 ${cMin + 40}–${cMax + 43} 分鐘後抵達台北車站／西門商圈`;
+          }
+
+          inboundList.push({
+            flightNo,
+            airline,
+            originIata: origIata,
+            originName: originInfo.name,
+            destIata,
+            countryCode: originInfo.countryCode,
+            countryName: originInfo.countryName,
+            flag: originInfo.flag,
+            statusText,
+            altFt,
+            etaMin,
+            customsWindowLabel,
+            cityArrivalLabel
+          });
+          addCountryStat(originInfo.countryCode, originInfo.countryName, originInfo.flag, true);
+        } else {
+          const destInfo = resolveAirportInfo(destIata);
+          let statusText = '出境爬升中';
+          if (onGround || altFt < 150) statusText = '跑道滑行待飛';
+          else if (altFt <= 5000) statusText = '剛起飛爬升';
+
+          outboundList.push({
+            flightNo,
+            airline,
+            originIata: origIata,
+            destIata,
+            destName: destInfo.name,
+            countryCode: destInfo.countryCode,
+            countryName: destInfo.countryName,
+            flag: destInfo.flag,
+            statusText,
+            altFt
+          });
+          addCountryStat(destInfo.countryCode, destInfo.countryName, destInfo.flag, false);
+        }
+      }
+
+      inboundList.sort((a, b) => a.etaMin - b.etaMin);
+      outboundList.sort((a, b) => a.altFt - b.altFt);
+
+      const byCountry = Array.from(byCountryMap.values())
+        .sort((a, b) => (b.total - a.total) || (b.inbound - a.inbound));
+
+      const airportTransitSurge = buildAirportTransitSurge(inboundList, outboundList);
+
+      const result = {
+        ok: true,
+        source: 'FlightRadar24 台灣空域即時雷達 (TPE 桃園 / TSA 松山)',
+        inboundCount: inboundList.length,
+        outboundCount: outboundList.length,
+        byCountry,
+        inboundList: inboundList.slice(0, 24),
+        outboundList: outboundList.slice(0, 24),
+        airportTransitSurge
+      };
+
+      upstreamCache.flights.data = result;
+      upstreamCache.flights.expireAt = Date.now() + FLIGHTS_TTL_MS;
+      return result;
+    } catch (err) {
+      if (upstreamCache.flights.data) {
+        return { ...upstreamCache.flights.data, stale: true };
+      }
+      return {
+        ok: false,
+        source: 'FlightRadar24 台灣空域即時雷達 (TPE 桃園 / TSA 松山)',
+        inboundCount: 0,
+        outboundCount: 0,
+        byCountry: [],
+        inboundList: [],
+        outboundList: [],
+        airportTransitSurge: buildAirportTransitSurge([], []),
+        error: err ? err.message : '即時航班雷達暫時無法連線'
+      };
+    }
+  })().finally(() => {
+    upstreamCache.flights.inFlight = null;
+  });
+
+  upstreamCache.flights.inFlight = task;
+  return task;
+}
+
+// ---------- Google Search Autocomplete（5 國 × 3 類） ----------
+
+const GOOGLE_SUGGEST_QUERIES = [
+  {
+    countryCode: 'JP',
+    countryName: '日本',
+    flag: '🇯🇵',
+    lang: 'ja',
+    hl: 'ja',
+    gl: 'jp',
+    seeds: {
+      travel: '台湾旅行 ',
+      food: '台北 グルメ ',
+      stay: '台北 ホテル '
+    }
+  },
+  {
+    countryCode: 'KR',
+    countryName: '韓國',
+    flag: '🇰🇷',
+    lang: 'ko',
+    hl: 'ko',
+    gl: 'kr',
+    seeds: {
+      travel: '대만 여행 ',
+      food: '타이베이 맛집 ',
+      stay: '타이베이 호텔 '
+    }
+  },
+  {
+    countryCode: 'EN',
+    countryName: '歐美英語圈',
+    flag: '🇺🇸',
+    lang: 'en',
+    hl: 'en',
+    gl: 'us',
+    seeds: {
+      travel: 'taiwan travel ',
+      food: 'taipei food ',
+      stay: 'taipei hotel '
+    }
+  },
+  {
+    countryCode: 'TH',
+    countryName: '泰國',
+    flag: '🇹🇭',
+    lang: 'th',
+    hl: 'th',
+    gl: 'th',
+    seeds: {
+      travel: 'เที่ยวไต้หวัน ',
+      food: 'ของกิน ไทเป ',
+      stay: 'โรงแรม ไทเป '
+    }
+  },
+  {
+    countryCode: 'VN',
+    countryName: '越南',
+    flag: '🇻🇳',
+    lang: 'vi',
+    hl: 'vi',
+    gl: 'vn',
+    seeds: {
+      travel: 'du lịch đài loan ',
+      food: 'ăn gì ở đài bắc ',
+      stay: 'khách sạn đài bắc '
+    }
+  }
+];
+
+async function fetchGoogleSuggestAll(opts = {}) {
+  const force = Boolean(opts.force);
+  const now = Date.now();
+  if (!force && upstreamCache.suggest.data && now < upstreamCache.suggest.expireAt) {
+    return upstreamCache.suggest.data;
+  }
+  if (upstreamCache.suggest.inFlight) return upstreamCache.suggest.inFlight;
+
+  const translateFn = typeof opts.translateTexts === 'function' ? opts.translateTexts : intelConfig.translateTexts;
+
+  const task = (async () => {
+    const jobs = [];
+    for (const market of GOOGLE_SUGGEST_QUERIES) {
+      for (const [cat, seed] of Object.entries(market.seeds)) {
+        jobs.push({ market, cat, seed });
+      }
+    }
+
+    const settled = await Promise.allSettled(
+      jobs.map(async (job) => {
+        const url =
+          `https://suggestqueries.google.com/complete/search?client=firefox` +
+          `&hl=${encodeURIComponent(job.market.hl)}&gl=${encodeURIComponent(job.market.gl)}&q=${encodeURIComponent(job.seed)}`;
+        const res = await safeFetch(url, {
+          timeoutMs: 6500,
+          headers: { Accept: 'application/json,text/plain,*/*' },
+          isDisallowedRedirectHost: opts.isDisallowedRedirectHost
+        });
+        if (!res.ok) throw new Error(`Google Suggest HTTP ${res.status}`);
+        const data = res.json();
+        const rawSuggestions = Array.isArray(data) && Array.isArray(data[1]) ? data[1] : [];
+        const seedNorm = job.seed.trim().toLowerCase();
+        const picked = [];
+        const seen = new Set();
+        for (const s of rawSuggestions) {
+          const clean = String(s || '').trim();
+          const low = clean.toLowerCase();
+          if (!clean || low === seedNorm || seen.has(low)) continue;
+          seen.add(low);
+          picked.push(clean);
+          if (picked.length >= 4) break;
+        }
+        return { marketCode: job.market.countryCode, cat: job.cat, queries: picked };
+      })
+    );
+
+    const byMarket = new Map();
+    for (const m of GOOGLE_SUGGEST_QUERIES) {
+      byMarket.set(m.countryCode, {
+        countryCode: m.countryCode,
+        countryName: m.countryName,
+        flag: m.flag,
+        lang: m.lang,
+        categories: { travel: [], food: [], stay: [] }
+      });
+    }
+
+    let okCount = 0;
+
+    for (const r of settled) {
+      if (r.status !== 'fulfilled') continue;
+      okCount += 1;
+      const { marketCode, cat, queries } = r.value;
+      const entry = byMarket.get(marketCode);
+      if (!entry) continue;
+      for (const q of queries) {
+        entry.categories[cat].push({ query: q, zh: '' });
+      }
+    }
+
+    // 依各市場原語系平行批次翻譯成繁體中文（台灣），顯式傳入 sourceLang 確保日文純漢字熱詞亦正確轉換
+    if (typeof translateFn === 'function') {
+      await Promise.allSettled(
+        Array.from(byMarket.values()).map(async (entry) => {
+          const refs = [
+            ...entry.categories.travel,
+            ...entry.categories.food,
+            ...entry.categories.stay
+          ];
+          if (refs.length === 0) return;
+          try {
+            const transRes = await translateFn(
+              refs.map((x) => x.query),
+              { targetLang: 'zh-TW', sourceLang: entry.lang }
+            );
+            const arr = Array.isArray(transRes?.translations) ? transRes.translations : [];
+            for (let j = 0; j < refs.length; j += 1) {
+              if (arr[j]) {
+                refs[j].zh = String(arr[j]).trim();
+              }
+            }
+          } catch (_) {
+            // 單一語系翻譯失敗不影響原始真實熱詞輸出
+          }
+        })
+      );
+    }
+
+    const items = Array.from(byMarket.values());
+    const result = { ok: okCount > 0, items };
+    if (okCount > 0) {
+      upstreamCache.suggest.data = result;
+      upstreamCache.suggest.expireAt = Date.now() + SEARCH_TTL_MS;
+    } else if (upstreamCache.suggest.data) {
+      return { ...upstreamCache.suggest.data, stale: true };
+    }
+    return result;
+  })().finally(() => {
+    upstreamCache.suggest.inFlight = null;
+  });
+
+  upstreamCache.suggest.inFlight = task;
+  return task;
+}
+
+// ---------- Wikimedia Pageviews REST API（10 指標條目 × 5 語近 14 日） ----------
+
+const WIKI_TREND_ARTICLES = [
+  {
+    id: 'jiufen',
+    name: '九份老街',
+    category: 'scenic',
+    titles: { en: 'Jiufen', ja: '九份', ko: '지우펀', th: 'จิ่วเฟิ่น', vi: 'Cửu_Phần' }
+  },
+  {
+    id: 'taipei-101',
+    name: '台北101',
+    category: 'scenic',
+    titles: { en: 'Taipei_101', ja: '台北101', ko: '타이베이_101', th: 'ไทเป_101', vi: 'Đài_Bắc_101' }
+  },
+  {
+    id: 'ximending',
+    name: '西門町',
+    category: 'stay',
+    titles: { en: 'Ximending', ja: '西門町', ko: '시먼딩', th: 'ซีเหมินติง', vi: 'Tây_Môn_Đình' }
+  },
+  {
+    id: 'shilin-night-market',
+    name: '士林夜市',
+    category: 'food',
+    titles: { en: 'Shilin_Night_Market', ja: '士林夜市', ko: '스린_야시장', th: 'ตลาดกลางคืนซื่อหลิน', vi: 'Chợ_đêm_Sĩ_Lâm' }
+  },
+  {
+    id: 'sun-moon-lake',
+    name: '日月潭',
+    category: 'scenic',
+    titles: { en: 'Sun_Moon_Lake', ja: '日月潭', ko: '르웨탄', th: 'ทะเลสาบสุริยันจันทรา', vi: 'Hồ_Nhật_Nguyệt' }
+  },
+  {
+    id: 'din-tai-fung',
+    name: '鼎泰豐小籠包',
+    category: 'food',
+    titles: { en: 'Din_Tai_Fung', ja: '鼎泰豊', ko: '딘타이펑', th: 'ติ่นไท่ฟง', vi: 'Đỉnh_Thái_Phong' }
+  },
+  {
+    id: 'beef-noodle-soup',
+    name: '台灣牛肉麵',
+    category: 'food',
+    titles: { en: 'Beef_noodle_soup', ja: '牛肉麺', ko: '우육면', th: 'ก๋วยเตี๋ยวเนื้อ', vi: 'Mì_bò' }
+  },
+  {
+    id: 'taoyuan-airport-mrt',
+    name: '桃園機場捷運',
+    category: 'transit',
+    titles: { en: 'Taoyuan_Airport_MRT', ja: '桃園機場捷運', ko: '타오위안_공항_첩운', th: 'รถไฟฟ้าสายท่าอากาศยานเถาหยวน', vi: 'Tàu_điện_ngầm_Sân_bay_Đào_Viên' }
+  },
+  {
+    id: 'raohe-night-market',
+    name: '饒河街夜市',
+    category: 'food',
+    titles: { en: 'Raohe_Street_Night_Market', ja: '饒河街観光夜市', ko: '라오허제_야시장', th: 'ตลาดกลางคืนเหราเหอ', vi: 'Chợ_đêm_Nhiễu_Hà' }
+  },
+  {
+    id: 'tamsui',
+    name: '淡水老街',
+    category: 'scenic',
+    titles: { en: 'Tamsui_District', ja: '淡水区', ko: '단수이구', th: 'เขตตั้นสุ่ย', vi: 'Đạm_Thủy' }
+  }
+];
+
+const WIKI_LANG_INFO = {
+  ja: { code: 'ja', flag: '🇯🇵', label: '日語' },
+  en: { code: 'en', flag: '🇺🇸', label: '英語' },
+  ko: { code: 'ko', flag: '🇰🇷', label: '韓語' },
+  th: { code: 'th', flag: '🇹🇭', label: '泰語' },
+  vi: { code: 'vi', flag: '🇻🇳', label: '越南語' }
+};
+
+function formatUtcYyyyMmDd(dateObj) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${dateObj.getUTCFullYear()}${pad(dateObj.getUTCMonth() + 1)}${pad(dateObj.getUTCDate())}`;
+}
+
+async function fetchWikimediaTrends(opts = {}) {
+  const force = Boolean(opts.force);
+  const now = Date.now();
+  if (!force && upstreamCache.wiki.data && now < upstreamCache.wiki.expireAt) {
+    return upstreamCache.wiki.data;
+  }
+  if (upstreamCache.wiki.inFlight) return upstreamCache.wiki.inFlight;
+
+  const task = (async () => {
+    // Wikimedia 瀏覽量通常隔日 02:00 UTC 結算完畢，以昨日往回推 14 天做前 7 天 vs 近 7 天最穩定
+    const endDate = new Date(Date.now() - 24 * 3600 * 1000);
+    const startDate = new Date(endDate.getTime() - 13 * 24 * 3600 * 1000);
+    const startStr = formatUtcYyyyMmDd(startDate);
+    const endStr = formatUtcYyyyMmDd(endDate);
+
+    const reqJobs = [];
+    for (const art of WIKI_TREND_ARTICLES) {
+      for (const [lang, title] of Object.entries(art.titles)) {
+        if (!title) continue;
+        reqJobs.push({ artId: art.id, lang, title });
+      }
+    }
+
+    const statsByArt = new Map();
+    for (const art of WIKI_TREND_ARTICLES) {
+      statsByArt.set(art.id, {
+        id: art.id,
+        name: art.name,
+        category: art.category,
+        recent7: 0,
+        prev7: 0,
+        byLang: { ja: 0, en: 0, ko: 0, th: 0, vi: 0 }
+      });
+    }
+
+    let okCount = 0;
+    const CONCURRENCY = 25;
+    for (let i = 0; i < reqJobs.length; i += CONCURRENCY) {
+      const batch = reqJobs.slice(i, i + CONCURRENCY);
+      const settled = await Promise.allSettled(
+        batch.map(async (job) => {
+          const url =
+            `https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/` +
+            `${job.lang}.wikipedia.org/all-access/user/${encodeURIComponent(job.title)}/daily/${startStr}/${endStr}`;
+          const res = await safeFetch(url, {
+            timeoutMs: 5000,
+            headers: {
+              'User-Agent': WIKIMEDIA_UA,
+              Accept: 'application/json'
+            },
+            isDisallowedRedirectHost: opts.isDisallowedRedirectHost
+          });
+          if (!res.ok) return { job, items: null };
+          const data = res.json();
+          return { job, items: Array.isArray(data?.items) ? data.items : null };
+        })
+      );
+
+      for (const r of settled) {
+        if (r.status !== 'fulfilled' || !r.value.items) continue;
+        const { job, items } = r.value;
+        if (items.length === 0) continue;
+        okCount += 1;
+
+        const sorted = [...items].sort((a, b) => String(a.timestamp || '').localeCompare(String(b.timestamp || '')));
+        const recentSlice = sorted.slice(-7);
+        const prevSlice = sorted.slice(0, Math.max(0, sorted.length - 7)).slice(-7);
+
+        const recentSum = recentSlice.reduce((acc, it) => acc + (Number(it.views) || 0), 0);
+        const prevSum = prevSlice.reduce((acc, it) => acc + (Number(it.views) || 0), 0);
+
+        const bucket = statsByArt.get(job.artId);
+        if (!bucket) continue;
+        bucket.recent7 += recentSum;
+        bucket.prev7 += prevSum;
+        bucket.byLang[job.lang] = recentSum;
+      }
+    }
+
+    const trends = Array.from(statsByArt.values())
+      .filter((b) => b.recent7 > 0)
+      .map((b) => {
+        const growthPct = b.prev7 > 0
+          ? Math.round(((b.recent7 - b.prev7) / b.prev7) * 1000) / 10
+          : 0;
+        const topEntry = Object.entries(b.byLang).sort((a, c) => c[1] - a[1])[0] || ['en', 0];
+        const topLang = WIKI_LANG_INFO[topEntry[0]] || WIKI_LANG_INFO.en;
+        return {
+          id: b.id,
+          name: b.name,
+          category: b.category,
+          total7dViews: b.recent7,
+          growthPct,
+          byLang: b.byLang,
+          topLang
+        };
+      })
+      .sort((a, b) => b.total7dViews - a.total7dViews);
+
+    const result = { ok: okCount > 0 && trends.length > 0, items: trends };
+    if (result.ok) {
+      upstreamCache.wiki.data = result;
+      upstreamCache.wiki.expireAt = Date.now() + SEARCH_TTL_MS;
+    } else if (upstreamCache.wiki.data) {
+      return { ...upstreamCache.wiki.data, stale: true };
+    }
+    return result;
+  })().finally(() => {
+    upstreamCache.wiki.inFlight = null;
+  });
+
+  upstreamCache.wiki.inFlight = task;
+  return task;
+}
+
+async function fetchSearchDemand(opts = {}) {
+  const [suggestRes, wikiRes] = await Promise.allSettled([
+    fetchGoogleSuggestAll(opts),
+    fetchWikimediaTrends(opts)
+  ]);
+
+  const suggestOk = suggestRes.status === 'fulfilled' && suggestRes.value && suggestRes.value.ok;
+  const wikiOk = wikiRes.status === 'fulfilled' && wikiRes.value && wikiRes.value.ok;
+
+  return {
+    ok: Boolean(suggestOk || wikiOk),
+    googleSuggest: suggestRes.status === 'fulfilled' && Array.isArray(suggestRes.value?.items) ? suggestRes.value.items : [],
+    wikiTrends: wikiRes.status === 'fulfilled' && Array.isArray(wikiRes.value?.items) ? wikiRes.value.items : [],
+    basis: '真實抓取 Google 即時搜尋建議 (JP/KR/EN/TH/VI) 與多語維基百科近 7 日真實瀏覽量計算成長率'
+  };
+}
+
+// ============================================================================
+// 五、北部車站分時國別推算、住宿/飲食即時加權與此刻/下一步推演引擎
+// ============================================================================
+
+function computeFlightGroupBoosts(flights) {
+  const boosts = { JP: 0, KR: 0, HK: 0, US_EU: 0, TH: 0, VN: 0, SG_MY: 0 };
+  if (!flights || !flights.ok || !Array.isArray(flights.byCountry)) {
+    return { boosts, totalFlights: 0 };
+  }
+  let totalFlights = 0;
+  for (const row of flights.byCountry) {
+    const meta = COUNTRY_META[row.code] || COUNTRY_META.OTHER;
+    const grp = meta.group;
+    const weight = (Number(row.inbound || 0) * 1.4) + (Number(row.outbound || 0) * 0.8);
+    totalFlights += Number(row.total || 0);
+    if (grp && boosts[grp] !== undefined) {
+      boosts[grp] += weight;
+    }
+  }
+  for (const k of Object.keys(boosts)) {
+    boosts[k] = Math.min(18, Math.round(boosts[k] * 2.2));
+  }
+  return { boosts, totalFlights };
+}
+
+function buildNorthernHub(flights, weather, posts, spots, activeSlot) {
+  const safePosts = Array.isArray(posts) ? posts : [];
+  const spotPostCounts = new Map();
+  for (const p of safePosts) {
+    for (const sid of Array.isArray(p.spots) ? p.spots : []) {
+      spotPostCounts.set(sid, (spotPostCounts.get(sid) || 0) + 1);
+    }
+  }
+
+  const { boosts: countryFlightBoosts, totalFlights } = computeFlightGroupBoosts(flights);
+  const globalAirportBoost = flights && flights.ok ? Math.min(18, Math.round(totalFlights * 0.45)) : 0;
+  const isRainy = Boolean(weather && weather.isRainy);
+
+  const stations = NORTH_STATIONS.map((st) => {
+    let livePostCount = 0;
+    for (const sid of st.nearbySpots || []) {
+      livePostCount += spotPostCounts.get(sid) || 0;
+    }
+
+    // 機場與 A1/A18 樞紐受即時雷達航班波段直接驅動，市區觀光車站亦接受相應國別進城波段回灌
+    let weightedCountryFlightBoost = 0;
+    for (const topC of st.topCountries.slice(0, 3)) {
+      weightedCountryFlightBoost += countryFlightBoosts[topC] || 0;
+    }
+    const avgCountryBoost = Math.round(weightedCountryFlightBoost / Math.max(1, Math.min(3, st.topCountries.length)));
+
+    const liveFlightBoost = st.isAirportHub
+      ? Math.min(20, Math.round(globalAirportBoost * 0.75 + avgCountryBoost * 0.45))
+      : Math.min(14, Math.round(avgCountryBoost * 0.6));
+
+    const postBoost = Math.min(10, livePostCount * 2);
+    const weatherDelta = isRainy ? (st.outdoorSensitive ? -9 : 5) : 0;
+
+    const slotScores = {};
+    for (const slot of TIME_SLOTS) {
+      const base = st.baseSlotScores[slot.id] || 50;
+      const isCurrent = slot.id === activeSlot;
+      const dynamicDelta = (isCurrent ? liveFlightBoost : Math.round(liveFlightBoost * 0.35)) + postBoost + (isCurrent ? weatherDelta : 0);
+      slotScores[slot.id] = clamp(Math.round(base + dynamicDelta), 8, 100);
+    }
+
+    const countrySlotScores = {};
+    for (const grp of STATION_COUNTRY_GROUPS) {
+      const aff = (st.countryAffinity && st.countryAffinity[grp]) || 0.92;
+      const cMod = COUNTRY_SLOT_MOD[grp] || {};
+      const cFlight = countryFlightBoosts[grp] || 0;
+      countrySlotScores[grp] = {};
+      for (const slot of TIME_SLOTS) {
+        const base = st.baseSlotScores[slot.id] || 50;
+        const mod = cMod[slot.id] || 1.0;
+        const isCurrent = slot.id === activeSlot;
+        const liveDelta = (isCurrent ? Math.round(cFlight * (st.isAirportHub ? 0.9 : 0.55)) : Math.round(cFlight * 0.2)) +
+          Math.round(postBoost * 0.6) + (isCurrent ? weatherDelta : 0);
+        countrySlotScores[grp][slot.id] = clamp(Math.round(base * aff * mod + liveDelta), 6, 100);
+      }
+    }
+
+    // 依據當前時段與即時航班回灌，動態微調 topCountries 排序
+    const rankedCountries = [...STATION_COUNTRY_GROUPS]
+      .sort((a, b) => (countrySlotScores[b][activeSlot] || 0) - (countrySlotScores[a][activeSlot] || 0))
+      .slice(0, 4);
+
+    return {
+      id: st.id,
+      name: st.name,
+      enName: st.enName,
+      city: st.city,
+      system: st.system,
+      systemType: st.systemType,
+      lat: st.lat,
+      lon: st.lon,
+      liveFlightBoost,
+      livePostCount,
+      slotScores,
+      countrySlotScores,
+      topCountries: rankedCountries,
+      nearbySpots: st.nearbySpots,
+      keyRoutes: st.keyRoutes,
+      typicalReason: st.typicalReason,
+      camKeywords: st.camKeywords
+    };
+  });
+
+  return {
+    basis: '結合即時 TPE/TSA 航班國別波段、北部景點真實旅遊打卡、既有軌道即時資料與觀光分時權重推算（非未公開電信信令）',
+    timeSlots: TIME_SLOTS,
+    stations,
+    mobilityRoutes: NORTH_MOBILITY_ROUTES
+  };
+}
+
+function enrichStayZones(posts, spots) {
+  const safePosts = Array.isArray(posts) ? posts : [];
+  const spotMap = new Map((Array.isArray(spots) ? spots : []).map((s) => [s.id, s]));
+
+  return STAY_ZONES.map((z) => {
+    let postCount = 0;
+    for (const p of safePosts) {
+      const pSpots = Array.isArray(p.spots) ? p.spots : [];
+      const spotHit = z.spotIds.some((sid) => pSpots.includes(sid));
+      const textLower = `${p.title || ''} ${p.text || ''}`.toLowerCase();
+      const kwHit = z.keywords.some((kw) => textLower.includes(kw.toLowerCase()));
+      const isStayBoost = p.category === 'stay';
+      if (spotHit || (kwHit && (isStayBoost || p.isForeign))) {
+        postCount += 1;
+      }
+    }
+    let spotHeatAvg = 0;
+    if (z.spotIds.length > 0) {
+      const heats = z.spotIds.map((sid) => Number(spotMap.get(sid)?.heatScore || 0));
+      spotHeatAvg = heats.reduce((a, b) => a + b, 0) / heats.length;
+    }
+    const heatScore = clamp(Math.round(z.baseHeat * 0.85 + Math.min(14, postCount * 2.5) + spotHeatAvg * 0.08), 55, 100);
+
+    return {
+      id: z.id,
+      name: z.name,
+      enName: z.enName,
+      city: z.city,
+      region: z.region,
+      lat: z.lat,
+      lon: z.lon,
+      airportTransit: z.airportTransit,
+      nearestStation: z.nearestStation,
+      priceTier: z.priceTier,
+      topCountries: z.topCountries,
+      heatScore,
+      postCount,
+      highlights: z.highlights,
+      googleMapsQuery: z.googleMapsQuery,
+      bookingQuery: z.bookingQuery,
+      spotIds: z.spotIds
+    };
+  }).sort((a, b) => (b.heatScore - a.heatScore) || (b.postCount - a.postCount));
+}
+
+function enrichFoodHotspots(posts, spots) {
+  const safePosts = Array.isArray(posts) ? posts : [];
+  const spotMap = new Map((Array.isArray(spots) ? spots : []).map((s) => [s.id, s]));
+
+  return FOOD_HOTSPOTS.map((f) => {
+    let postCount = 0;
+    for (const p of safePosts) {
+      const pSpots = Array.isArray(p.spots) ? p.spots : [];
+      const spotHit = f.spotIds.some((sid) => pSpots.includes(sid));
+      const textLower = `${p.title || ''} ${p.text || ''}`.toLowerCase();
+      const kwHit = f.keywords.some((kw) => textLower.includes(kw.toLowerCase()));
+      if (kwHit || (spotHit && (p.category === 'food' || f.category.includes('夜市')))) {
+        postCount += 1;
+      }
+    }
+    let spotHeatAvg = 0;
+    if (f.spotIds.length > 0) {
+      const heats = f.spotIds.map((sid) => Number(spotMap.get(sid)?.heatScore || 0));
+      spotHeatAvg = heats.reduce((a, b) => a + b, 0) / heats.length;
+    }
+    const heatScore = clamp(Math.round(f.baseHeat * 0.85 + Math.min(15, postCount * 3) + spotHeatAvg * 0.08), 58, 100);
+
+    return {
+      id: f.id,
+      name: f.name,
+      enName: f.enName,
+      city: f.city,
+      region: f.region,
+      category: f.category,
+      lat: f.lat,
+      lon: f.lon,
+      nearestStation: f.nearestStation,
+      peakHours: f.peakHours,
+      topCountries: f.topCountries,
+      mustEats: f.mustEats,
+      heatScore,
+      postCount,
+      googleMapsQuery: f.googleMapsQuery,
+      spotIds: f.spotIds
+    };
+  }).sort((a, b) => (b.heatScore - a.heatScore) || (b.postCount - a.postCount));
+}
+
+function buildNowAndNext({ taiwanHour, activeSlot, weather, flights, searchDemand, posts, spots, northernHub }) {
+  const happeningNow = [];
+  const nextSteps = [];
+
+  // 1. 即時航班入境與出境卡片
+  const topFlightCountries = (flights?.byCountry || []).filter((c) => c.code !== 'OTHER').slice(0, 3);
+  const topFlightCodes = topFlightCountries.map((c) => c.code);
+  const topFlightLabel = topFlightCountries.map((c) => `${c.flag}${c.name}`).join('、') || '多國航班';
+
+  if (flights && flights.ok && (flights.inboundCount > 0 || flights.outboundCount > 0)) {
+    const earliest = flights.inboundList[0];
+    const earliestHint = earliest
+      ? `最快進場：${earliest.airline} ${earliest.flightNo}（${earliest.originName}→${earliest.destIata}，${earliest.etaMin === 0 ? '已落地滑行' : `約 ${earliest.etaMin} 分鐘落地`}）`
+      : `桃園／松山空域目前以出境離台波段為主`;
+    happeningNow.push({
+      icon: '✈️',
+      tag: '即時航班入境',
+      title: `空域偵測入境 ${flights.inboundCount} 班 ／ 出境 ${flights.outboundCount} 班`,
+      detail: `主力客源國為${topFlightLabel}。${earliestHint}。`,
+      countries: topFlightCodes.length > 0 ? topFlightCodes : ['JP', 'HK']
+    });
+  } else {
+    happeningNow.push({
+      icon: '✈️',
+      tag: '北部空域動態',
+      title: '桃園 TPE ／ 松山 TSA 雙機場即時監測中',
+      detail: '即時空域目前處於航班低峰或雷達短暫重連狀態，已同步監控機捷與市區觀光動線。',
+      countries: ['JP', 'KR', 'HK']
+    });
+  }
+
+  // 2. 台北即時天氣與動線影響
+  if (weather && weather.ok) {
+    happeningNow.push({
+      icon: weather.isRainy ? '🌧️' : '☀️',
+      tag: '台北即時天氣',
+      title: `台北 ${weather.tempC !== null ? `${weather.tempC}°C` : '--'} · ${weather.conditionLabel}${weather.rainProb !== null ? `（降雨機率 ${weather.rainProb}%）` : ''}`,
+      detail: weather.indoorShiftHint,
+      countries: ['JP', 'KR', 'US_EU', 'HK']
+    });
+  }
+
+  // 3. 社群實拍最熱景點 / 美食話題
+  const activeSpots = (Array.isArray(spots) ? spots : []).filter((s) => s.postCount > 0).slice(0, 3);
+  const foodPostsCount = (Array.isArray(posts) ? posts : []).filter((p) => p.category === 'food').length;
+  if (activeSpots.length > 0) {
+    const spotNames = activeSpots.map((s) => s.name).join('、');
+    happeningNow.push({
+      icon: '📸',
+      tag: '真實社群熱點',
+      title: `近期外籍實拍最集中：${spotNames}`,
+      detail: `本波旅遊純化動態收錄 ${Array.isArray(posts) ? posts.length : 0} 則真實打卡與討論（含 ${foodPostsCount} 則美食夜市分享），以北部地標與老街夜市互動度最高。`,
+      countries: ['JP', 'KR', 'US_EU', 'TH']
+    });
+  }
+
+  // 4. 維基近 7 日成長趨勢領跑條目
+  const wikiTrends = Array.isArray(searchDemand?.wikiTrends) ? searchDemand.wikiTrends : [];
+  if (wikiTrends.length > 0) {
+    const fastest = [...wikiTrends].sort((a, b) => b.growthPct - a.growthPct)[0];
+    const hottest = wikiTrends[0];
+    happeningNow.push({
+      icon: '🔎',
+      tag: '跨國搜尋脈動',
+      title: `維基五語近 7 日焦點：${hottest.name}（${hottest.total7dViews.toLocaleString('en-US')} 次瀏覽）`,
+      detail:
+        fastest && fastest.growthPct > 0
+          ? `成長動能最強為「${fastest.name}」（週增 +${fastest.growthPct}%），主要查詢語系涵蓋${hottest.topLang?.label || '英語'}與日韓旅客。`
+          : `近 7 日五語維基關注度集中在${wikiTrends.slice(0, 3).map((w) => w.name).join('、')}。`,
+      countries: ['JP', 'US_EU', 'KR', 'TH']
+    });
+  }
+
+  // ---------------- Next Steps（未來 1–3 小時推演） ----------------
+
+  // 推演 1：機場進城波段（由真實入境航班驅動）
+  if (flights && flights.ok && flights.inboundCount > 0) {
+    const inboundCountries = summarizeTopCountries(flights.inboundList, 3);
+    const inCodes = inboundCountries.map((c) => c.code);
+    const inNames = inboundCountries.map((c) => c.name).join('、') || '國際';
+    nextSteps.push({
+      horizon: '未來 1–2 小時',
+      icon: '🚇',
+      title: `${inNames}入境波段湧向機捷與西門／北車旅宿`,
+      detail: `現有 ${flights.inboundCount} 班進場航班通關後，預計 45–110 分鐘內陸續抵達機捷 A1 台北車站、西門町與中山區飯店寄放行李或 Check-in。`,
+      targetStations: ['A12/A13 機場站', 'A1 台北車站', '捷運西門站'],
+      countries: inCodes.length > 0 ? inCodes : ['HK', 'JP']
+    });
+  }
+
+  // 推演 2：依台灣當前時刻推演下一時段觀光波段
+  const isRainy = Boolean(weather && weather.isRainy);
+  if (taiwanHour >= 6 && taiwanHour < 11) {
+    nextSteps.push({
+      horizon: '未來 1–3 小時',
+      icon: '🍜',
+      title: '早餐熱點轉往永康街、龍山寺與九份瑞芳出發潮',
+      detail: isRainy
+        ? '受降雨影響，上午出發潮將分流至台北101、國立故宮與華山文創等室內場館，東門永康街午間美食提前排隊。'
+        : '上午 09–12 點為台鐵瑞芳／十分支線、龍山寺與淡水紅線出發高峰，接著 11:30 起東門永康街小籠包與牛肉麵進入排隊尖峰。',
+      targetStations: isRainy ? ['台北101/世貿站', '捷運東門站', '捷運中山站'] : ['台鐵瑞芳站', '捷運龍山寺站', '捷運東門站'],
+      countries: ['JP', 'KR', 'TH', 'US_EU']
+    });
+  } else if (taiwanHour >= 11 && taiwanHour < 15) {
+    nextSteps.push({
+      horizon: '未來 1–3 小時',
+      icon: '🌇',
+      title: isRainy ? '午後室內商場與北投泡湯人潮接棒' : '午後進房 Check-in 與淡水／九份夕照卡位潮',
+      detail: isRainy
+        ? '14:00–17:00 降雨期間，台北101商場、中山誠品、北投溫泉與西門町室內商圈吸納多數自由行旅客。'
+        : '14:00–17:30 適逢飯店 Check-in 加上夕照暖身，淡水老街、大稻埕碼頭、象山步道與九份茶樓將迎來單日最大拍照人流。',
+      targetStations: isRainy ? ['台北101/世貿站', '捷運中山站', '捷運新北投站'] : ['捷運淡水站', '台鐵瑞芳站', '捷運北門站'],
+      countries: ['JP', 'KR', 'HK', 'SG_MY']
+    });
+  } else if (taiwanHour >= 15 && taiwanHour < 20) {
+    nextSteps.push({
+      horizon: '未來 1–3 小時',
+      icon: '🏮',
+      title: '夜市晚餐全線引爆：饒河、士林、寧夏與西門尖峰',
+      detail: '18:00–21:30 台北夜市進入全日最高峰，九份返程旅客順道停靠松山饒河街夜市，淡水回程客流銜接劍潭士林夜市與中山寧夏夜市。',
+      targetStations: ['捷運松山站', '捷運劍潭站', '捷運西門站'],
+      countries: ['HK', 'KR', 'JP', 'US_EU', 'SG_MY']
+    });
+  } else {
+    nextSteps.push({
+      horizon: '未來 1–3 小時',
+      icon: '🌙',
+      title: '西門消夜續攤與深夜紅眼班機接駁',
+      detail: '22:00 後市區觀光景點收班，人潮收斂至西門町消夜／伴手禮採買與大安信義餐酒館；紅眼航班旅客陸續由台北車站搭客運或專車赴桃園機場。',
+      targetStations: ['捷運西門站', 'A1 台北車站', 'A12/A13 機場站'],
+      countries: ['HK', 'KR', 'TH', 'SG_MY']
+    });
+  }
+
+  // 推演 3：目前分時分數最高前 3 車站提醒
+  const topStations = [...(northernHub?.stations || [])]
+    .sort((a, b) => (b.slotScores[activeSlot] || 0) - (a.slotScores[activeSlot] || 0))
+    .slice(0, 3);
+  if (topStations.length > 0) {
+    nextSteps.push({
+      horizon: `本時段 (${activeSlot}) 焦點站點`,
+      icon: '📍',
+      title: `北部外籍動線最活躍：${topStations.map((s) => s.name.replace(/^捷運|^台鐵|^機捷\s*/, '')).join('、')}`,
+      detail: `依即時雷達航班波段與本波景點打卡綜合推算，上述車站周邊商圈、排隊名店與轉乘月台目前外籍自由行密度最高。`,
+      targetStations: topStations.map((s) => s.name),
+      countries: topStations[0].topCountries.slice(0, 4)
+    });
+  }
+
+  return { happeningNow, nextSteps };
+}
+
+// ============================================================================
+// 六、主整合函式 (buildForeignPulseIntel) 與 HTTP Handler (handleIntelApi)
+// ============================================================================
+
+async function warmIntelUpstreams(opts = {}) {
+  // 平行預熱不依賴 posts 的外部即時端點（具 TTL 快取，不會重複打上游）
+  await Promise.allSettled([
+    fetchTaipeiWeather(opts),
+    fetchLiveTaiwanFlights(opts),
+    fetchSearchDemand(opts)
+  ]);
+}
+
+async function buildForeignPulseIntel(options = {}) {
+  const {
+    posts = [],
+    spots = [],
+    translateTexts = intelConfig.translateTexts,
+    isDisallowedRedirectHost = intelConfig.isDisallowedRedirectHost,
+    setBoundedMap = intelConfig.setBoundedMap,
+    force = false
+  } = options;
+
+  if (typeof setBoundedMap === 'function') {
+    intelConfig.setBoundedMap = setBoundedMap;
+  }
+
+  const nowMs = Date.now();
+  const { taiwanTime, taiwanHour, activeSlot } = getTaiwanClock(nowMs);
+
+  const fetchOpts = { force, translateTexts, isDisallowedRedirectHost };
+  const [weatherRes, flightsRes, searchRes] = await Promise.allSettled([
+    fetchTaipeiWeather(fetchOpts),
+    fetchLiveTaiwanFlights(fetchOpts),
+    fetchSearchDemand(fetchOpts)
+  ]);
+
+  const taipeiWeather =
+    weatherRes.status === 'fulfilled'
+      ? weatherRes.value
+      : {
+          ok: false,
+          tempC: null,
+          rainProb: null,
+          weatherCode: null,
+          conditionLabel: '氣象暫無法取得',
+          isRainy: false,
+          indoorShiftHint: '即時氣象暫時無法連線'
+        };
+
+  const flights =
+    flightsRes.status === 'fulfilled'
+      ? flightsRes.value
+      : {
+          ok: false,
+          source: 'FlightRadar24 台灣空域即時雷達 (TPE 桃園 / TSA 松山)',
+          inboundCount: 0,
+          outboundCount: 0,
+          byCountry: [],
+          inboundList: [],
+          outboundList: [],
+          airportTransitSurge: buildAirportTransitSurge([], [])
+        };
+
+  const searchDemand =
+    searchRes.status === 'fulfilled'
+      ? searchRes.value
+      : {
+          ok: false,
+          googleSuggest: [],
+          wikiTrends: [],
+          basis: '真實抓取 Google 即時搜尋建議 (JP/KR/EN/TH/VI) 與多語維基百科近 7 日真實瀏覽量計算成長率'
+        };
+
+  const northernHub = buildNorthernHub(flights, taipeiWeather, posts, spots, activeSlot);
+  const stayZones = enrichStayZones(posts, spots);
+  const foodHotspots = enrichFoodHotspots(posts, spots);
+  const nowAndNext = buildNowAndNext({
+    taiwanHour,
+    activeSlot,
+    weather: taipeiWeather,
+    flights,
+    searchDemand,
+    posts,
+    spots,
+    northernHub
+  });
+
+  return {
+    generatedAt: new Date(nowMs).toISOString(),
+    taiwanTime,
+    taiwanHour,
+    activeSlot,
+    taipeiWeather,
+    flights,
+    searchDemand,
+    nowAndNext,
+    northernHub,
+    stayZones,
+    foodHotspots
+  };
+}
+
+function loadFallbackPostsAndSpotsFromDisk() {
+  try {
+    if (!fs.existsSync(intelConfig.snapshotFilePath)) return { posts: [], spots: [] };
+    const raw = JSON.parse(fs.readFileSync(intelConfig.snapshotFilePath, 'utf8'));
+    return {
+      posts: Array.isArray(raw?.posts) ? raw.posts : [],
+      spots: Array.isArray(raw?.spots) ? raw.spots : []
+    };
+  } catch (_) {
+    return { posts: [], spots: [] };
+  }
+}
+
+async function handleIntelApi(req, res, parsedUrl) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    if (!res.headersSent && !res.writableEnded) {
+      res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ success: false, error: '僅支援 GET / HEAD 請求' }));
+    }
+    return;
+  }
+
+  const headOnly = req.method === 'HEAD';
+  const force = Boolean(parsedUrl && parsedUrl.searchParams && parsedUrl.searchParams.get('refresh') === '1');
+
+  try {
+    let ctx = { posts: [], spots: [] };
+    if (typeof intelConfig.getFeedContext === 'function') {
+      try {
+        const fetched = await intelConfig.getFeedContext();
+        if (fetched && typeof fetched === 'object') {
+          ctx = {
+            posts: Array.isArray(fetched.posts) ? fetched.posts : [],
+            spots: Array.isArray(fetched.spots) ? fetched.spots : []
+          };
+        }
+      } catch (_) {
+        ctx = loadFallbackPostsAndSpotsFromDisk();
+      }
+    } else {
+      ctx = loadFallbackPostsAndSpotsFromDisk();
+    }
+
+    const intel = await buildForeignPulseIntel({
+      posts: ctx.posts,
+      spots: ctx.spots,
+      translateTexts: intelConfig.translateTexts,
+      isDisallowedRedirectHost: intelConfig.isDisallowedRedirectHost,
+      setBoundedMap: intelConfig.setBoundedMap,
+      force
+    });
+
+    if (res.headersSent || res.writableEnded || res.destroyed) return;
+    const body = JSON.stringify({ success: true, intel });
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'public, max-age=120'
+    });
+    res.end(headOnly ? '' : body);
+  } catch (err) {
+    if (res.headersSent || res.writableEnded || res.destroyed) return;
+    res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(headOnly ? '' : JSON.stringify({
+      success: false,
+      error: '無法載入台灣旅遊即時情報與北部交通分析',
+      detail: err ? err.message : ''
+    }));
+  }
+}
+
+module.exports = {
+  configure,
+  buildForeignPulseIntel,
+  warmIntelUpstreams,
+  handleIntelApi,
+  fetchLiveTaiwanFlights,
+  fetchTaipeiWeather,
+  fetchSearchDemand,
+  NORTH_STATIONS,
+  NORTH_MOBILITY_ROUTES,
+  STAY_ZONES,
+  FOOD_HOTSPOTS,
+  COUNTRY_META,
+  TIME_SLOTS,
+  AIRPORT_DICT,
+  AIRLINE_DICT
+};

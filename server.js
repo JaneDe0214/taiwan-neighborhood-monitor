@@ -5287,6 +5287,10 @@ const server = http.createServer((req, res) => {
     runAsyncRoute(foreignPulseEngine.handleFeedApi, req, res, parsedUrl);
     return;
   }
+  if (pathname === '/api/foreign-pulse/intel') {
+    runAsyncRoute(foreignPulseEngine.handleIntelApi, req, res, parsedUrl);
+    return;
+  }
   if (pathname === '/api/foreign-pulse/author') {
     runAsyncRoute(foreignPulseEngine.handleAuthorApi, req, res, parsedUrl);
     return;

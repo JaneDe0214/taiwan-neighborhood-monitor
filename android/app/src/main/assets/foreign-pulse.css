@@ -1090,8 +1090,27 @@ html:not([data-theme="light"]) .fp-leaflet-map .leaflet-tile-pane {
 .fp-platform-bluesky  { background: rgba(14, 165, 233, 0.2);  color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.4); }
 .fp-platform-mastodon { background: rgba(139, 92, 246, 0.22); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.42); }
 .fp-platform-flickr   { background: rgba(236, 72, 153, 0.2);  color: #f9a8d4; border: 1px solid rgba(244, 114, 182, 0.4); }
+.fp-platform-youtube  { background: rgba(239, 68, 68, 0.22);  color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.45); }
+.fp-platform-google   { background: rgba(245, 158, 11, 0.22); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.48); }
 .fp-platform-reddit   { background: rgba(249, 115, 22, 0.2);  color: #fdba74; border: 1px solid rgba(251, 146, 60, 0.42); }
 .fp-platform-news     { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.4); }
+
+/* 主題分類徽章 (景點 / 在台飲食 / 在台住宿 / 車站交通 / 綜合) */
+.fp-cat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.fp-cat-scenic  { background: rgba(14, 165, 233, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.34); }
+.fp-cat-food    { background: rgba(249, 115, 22, 0.18); color: #fdba74; border: 1px solid rgba(251, 146, 60, 0.38); }
+.fp-cat-stay    { background: rgba(139, 92, 246, 0.18); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.38); }
+.fp-cat-transit { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.38); }
+.fp-cat-general { background: rgba(148, 163, 184, 0.15); color: var(--text-secondary); border: 1px solid var(--fp-hairline); }
 
 .fp-lang-badge {
   display: inline-flex;
@@ -2034,8 +2053,15 @@ html[data-theme="light"] .fp-heat-badge.heat-cool { background: #d1fae5; color: 
 html[data-theme="light"] .fp-platform-bluesky  { background: #e0f2fe; color: #0369a1; border-color: #7dd3fc; }
 html[data-theme="light"] .fp-platform-mastodon { background: #ede9fe; color: #6d28d9; border-color: #c4b5fd; }
 html[data-theme="light"] .fp-platform-flickr   { background: #fce7f3; color: #be185d; border-color: #f9a8d4; }
+html[data-theme="light"] .fp-platform-youtube  { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+html[data-theme="light"] .fp-platform-google   { background: #fef3c7; color: #b45309; border-color: #fcd34d; }
 html[data-theme="light"] .fp-platform-reddit   { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
 html[data-theme="light"] .fp-platform-news     { background: #d1fae5; color: #047857; border-color: #6ee7b7; }
+html[data-theme="light"] .fp-cat-scenic  { background: #e0f2fe; color: #0369a1; border-color: #7dd3fc; }
+html[data-theme="light"] .fp-cat-food    { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
+html[data-theme="light"] .fp-cat-stay    { background: #ede9fe; color: #6d28d9; border-color: #c4b5fd; }
+html[data-theme="light"] .fp-cat-transit { background: #d1fae5; color: #047857; border-color: #6ee7b7; }
+html[data-theme="light"] .fp-cat-general { background: #f1f5f9; color: #334155; border-color: #cbd5e1; }
 
 html[data-theme="light"] .fp-spot-chip {
   background: #ffedd5;
@@ -2195,5 +2221,1102 @@ html[data-theme="light"] .fp-skeleton-card {
   .fp-oembed-preview img {
     width: 100%;
     height: 180px;
+  }
+}
+
+/* ============================================================================
+ * 九、六大子分頁指揮系統 (Sub-View Navigation Bar & 全維度面板)
+ * ============================================================================ */
+.fp-subnav-wrap {
+  position: relative;
+  margin-bottom: 14px;
+}
+
+.fp-subnav-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px;
+  border-radius: var(--radius-xl, 18px);
+  background: rgba(8, 13, 24, 0.78);
+  border: 1px solid var(--fp-hairline-strong);
+  box-shadow: var(--fp-shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.fp-subnav-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.fp-subnav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1 1 0;
+  min-width: max-content;
+  min-height: 44px;
+  padding: 0 11px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-family);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease;
+}
+
+.fp-subnav-btn:hover {
+  background: rgba(30, 41, 59, 0.72);
+  color: var(--text-main);
+}
+
+.fp-subnav-btn.active {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.28) 0%, rgba(34, 211, 238, 0.18) 55%, rgba(249, 115, 22, 0.16) 100%);
+  border-color: rgba(56, 189, 248, 0.62);
+  color: #f0f9ff;
+  box-shadow: 0 4px 16px rgba(14, 165, 233, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.fp-subnav-badge {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.69rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-muted);
+}
+
+.fp-subnav-btn.active .fp-subnav-badge {
+  background: rgba(34, 211, 238, 0.28);
+  color: #e0f2fe;
+}
+
+.fp-subview[hidden] {
+  display: none !important;
+}
+
+.fp-subview {
+  animation: fpFadeIn 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ---------- 1. 總覽頂部「此刻正在發生」×「未來 2-6 小時預測」雙情報卡 ---------- */
+.fp-nownext-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.fp-nownext-card {
+  position: relative;
+  border-radius: var(--radius-xl, 18px);
+  padding: 15px 17px;
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  box-shadow: var(--fp-shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  overflow: hidden;
+}
+
+.fp-nownext-card.is-now {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.11) 0%, rgba(12, 18, 32, 0.90) 48%, rgba(14, 165, 233, 0.09) 100%);
+  border-color: rgba(52, 211, 153, 0.36);
+}
+
+.fp-nownext-card.is-next {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.12) 0%, rgba(12, 18, 32, 0.90) 48%, rgba(249, 115, 22, 0.10) 100%);
+  border-color: rgba(167, 139, 250, 0.38);
+}
+
+.fp-nownext-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fp-nownext-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--text-main);
+}
+
+.fp-nownext-weather-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--fp-hairline-strong);
+  font-size: 0.73rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.fp-nownext-headline {
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.42;
+  color: var(--text-main);
+}
+
+.fp-nownext-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fp-nownext-list li {
+  font-size: 0.79rem;
+  line-height: 1.48;
+  color: var(--text-secondary);
+  padding-left: 14px;
+  position: relative;
+}
+
+.fp-nownext-list li::before {
+  content: '▸';
+  position: absolute;
+  left: 0;
+  color: var(--fp-accent);
+  font-weight: 800;
+}
+
+.fp-nownext-card.is-next .fp-nownext-list li::before {
+  color: #fb923c;
+}
+
+.fp-nownext-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px solid var(--fp-hairline);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+/* ---------- 2. Google 地圖評論 & 主流社群快捷串接條 ---------- */
+.fp-connect-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-lg, 14px);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(12, 18, 32, 0.86) 52%, rgba(34, 211, 238, 0.10) 100%);
+  border: 1px solid rgba(251, 191, 36, 0.34);
+  box-shadow: var(--fp-shadow-sm);
+}
+
+.fp-connect-info {
+  flex: 1 1 380px;
+  min-width: 0;
+}
+
+.fp-connect-title {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.fp-connect-desc {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.fp-connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- 3. 北部全維度專區 (16 大車站雷達、地圖、詳情抽屜、路線矩陣) ---------- */
+.fp-subview-banner {
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: var(--radius-xl, 18px);
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fp-subview-banner-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fp-subview-heading {
+  font-family: var(--font-display);
+  font-size: 1.12rem;
+  font-weight: 800;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fp-subview-desc {
+  font-size: 0.79rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.fp-north-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+  gap: 14px;
+  margin-bottom: 16px;
+  align-items: stretch;
+}
+
+.fp-north-map-wrapper {
+  position: relative;
+  width: 100%;
+  height: 485px;
+  background: #070b14;
+}
+
+.fp-station-rank-body {
+  padding: 12px;
+  overflow-y: auto;
+  max-height: 485px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fp-station-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid var(--fp-hairline);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease;
+}
+
+.fp-station-card:hover {
+  background: rgba(20, 30, 52, 0.88);
+  border-color: rgba(34, 211, 238, 0.42);
+  transform: translateY(-1px);
+}
+
+.fp-station-card.is-selected {
+  border-color: rgba(251, 146, 60, 0.78);
+  background: rgba(249, 115, 22, 0.12);
+  box-shadow: 0 0 0 1px rgba(251, 146, 60, 0.25);
+}
+
+.fp-station-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fp-station-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.fp-station-name {
+  font-size: 0.87rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.fp-sys-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-secondary);
+  border: 1px solid var(--fp-hairline);
+}
+
+.fp-sys-tag.sys-airport { background: rgba(139, 92, 246, 0.22); color: #ddd6fe; border-color: rgba(167, 139, 250, 0.45); }
+.fp-sys-tag.sys-mrt     { background: rgba(14, 165, 233, 0.20); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.42); }
+.fp-sys-tag.sys-tra     { background: rgba(16, 185, 129, 0.20); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.42); }
+.fp-sys-tag.sys-hsr     { background: rgba(249, 115, 22, 0.22); color: #fdba74; border-color: rgba(251, 146, 60, 0.45); }
+
+.fp-flight-boost-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(244, 63, 94, 0.2);
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  color: #fda4af;
+  font-size: 0.67rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.fp-bar-fill.level-hot  { background: linear-gradient(90deg, #e11d48, #fb7185); }
+.fp-bar-fill.level-warm { background: linear-gradient(90deg, #ea580c, #fb923c); }
+.fp-bar-fill.level-cool { background: linear-gradient(90deg, #059669, #34d399); }
+
+/* 車站深度詳情抽屜 */
+.fp-station-drawer {
+  background: var(--fp-card);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  border-radius: var(--radius-xl, 18px);
+  padding: 16px 18px;
+  margin-bottom: 18px;
+  box-shadow: var(--fp-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fp-drawer-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--fp-hairline);
+}
+
+.fp-drawer-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.fp-drawer-box {
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.54);
+  border: 1px solid var(--fp-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fp-drawer-box-title {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+/* 10 條北部外國人移動路線矩陣 */
+.fp-section-heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 18px 0 10px;
+}
+
+.fp-routes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.fp-route-card {
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition: border-color 0.16s ease, transform 0.14s ease;
+}
+
+.fp-route-card:hover {
+  border-color: rgba(34, 211, 238, 0.42);
+  transform: translateY(-1px);
+}
+
+.fp-route-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fp-route-name {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.fp-route-time-pill {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(34, 211, 238, 0.16);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.36);
+}
+
+.fp-route-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+/* ---------- 4. 即時航班 & 機場聯外大眾運輸湧入推算 ---------- */
+.fp-surge-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.fp-surge-card {
+  padding: 14px 15px;
+  border-radius: var(--radius-xl, 18px);
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: relative;
+  overflow: hidden;
+}
+
+.fp-surge-card.level-high   { border-top: 3px solid #f43f5e; }
+.fp-surge-card.level-medium { border-top: 3px solid #fb923c; }
+.fp-surge-card.level-low    { border-top: 3px solid #10b981; }
+
+.fp-surge-title {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.fp-surge-window {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--fp-accent);
+}
+
+/* 雙向入境 vs 出境航班長條圖 */
+.fp-dualbar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.fp-dualbar-row {
+  padding: 9px 12px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.52);
+  border: 1px solid var(--fp-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.fp-dualbar-row:hover,
+.fp-dualbar-row.active {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(20, 30, 52, 0.85);
+}
+
+.fp-dualbar-tracks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fp-dualbar-side {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.fp-bar-fill.is-inbound  { background: linear-gradient(90deg, #0284c7, #38bdf8); }
+.fp-bar-fill.is-outbound { background: linear-gradient(90deg, #ea580c, #fb923c); }
+
+/* 入境與出境班機雙欄清單 */
+.fp-flight-lists-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.fp-flight-list-body {
+  padding: 12px;
+  max-height: 460px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fp-flight-item {
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.54);
+  border: 1px solid var(--fp-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fp-flight-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fp-flight-code {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 0.86rem;
+  color: var(--text-main);
+}
+
+.fp-airport-pill {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(34, 211, 238, 0.16);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.36);
+}
+
+.fp-airport-pill.is-tsa {
+  background: rgba(249, 115, 22, 0.18);
+  color: #fdba74;
+  border-color: rgba(251, 146, 60, 0.4);
+}
+
+.fp-flight-windows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+/* ---------- 5. 在台飲食 & 在台住宿 12 大熱區卡片 ---------- */
+.fp-zone-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px;
+  margin-bottom: 18px;
+}
+
+.fp-zone-card {
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline);
+  border-radius: var(--radius-xl, 18px);
+  padding: 14px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  box-shadow: var(--fp-shadow-sm);
+  transition: border-color 0.18s ease, transform 0.16s ease, background 0.18s ease;
+}
+
+.fp-zone-card:hover {
+  background: var(--fp-card-hover);
+  border-color: rgba(34, 211, 238, 0.38);
+  transform: translateY(-2px);
+}
+
+.fp-zone-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fp-zone-name {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--text-main);
+  line-height: 1.3;
+}
+
+.fp-zone-sub {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.fp-zone-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.fp-zone-tag {
+  font-size: 0.71rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.13);
+  border: 1px solid var(--fp-hairline);
+  color: var(--text-secondary);
+}
+
+.fp-zone-tag.is-food {
+  background: rgba(249, 115, 22, 0.13);
+  border-color: rgba(251, 146, 60, 0.34);
+  color: #fed7aa;
+}
+
+.fp-zone-tag.is-stay {
+  background: rgba(139, 92, 246, 0.15);
+  border-color: rgba(167, 139, 250, 0.34);
+  color: #ddd6fe;
+}
+
+.fp-zone-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  padding-top: 4px;
+  border-top: 1px solid var(--fp-hairline);
+}
+
+.fp-zone-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: auto;
+}
+
+.fp-zone-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.68);
+  border: 1px solid var(--fp-hairline-strong);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.fp-zone-link:hover {
+  background: rgba(34, 211, 238, 0.18);
+  border-color: rgba(34, 211, 238, 0.52);
+  color: #f0f9ff;
+}
+
+/* ---------- 6. 搜尋需求 & 動向預測 (Google Suggest / Wiki 7日趨勢 / 因果推演表) ---------- */
+.fp-demand-countries-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 11px;
+  margin-bottom: 18px;
+}
+
+.fp-demand-countries-grid.is-single {
+  grid-template-columns: 1fr;
+}
+
+.fp-country-radar-card {
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: 16px;
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.fp-country-radar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--fp-hairline);
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.fp-suggest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fp-suggest-item {
+  padding: 8px 9px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid var(--fp-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.fp-suggest-item:hover {
+  border-color: rgba(34, 211, 238, 0.45);
+  background: rgba(20, 30, 52, 0.86);
+}
+
+.fp-suggest-orig {
+  font-size: 0.81rem;
+  font-weight: 800;
+  color: var(--text-main);
+  word-break: break-word;
+}
+
+.fp-suggest-zh {
+  font-size: 0.73rem;
+  color: var(--fp-accent);
+  font-weight: 600;
+}
+
+.fp-suggest-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.fp-suggest-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.fp-suggest-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid var(--fp-hairline-strong);
+  color: var(--text-main);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.fp-suggest-chip-btn:hover {
+  border-color: rgba(34, 211, 238, 0.55);
+  background: rgba(34, 211, 238, 0.16);
+}
+
+/* 多語維基 7 日真實搜尋量與飆升榜 */
+.fp-wiki-trend-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fp-wiki-trend-card {
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid var(--fp-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.fp-growth-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.fp-growth-badge.is-up   { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.48); }
+.fp-growth-badge.is-flat { background: rgba(148, 163, 184, 0.16); color: var(--text-secondary); border: 1px solid var(--fp-hairline); }
+.fp-growth-badge.is-down { background: rgba(244, 63, 94, 0.16); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.36); }
+
+.fp-stacked-bar {
+  display: flex;
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.fp-stack-seg { height: 100%; }
+.fp-stack-ja { background: #f43f5e; }
+.fp-stack-ko { background: #38bdf8; }
+.fp-stack-en { background: #a78bfa; }
+.fp-stack-th { background: #fb923c; }
+.fp-stack-vi { background: #34d399; }
+
+/* 此刻 -> 未來 2-6 小時推演表 */
+.fp-forecast-table-wrap {
+  overflow-x: auto;
+  border-radius: 14px;
+  border: 1px solid var(--fp-hairline-strong);
+  background: var(--fp-card);
+}
+
+.fp-forecast-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.fp-forecast-table th {
+  text-align: left;
+  padding: 11px 13px;
+  background: rgba(8, 13, 24, 0.72);
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 800;
+  border-bottom: 1px solid var(--fp-hairline-strong);
+  white-space: nowrap;
+}
+
+.fp-forecast-table td {
+  padding: 11px 13px;
+  border-bottom: 1px solid var(--fp-hairline);
+  color: var(--text-secondary);
+  vertical-align: top;
+  line-height: 1.5;
+}
+
+.fp-forecast-table tr:last-child td {
+  border-bottom: none;
+}
+
+/* ============================================================================
+ * 十、六大子分頁淺色主題 (Porcelain Daylight) 高對比微調
+ * ============================================================================ */
+html[data-theme="light"] .fp-subnav-bar {
+  background: rgba(248, 250, 252, 0.94);
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+}
+
+html[data-theme="light"] .fp-subnav-btn {
+  color: #334155;
+}
+
+html[data-theme="light"] .fp-subnav-btn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+html[data-theme="light"] .fp-subnav-btn.active {
+  background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 70%, #f97316 100%);
+  border-color: #0369a1;
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(2, 132, 199, 0.26);
+}
+
+html[data-theme="light"] .fp-subnav-btn.active .fp-subnav-badge {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+html[data-theme="light"] .fp-nownext-card.is-now {
+  background: linear-gradient(135deg, rgba(209, 250, 229, 0.72) 0%, #ffffff 55%, rgba(224, 242, 254, 0.72) 100%);
+  border-color: rgba(16, 185, 129, 0.42);
+}
+
+html[data-theme="light"] .fp-nownext-card.is-next {
+  background: linear-gradient(135deg, rgba(237, 233, 254, 0.75) 0%, #ffffff 55%, rgba(255, 237, 213, 0.75) 100%);
+  border-color: rgba(139, 92, 246, 0.38);
+}
+
+html[data-theme="light"] .fp-nownext-weather-chip {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.15);
+  color: #0f172a;
+}
+
+html[data-theme="light"] .fp-connect-bar {
+  background: linear-gradient(135deg, rgba(254, 243, 199, 0.85) 0%, #ffffff 55%, rgba(224, 242, 254, 0.82) 100%);
+  border-color: rgba(217, 119, 6, 0.36);
+}
+
+html[data-theme="light"] .fp-station-card,
+html[data-theme="light"] .fp-drawer-box,
+html[data-theme="light"] .fp-dualbar-row,
+html[data-theme="light"] .fp-flight-item,
+html[data-theme="light"] .fp-suggest-item,
+html[data-theme="light"] .fp-wiki-trend-card {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.11);
+}
+
+html[data-theme="light"] .fp-station-card:hover,
+html[data-theme="light"] .fp-dualbar-row:hover,
+html[data-theme="light"] .fp-suggest-item:hover {
+  background: #ffffff;
+  border-color: #0284c7;
+}
+
+html[data-theme="light"] .fp-station-card.is-selected {
+  background: #fff7ed;
+  border-color: #ea580c;
+}
+
+html[data-theme="light"] .fp-sys-tag.sys-airport { background: #ede9fe; color: #6d28d9; border-color: #c4b5fd; }
+html[data-theme="light"] .fp-sys-tag.sys-mrt     { background: #e0f2fe; color: #0369a1; border-color: #7dd3fc; }
+html[data-theme="light"] .fp-sys-tag.sys-tra     { background: #d1fae5; color: #047857; border-color: #6ee7b7; }
+html[data-theme="light"] .fp-sys-tag.sys-hsr     { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
+html[data-theme="light"] .fp-flight-boost-tag    { background: #ffe4e6; color: #be123c; border-color: #fda4af; }
+html[data-theme="light"] .fp-route-time-pill     { background: #e0f2fe; color: #0369a1; border-color: #7dd3fc; }
+html[data-theme="light"] .fp-airport-pill        { background: #e0f2fe; color: #0369a1; border-color: #7dd3fc; }
+html[data-theme="light"] .fp-airport-pill.is-tsa { background: #ffedd5; color: #c2410c; border-color: #fdba74; }
+html[data-theme="light"] .fp-zone-tag.is-food    { background: #ffedd5; color: #9a3412; border-color: #fdba74; }
+html[data-theme="light"] .fp-zone-tag.is-stay    { background: #ede9fe; color: #5b21b6; border-color: #c4b5fd; }
+html[data-theme="light"] .fp-zone-link           { background: #ffffff; color: #1e293b; border-color: rgba(15, 23, 42, 0.16); }
+html[data-theme="light"] .fp-zone-link:hover     { background: #e0f2fe; border-color: #0284c7; color: #0c4a6e; }
+html[data-theme="light"] .fp-suggest-zh          { color: #0369a1; }
+html[data-theme="light"] .fp-suggest-chip-btn    { background: #ffffff; border-color: rgba(15, 23, 42, 0.16); color: #0f172a; }
+html[data-theme="light"] .fp-growth-badge.is-up  { background: #d1fae5; color: #047857; border-color: #34d399; }
+html[data-theme="light"] .fp-growth-badge.is-down{ background: #ffe4e6; color: #be123c; border-color: #fda4af; }
+html[data-theme="light"] .fp-forecast-table th   { background: #f1f5f9; color: #334155; }
+html[data-theme="light"] .fp-north-map-wrapper   { background: #e2e8f0; }
+
+/* ============================================================================
+ * 十一、六大子分頁響應式斷點
+ * ============================================================================ */
+@media (max-width: 1280px) {
+  .fp-demand-countries-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1160px) {
+  .fp-nownext-grid,
+  .fp-north-stage,
+  .fp-flight-lists-grid,
+  .fp-routes-grid,
+  .fp-wiki-trend-list {
+    grid-template-columns: 1fr;
+  }
+  .fp-drawer-grid,
+  .fp-surge-grid,
+  .fp-zone-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fp-north-map-wrapper {
+    height: 380px;
+  }
+  .fp-station-rank-body {
+    max-height: 400px;
+  }
+  .fp-demand-countries-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .fp-subnav-bar {
+    padding: 5px;
+    gap: 6px;
+  }
+  .fp-subnav-btn {
+    flex: 0 0 auto;
+    min-height: 42px;
+    padding: 0 12px;
+    font-size: 0.8rem;
+  }
+  .fp-drawer-grid,
+  .fp-surge-grid,
+  .fp-zone-grid,
+  .fp-demand-countries-grid,
+  .fp-dualbar-tracks {
+    grid-template-columns: 1fr;
+  }
+  .fp-north-map-wrapper {
+    height: 310px;
+  }
+  .fp-connect-actions {
+    width: 100%;
+  }
+  .fp-connect-actions .fp-btn {
+    flex: 1 1 auto;
   }
 }

@@ -520,6 +520,9 @@ class AppUnitTest {
         assertTrue(WebAssetRouting.isNativeInterceptHost("translate.googleapis.com"))
         assertTrue(WebAssetRouting.isNativeInterceptHost("api.mymemory.translated.net"))
         assertTrue(WebAssetRouting.isNativeInterceptHost("commons.wikimedia.org"))
+        assertTrue(WebAssetRouting.isNativeInterceptHost("wikimedia.org"))
         assertTrue(WebAssetRouting.isNativeInterceptHost("en.wikivoyage.org"))
+        assertTrue(WebAssetRouting.isNativeInterceptHost("suggestqueries.google.com"))
+        assertFalse(WebAssetRouting.isNativeInterceptHost("www.youtube.com"))
     }
 }

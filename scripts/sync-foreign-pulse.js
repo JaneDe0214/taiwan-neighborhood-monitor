@@ -4,7 +4,7 @@
  * 功能特色：
  * 1. 防抖保護：未傳入 --force 時，若 data/foreign-pulse.json 距上次更新未滿 45 分鐘則安全略過
  * 2. 開箱雙語體驗：呼叫核心引擎抓取多源真實公開動態，並預先批次翻譯前 45 則外語貼文為繁體中文（台灣）
- * 3. 檔案體積瘦身：精選最多 120 則貼文、文字截斷上限 420 字元，確保快照精巧約 120–260 KB
+ * 3. 檔案體積瘦身：精選最多 120 則貼文、文字截斷上限 420 字元，完整保留 intel 即時情報與北部交通資料，確保快照精巧約 220–320 KB
  * 4. 零資料毀損保護：單一來源失敗自動合併保留舊快照未過期內容；若全部來源失敗絕不覆寫舊檔；採 .tmp + renameSync 原子寫入
  */
 
@@ -24,7 +24,7 @@ const MAX_POSTS_TARGET = 120;
 const MAX_TEXT_CHARS = 420;
 const MAX_TRANSLATED_CHARS = 480;
 const PRE_TRANSLATE_LIMIT = 45;
-const TARGET_MAX_BYTES = 285 * 1024; // 盡量維持在 ~120–260 KB 區間
+const TARGET_MAX_BYTES = 320 * 1024; // 含完整 intel 情報，維持在 ~220–320 KB 區間
 
 function parseCliArgs(argv) {
   const args = new Set(argv.slice(2));
@@ -88,6 +88,7 @@ function slimPost(post) {
     langLabel: String(post.langLabel || '英語'),
     langFlag: String(post.langFlag || '🌐'),
     isForeign: Boolean(post.isForeign),
+    category: String(post.category || 'general'),
     text: trimStr(post.text || post.title || '', MAX_TEXT_CHARS),
     ...(post.title && post.title !== post.text ? { title: trimStr(post.title, 180) } : {}),
     ...(post.translatedText ? { translatedText: trimStr(post.translatedText, MAX_TRANSLATED_CHARS) } : {}),
@@ -132,12 +133,72 @@ function slimSpot(spot) {
   };
 }
 
+function slimIntel(intel) {
+  if (!intel || typeof intel !== 'object') return null;
+
+  const slimFlights = intel.flights
+    ? {
+        ok: Boolean(intel.flights.ok),
+        source: String(intel.flights.source || ''),
+        inboundCount: Number(intel.flights.inboundCount || 0),
+        outboundCount: Number(intel.flights.outboundCount || 0),
+        byCountry: (Array.isArray(intel.flights.byCountry) ? intel.flights.byCountry : []).slice(0, 16),
+        inboundList: (Array.isArray(intel.flights.inboundList) ? intel.flights.inboundList : []).slice(0, 16),
+        outboundList: (Array.isArray(intel.flights.outboundList) ? intel.flights.outboundList : []).slice(0, 14),
+        airportTransitSurge: Array.isArray(intel.flights.airportTransitSurge) ? intel.flights.airportTransitSurge.slice(0, 4) : []
+      }
+    : null;
+
+  const slimSearchDemand = intel.searchDemand
+    ? {
+        ok: Boolean(intel.searchDemand.ok),
+        googleSuggest: (Array.isArray(intel.searchDemand.googleSuggest) ? intel.searchDemand.googleSuggest : []).slice(0, 6).map((m) => ({
+          countryCode: m.countryCode,
+          countryName: m.countryName,
+          flag: m.flag,
+          lang: m.lang,
+          categories: {
+            travel: (Array.isArray(m.categories?.travel) ? m.categories.travel : []).slice(0, 4),
+            food: (Array.isArray(m.categories?.food) ? m.categories.food : []).slice(0, 4),
+            stay: (Array.isArray(m.categories?.stay) ? m.categories.stay : []).slice(0, 4)
+          }
+        })),
+        wikiTrends: (Array.isArray(intel.searchDemand.wikiTrends) ? intel.searchDemand.wikiTrends : []).slice(0, 10),
+        basis: String(intel.searchDemand.basis || '')
+      }
+    : null;
+
+  return {
+    generatedAt: intel.generatedAt,
+    taiwanTime: intel.taiwanTime,
+    taiwanHour: intel.taiwanHour,
+    activeSlot: intel.activeSlot,
+    taipeiWeather: intel.taipeiWeather || null,
+    flights: slimFlights,
+    searchDemand: slimSearchDemand,
+    nowAndNext: intel.nowAndNext || { happeningNow: [], nextSteps: [] },
+    northernHub: intel.northernHub || null,
+    stayZones: (Array.isArray(intel.stayZones) ? intel.stayZones : []).slice(0, 12),
+    foodHotspots: (Array.isArray(intel.foodHotspots) ? intel.foodHotspots : []).slice(0, 12)
+  };
+}
+
 function buildSlimSnapshotPayload(rawPayload) {
   const basePosts = (Array.isArray(rawPayload.posts) ? rawPayload.posts : [])
     .slice(0, MAX_POSTS_TARGET)
     .map(slimPost);
 
   const baseSpots = (Array.isArray(rawPayload.spots) ? rawPayload.spots : []).map(slimSpot);
+  const slimmedIntel = slimIntel(rawPayload.intel);
+
+  const countCategories = (list) => {
+    const counts = { scenic: 0, food: 0, stay: 0, transit: 0, general: 0 };
+    for (const p of list) {
+      const k = counts[p.category] !== undefined ? p.category : 'general';
+      counts[k] += 1;
+    }
+    return counts;
+  };
 
   const assemble = (postsSubset) => ({
     success: true,
@@ -148,19 +209,21 @@ function buildSlimSnapshotPayload(rawPayload) {
     summary: {
       ...rawPayload.summary,
       totalPosts: postsSubset.length,
-      preTranslatedPosts: postsSubset.filter((p) => Boolean(p.translatedText)).length
+      preTranslatedPosts: postsSubset.filter((p) => Boolean(p.translatedText)).length,
+      categoryCounts: countCategories(postsSubset)
     },
     langBreakdown: rawPayload.langBreakdown,
     inboundBenchmark: rawPayload.inboundBenchmark,
     spots: baseSpots,
     flowCorridors: rawPayload.flowCorridors,
-    posts: postsSubset
+    posts: postsSubset,
+    ...(slimmedIntel ? { intel: slimmedIntel } : {})
   });
 
-  // 動態體積控管：若超過目標上限，逐步收斂貼文上限以維持快照輕量高速
+  // 動態體積控管：若超過目標上限，逐步收斂貼文上限以維持快照輕量高速 (~220–320 KB)
   let candidatePosts = basePosts;
   let jsonStr = JSON.stringify(assemble(candidatePosts));
-  const caps = [105, 90, 78];
+  const caps = [105, 90, 78, 66];
   for (const cap of caps) {
     if (Buffer.byteLength(jsonStr, 'utf8') <= TARGET_MAX_BYTES) break;
     if (candidatePosts.length > cap) {
@@ -233,9 +296,14 @@ async function main() {
 
   const kb = (Buffer.byteLength(jsonStr, 'utf8') / 1024).toFixed(1);
   const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1);
-  const translatedCount = (JSON.parse(jsonStr).posts || []).filter((p) => Boolean(p.translatedText)).length;
+  const parsedOut = JSON.parse(jsonStr);
+  const translatedCount = (parsedOut.posts || []).filter((p) => Boolean(p.translatedText)).length;
+  const intelFlights = parsedOut.intel?.flights;
+  const intelSummary = parsedOut.intel
+    ? `航班入境:${intelFlights?.inboundCount || 0}/出境:${intelFlights?.outboundCount || 0}、天氣:${parsedOut.intel.taipeiWeather?.tempC ?? '--'}°C、維基條目:${parsedOut.intel.searchDemand?.wikiTrends?.length || 0}、北部車站:${parsedOut.intel.northernHub?.stations?.length || 0}`
+    : '無 intel';
   console.log(
-    `[外籍動態同步] 完成！已原子寫入 data/foreign-pulse.json（${kb} KB，精選 ${postCount} 則動態，已預翻譯 ${translatedCount} 則外語貼文，耗時 ${elapsedSec} 秒）。`
+    `[外籍動態同步] 完成！已原子寫入 data/foreign-pulse.json（${kb} KB，精選 ${postCount} 則純化旅遊動態，已預翻譯 ${translatedCount} 則外語貼文，${intelSummary}，耗時 ${elapsedSec} 秒）。`
   );
 }
 

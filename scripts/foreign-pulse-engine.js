@@ -14,6 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const foreignPulseIntel = require('./foreign-pulse-intel.js');
 
 // ============================================================================
 // 一、外部注入設定與通用安全工具 (SSRF 防護、有界快取、安全 HTTP 抓取)
@@ -94,6 +95,13 @@ function configure(opts = {}) {
   if (typeof opts.snapshotFilePath === 'string' && opts.snapshotFilePath.trim()) {
     runtimeConfig.snapshotFilePath = opts.snapshotFilePath.trim();
   }
+  foreignPulseIntel.configure({
+    isDisallowedRedirectHost: runtimeConfig.isDisallowedRedirectHost,
+    setBoundedMap: runtimeConfig.setBoundedMap,
+    snapshotFilePath: runtimeConfig.snapshotFilePath,
+    translateTexts,
+    getFeedContext: () => getOrRefreshFeed(false)
+  });
 }
 
 function isHostBlocked(hostname) {
@@ -272,6 +280,17 @@ function truncateText(text, maxLen = 420) {
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function withTimeout(promise, ms, fallbackValue = null) {
+  let timer = null;
+  const timeoutPromise = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(fallbackValue), ms);
+    if (timer && typeof timer.unref === 'function') timer.unref();
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
 }
 
 function haversineKm(lat1, lon1, lat2, lon2) {
@@ -1518,6 +1537,83 @@ const TRAVEL_CONTEXT_RE = /(travel|trip|visit|visiting|visited|arrived|landing|f
 const NOISE_SPAM_RE = /(crypto\s*airdrop|buy\s+followers|onlyfans\.com|casino\s+bonus|forex\s+signal|t\.me\/.*invest|whatsapp\s*\+\d{8,}|porn|nsfw|xxx|escort)/i;
 const POLITICS_HEAVY_RE = /(senate|congress|pentagon|missile|warship|pla\s+navy|invasion|sanctions|tariffs|geopolitic|diplomatic\s+cable|election\s+poll|parliament\s+vote|weapon\s+sales|arms\s+sale|中共|軍演|飛彈|制裁|大選民調|立法院衝突|關稅戰)/i;
 
+// 強效非旅遊噪音黑名單（100% 攔截政治、選舉、政黨、軍事、財經晶片股匯、地震機器人）
+const NON_TRAVEL_NOISE_RE = /(\belection\b|\belections\b|\bmayor\b|\bmayoral\b|\breferendum\b|\bkmt\b|\bdpp\b|\btpp\b|\bkuomintang\b|\blegislature\b|\blegislative\s+yuan\b|\bipac\b|\bccp\b|\bpla\b|\bprc\b|\btariff\b|\btariffs\b|\bsemiconductor\b|\bsemiconductors\b|\btsmc\b|\bchipmaker\b|\bwafer\b|\bstock\s+market\b|\bstocks\b|\bnasdaq\b|\bcrypto\b|\bbitcoin\b|\bethereum\b|\bcambot\b|\bearthquake\b|\bearthquakes\b|\bquake\b|\bseismic\b|\baftershock\b|\bmagnitude\s+\d|\bmissile\b|\bwarship\b|\binvasion\b|\bblockade\b|\bsanction\b|\bsanctions\b|\bgeopolitic|\bdiplomat|\bembassy\b|\bsenate\b|\bcongress\b|\bparliament\b|\bcross-strait\b|\breunification\b|\bmilitary\s+drill|\bairspace\s+incursion|\bdefense\s+budget|\barms\s+sale|\bweapons?\b|\btrade\s+war\b|\bpresident\s+lai\b|\bpresident\s+trump\b|\bxi\s+jinping\b|\bcentral\s+bank\b|#taiwanhistory|dl\.lib\.ntu\.edu\.tw|國立台灣大學圖書館藏書|選舉|大選|縣市長|市長參選|市長選|公投|國民黨|民進黨|民眾黨|時代力量|立法院|立委|國會改革|行政院|總統府|軍演|共機|共艦|飛彈|導彈|軍售|國防預算|外交|邦交|斷交|政治|政壇|政黨|罷免|民調|中共|國台辦|兩岸統一|台獨|關稅|貿易戰|制裁|半導體|台積電|台股|股市|股價|漲停|跌停|法說會|財報|升息|地震速報|地震報告|有感地震|震央|餘震|震度\d|選挙|総統選|軍事演習|半導体|地震速報|선거|총통|반도체|지진)/i;
+
+// 機器人與歷史典藏帳號過濾（攔截監視器截圖機器人、地震通報機器人、新聞自動推播機器人、歷史老照片自動發文帳號）
+const BOT_AUTHOR_RE = /(cambot|quakebot|newsbot|alertsbot|earthquakebot|eqbot|weatherbot|stockbot|cryptobot|rssbot|feedbot|autoblog|taiwaninmchrome|taiwan\s+in\s+monochrome|_bot\b|\.bot\b|\bbot\d+$)/i;
+
+// 正向旅遊訊號檢查（貼文必須具備真實旅遊、美食、住宿、交通、景點或實拍語境）
+const POSITIVE_TRAVEL_RE = /(\btravel\b|\btravelling\b|\btraveling\b|\btrip\b|\bvisit\b|\bvisiting\b|\bvisited\b|\bfood\b|\bfoodie\b|\beat\b|\beating\b|\bate\b|\bbreakfast\b|\blunch\b|\bdinner\b|\bbrunch\b|\bramen\b|\bnoodle\b|\bnoodles\b|\bdumpling\b|\bdumplings\b|\bxiaolongbao\b|\bxlb\b|\bdin\s+tai\s+fung\b|\bboba\b|\bbubble\s+tea\b|\bmilk\s+tea\b|\btea\b|\boolong\b|\bnight\s+market\b|\bstreet\s+food\b|\bhotel\b|\bhotels\b|\bhostel\b|\bstay\b|\bstaying\b|\bairbnb\b|\bcheck-?in\b|\bresort\b|\bmrt\b|\bmetro\b|\btrain\b|\bhsr\b|\bthsr\b|\bairport\b|\bflight\b|\bfly\b|\bflying\b|\blanding\b|\bsightseeing\b|\btemple\b|\bstreet\b|\bold\s+street\b|\balley\b|\bcafe\b|\bcafé\b|\bcoffee\b|\bbakery\b|\bsnack\b|\bsnacks\b|\bdessert\b|\bmango\s+ice\b|\bshaved\s+ice\b|\bphoto\b|\bphotos\b|\bphotography\b|\bview\b|\bviews\b|\bsunset\b|\bsunrise\b|\bhike\b|\bhiking\b|\btrail\b|\bmountain\b|\bbeach\b|\bhot\s+spring\b|\bonsen\b|\bmuseum\b|\bpark\b|\bgarden\b|\bwharf\b|\bharbor\b|\bstation\b|\bbus\b|\bitinerary\b|\bbackpack|\bvacation\b|\bholiday\b|\btour\b|\btourist\b|\btourism\b|\bguide\b|\byummy\b|\bdelicious\b|\btasty\b|\brestaurant\b|\bshopping\b|\bsouvenir\b|\bpineapple\s+cake\b|\bbeef\s+noodle|\bstinky\s+tofu\b|\bpepper\s+bun\b|\boyster\b|\bdim\s+sum\b|\blu\s*rou\s*fan\b|\bgua\s+bao\b|\btaiwanese\s+food\b|旅行|観光|旅記|グルメ|ホテル|宿泊|宿|夜市|小籠包|牛肉麺|牛肉麵|魯肉飯|滷肉飯|ルーローハン|タピオカ|かき氷|マンゴー|朝ごはん|朝食|豆漿|カフェ|喫茶|烏龍茶|美食|小吃|美味しい|おいしい|食べ歩き|お土産|パイナップルケーキ|温泉|溫泉|泡湯|自由行|景點|旅遊|觀光|老街|步道|夕陽|夜景|飯店|旅館|民宿|住宿|捷運|高鐵|台鐵|機捷|機場|伴手禮|咖啡|甜點|早餐|珍奶|珍珠奶茶|臭豆腐|胡椒餅|雞排|蚵仔煎|여행|맛집|호텔|숙소|야시장|먹방|음식|카페|커피|밀크티|버블티|우육면|샤오롱바오|망고빙수|온천|관광|일정|공항|비행기|지하철|เที่ยว|ท่องเที่ยว|ของกิน|อาหาร|โรงแรม|ที่พัก|ตลาดกลางคืน|ชานมไข่มุก|คาเฟ่|วัด|ออนเซ็น|du\s*lịch|ẩm\s*thực|món\s*ăn|ăn\s*uống|khách\s*sạn|chợ\s*đêm|trà\s*sữa|cà\s*phê|tham\s*quan|wisata|kuliner|liburan|makanan|voyage|gastronomie|hôtel|marché\s+de\s+nuit|reise|urlaub|essen|nachtmarkt|viaje|comida|turismo|mercado\s+nocturno)/i;
+
+// 五大旅遊主題自動分類規則 (scenic / food / stay / transit / general)
+const CATEGORY_FOOD_RE = /(\bfood\b|\bfoodie\b|\beat\b|\beating\b|\bbreakfast\b|\blunch\b|\bdinner\b|\bbrunch\b|\bramen\b|\bnoodle|\bdumpling|\bxiaolongbao\b|\bdin\s+tai\s+fung\b|\bboba\b|\bbubble\s+tea\b|\bmilk\s+tea\b|\bnight\s+market\b|\bstreet\s+food\b|\bcafe\b|\bcafé\b|\bcoffee\b|\bbakery\b|\bsnack|\bdessert\b|\bmango\s+ice\b|\bshaved\s+ice\b|\brestaurant\b|\byummy\b|\bdelicious\b|\btasty\b|\bbeef\s+noodle|\bstinky\s+tofu\b|\bpepper\s+bun\b|\boyster\b|\blu\s*rou\s*fan\b|\bgua\s+bao\b|\bsoy\s+milk\b|グルメ|夜市|美食|小吃|小籠包|牛肉麺|牛肉麵|魯肉飯|滷肉飯|ルーローハン|タピオカ|かき氷|マンゴー|朝ごはん|朝食|豆漿|カフェ|美味しい|食べ歩き|珍奶|臭豆腐|胡椒餅|雞排|蚵仔煎|熱炒|鹹酥雞|牛肉湯|咖啡|甜點|맛집|야시장|먹방|음식|우육면|샤오롱바오|망고빙수|밀크티|ของกิน|อาหาร|ตลาดกลางคืน|ชานมไข่มุก|ẩm\s*thực|món\s*ăn|chợ\s*đêm|trà\s*sữa|kuliner|makanan)/i;
+
+const CATEGORY_STAY_RE = /(\bhotel\b|\bhotels\b|\bhostel\b|\bstay\b|\bstaying\b|\bwhere\s+to\s+stay\b|\bairbnb\b|\bcheck-?in\b|\bresort\b|\baccommodation\b|\bguesthouse\b|\bb&b\b|\blodging\b|\broom\s+tour\b|ホテル|チェックイン|宿泊|旅館|飯店|民宿|住宿|訂房|青旅|商旅|湯屋|泡湯住宿|호텔|체크인|숙소|게스트하우스|โรงแรม|ที่พัก|khách\s*sạn|lưu\s*trú|nhà\s*nghỉ|penginapan)/i;
+
+const CATEGORY_TRANSIT_RE = /(\bmrt\b|\bmetro\b|\bsubway\b|\btrain\b|\bhsr\b|\bthsr\b|\bhigh\s+speed\s+rail\b|\bairport\b|\bflight\b|\bflying\b|\blanding\b|\bboarding\b|\bstation\b|\brailway\b|\bexpress\s+train\b|\beasycard\b|\byoubike\b|\bferry\b|\bshinkansen\b|\btransit\b|\blayover\b|捷運|高鐵|台鐵|火車|機捷|機場捷運|桃園機場|松山機場|車站|轉乘|公車|客運|悠遊卡|航班|班機|空港|電車|新幹線|駅|프라이트|공항|지하철|기차|고속철|สนามบิน|รถไฟฟ้า|รถไฟ|sân\s*bay|tàu\s*điện)/i;
+
+const CATEGORY_SCENIC_RE = /(\bsightseeing\b|\btemple\b|\bold\s+street\b|\bsunset\b|\bsunrise\b|\bhike\b|\bhiking\b|\btrail\b|\bmountain\b|\bbeach\b|\bhot\s+spring\b|\bonsen\b|\bmuseum\b|\bnational\s+park\b|\bgeopark\b|\bwaterfall\b|\blantern\b|\bwharf\b|\bobservatory\b|\bviewpoint\b|\bscenery\b|\blandscape\b|\bgondola\b|景點|山城|老街|寺廟|古蹟|步道|登山|夕陽|夜景|日出|國家公園|博物館|美術館|溫泉|海灘|瀑布|天燈|纜車|海岸|地質公園|展望台|観光|景色|夕日|名勝|지우펀|스펀|단수이|예류|온천|풍경|전망대|วัด|น้ำตก|ภูเขา|ทะเล|tham\s*quan|chùa|phong\s*cảnh)/i;
+
+const FOOD_SPOT_IDS = new Set([
+  'shilin-night-market',
+  'raohe-night-market',
+  'ningxia-night-market',
+  'yongkang-street',
+  'keelung-miaokou',
+  'luodong-night-market',
+  'fengjia-night-market',
+  'chiayi-wenhua',
+  'shennong-guohua',
+  'liuhe-night-market',
+  'miyahara'
+]);
+
+const TRANSIT_SPOT_IDS = new Set(['taoyuan-airport', 'duoliang-station']);
+
+function classifyPostCategory(post) {
+  const text = `${post.title || ''} ${post.text || ''}`;
+  const channel = String(post.channel || '').toLowerCase();
+  const spots = Array.isArray(post.spots) ? post.spots : [];
+
+  let foodScore = 0;
+  let stayScore = 0;
+  let transitScore = 0;
+  let scenicScore = 0;
+
+  if (/_food|gourmet|nightmarket|twfood|tpefood/.test(channel)) foodScore += 4;
+  if (/_stay/.test(channel)) stayScore += 5;
+  if (/_mrt/.test(channel)) transitScore += 4;
+
+  const countMatches = (re) => {
+    const g = new RegExp(re.source, 'gi');
+    const m = text.match(g);
+    return m ? Math.min(5, m.length) : 0;
+  };
+
+  foodScore += countMatches(CATEGORY_FOOD_RE) * 2.2;
+  stayScore += countMatches(CATEGORY_STAY_RE) * 2.6;
+  transitScore += countMatches(CATEGORY_TRANSIT_RE) * 2.2;
+  scenicScore += countMatches(CATEGORY_SCENIC_RE) * 2.0;
+
+  if (spots.some((id) => FOOD_SPOT_IDS.has(id))) foodScore += 2.2;
+  if (spots.some((id) => TRANSIT_SPOT_IDS.has(id))) transitScore += 2.2;
+  if (spots.length > 0) scenicScore += 1.6;
+  if (post.source === 'flickr' && foodScore === 0 && stayScore === 0 && transitScore === 0) {
+    scenicScore += 2.0;
+  }
+
+  const ranked = [
+    { cat: 'stay', score: stayScore },
+    { cat: 'food', score: foodScore },
+    { cat: 'transit', score: transitScore },
+    { cat: 'scenic', score: scenicScore }
+  ].sort((a, b) => b.score - a.score);
+
+  if (ranked[0].score >= 1.5) return ranked[0].cat;
+  return 'general';
+}
+
 // 10 大來台客源國統計基準（來源透明標示為交通部觀光署統計基準，非社群估算）
 const INBOUND_BENCHMARK = {
   source: '交通部觀光署來台旅客統計基準 (MOTC Tourism Administration Benchmark)',
@@ -1675,35 +1771,46 @@ function inferRegionFromPost(matchedSpots, text) {
   return 'north';
 }
 
+function isBotAuthor(author) {
+  if (!author || typeof author !== 'object') return false;
+  const check = `${author.handle || ''} ${author.name || ''}`.trim();
+  if (!check) return false;
+  return BOT_AUTHOR_RE.test(check);
+}
+
 function scorePostRelevance(post, nowMs) {
   const text = `${post.title || ''} ${post.text || ''}`;
+  // 1. 垃圾廣告、機器人帳號、政治選舉/軍事/財經晶片/地震噪音 100% 直接封殺
   if (NOISE_SPAM_RE.test(text)) return -999;
+  if (isBotAuthor(post.author)) return -999;
+  if (NON_TRAVEL_NOISE_RE.test(text) || POLITICS_HEAVY_RE.test(text)) return -999;
 
-  const isHeavyPolitics = POLITICS_HEAVY_RE.test(text);
-  const hasTravelCue = TRAVEL_CONTEXT_RE.test(text);
+  const hasPositiveTravel = POSITIVE_TRAVEL_RE.test(text);
+  const hasTravelCue = hasPositiveTravel || TRAVEL_CONTEXT_RE.test(text);
   const hasPhoto = Array.isArray(post.images) && post.images.length > 0;
   const spotCount = Array.isArray(post.spots) ? post.spots.length : 0;
 
-  // 純政治口水且無旅遊語境、無景點、無實拍圖者濾除
-  if (isHeavyPolitics && !hasTravelCue && spotCount === 0 && !hasPhoto) {
-    return -500;
+  // 2. 嚴格旅遊純化：Bluesky / Mastodon / YouTube / 新聞討論來源必須命中正向旅遊訊號或台灣具體景點
+  const strictSources = post.source === 'bluesky' || post.source === 'mastodon' || post.source === 'youtube' || post.source === 'gnews' || post.source === 'reddit_index';
+  if (strictSources && !hasPositiveTravel && spotCount === 0) {
+    return -600;
   }
 
   const ts = new Date(post.createdAt || 0).getTime();
   const ageHours = Number.isFinite(ts) && ts > 0 ? Math.max(0, (nowMs - ts) / 3600000) : 72;
-  const recencyScore = Math.max(0, 32 - Math.min(ageHours, 168) * 0.22);
+  const recencyScore = Math.max(0, 34 - Math.min(ageHours, 168) * 0.22);
 
   let score = recencyScore;
   if (post.isForeign) score += 16;
   if (hasPhoto) score += 18;
   if (spotCount > 0) score += Math.min(24, spotCount * 14);
-  if (hasTravelCue) score += 12;
+  if (hasTravelCue) score += 14;
+  if (post.source === 'youtube') score += 16;
   if (post.author && post.author.trackable) score += 8;
 
   const eng = (post.metrics?.likes || 0) + (post.metrics?.reposts || 0) * 2 + (post.metrics?.replies || 0);
   score += Math.min(14, Math.log1p(Math.max(0, eng)) * 3.5);
 
-  if (isHeavyPolitics) score -= 28;
   if (post.source === 'gnews') score -= 4;
   return Math.round(score * 10) / 10;
 }
@@ -1864,8 +1971,12 @@ const MASTODON_FEEDS = [
   { key: 'mstdn_social_taipei', instance: 'mastodon.social', tag: 'taipei', limit: 15, hintLang: 'en' },
   { key: 'mstdn_social_taiwantravel', instance: 'mastodon.social', tag: 'taiwantravel', limit: 15, hintLang: 'en' },
   { key: 'mstdn_social_jiufen', instance: 'mastodon.social', tag: 'jiufen', limit: 10, hintLang: 'en' },
+  { key: 'mstdn_social_twfood', instance: 'mastodon.social', tag: 'taiwanfood', limit: 15, hintLang: 'en' },
+  { key: 'mstdn_social_tpefood', instance: 'mastodon.social', tag: 'taipeifood', limit: 15, hintLang: 'en' },
   { key: 'fedibird_twtravel', instance: 'fedibird.com', tag: '台湾旅行', limit: 18, hintLang: 'ja' },
+  { key: 'fedibird_twgourmet', instance: 'fedibird.com', tag: '台湾グルメ', limit: 15, hintLang: 'ja' },
   { key: 'mstdn_jp_tw', instance: 'mstdn.jp', tag: '台湾', limit: 15, hintLang: 'ja' },
+  { key: 'mstdn_jp_tpetravel', instance: 'mstdn.jp', tag: '台北旅行', limit: 15, hintLang: 'ja' },
   { key: 'mstdn_online_tw', instance: 'mastodon.online', tag: 'taiwan', limit: 15, hintLang: 'en' },
   { key: 'planet_moe_tw', instance: 'planet.moe', tag: '대만', limit: 12, hintLang: 'ko' }
 ];
@@ -1977,6 +2088,9 @@ async function fetchMastodonSources() {
 const FLICKR_FEEDS = [
   { key: 'flickr_tw_travel', query: 'tags=taiwan,travel&tagmode=all' },
   { key: 'flickr_tpe_travel', query: 'tags=taipei,travel&tagmode=all' },
+  { key: 'flickr_tpe_food', query: 'tags=taipei,food&tagmode=all' },
+  { key: 'flickr_tw_nightmarket', query: 'tags=taiwan,nightmarket&tagmode=all' },
+  { key: 'flickr_tpe_mrt', query: 'tags=taipei,mrt&tagmode=all' },
   { key: 'flickr_jiufen', query: 'tags=jiufen' },
   { key: 'flickr_tainan', query: 'tags=tainan' },
   { key: 'flickr_kaohsiung', query: 'tags=kaohsiung' }
@@ -2101,10 +2215,20 @@ async function fetchFlickrSources() {
 
 const GNEWS_FEEDS = [
   { key: 'gnews_en', lang: 'en', sourceType: 'gnews', query: 'Taiwan travel OR Taipei night market OR Jiufen', hl: 'en-US', gl: 'US', ceid: 'US:en' },
+  { key: 'gnews_en_food', lang: 'en', sourceType: 'gnews', query: '"Taipei street food" OR "Taiwan night market" food OR "Din Tai Fung" Taipei', hl: 'en-US', gl: 'US', ceid: 'US:en' },
+  { key: 'gnews_en_stay', lang: 'en', sourceType: 'gnews', query: 'best hotels Taipei OR "where to stay in Taipei" Taiwan', hl: 'en-US', gl: 'US', ceid: 'US:en' },
   { key: 'gnews_ja', lang: 'ja', sourceType: 'gnews', query: '台湾旅行 OR 台北 観光 OR 九份', hl: 'ja', gl: 'JP', ceid: 'JP:ja' },
+  { key: 'gnews_ja_food', lang: 'ja', sourceType: 'gnews', query: '台湾 グルメ OR 台北 夜市 OR 台北 小籠包', hl: 'ja', gl: 'JP', ceid: 'JP:ja' },
+  { key: 'gnews_ja_stay', lang: 'ja', sourceType: 'gnews', query: '台北 ホテル おすすめ OR 台湾 宿泊', hl: 'ja', gl: 'JP', ceid: 'JP:ja' },
   { key: 'gnews_ko', lang: 'ko', sourceType: 'gnews', query: '대만 여행 OR 타이베이 맛집 OR 지우펀', hl: 'ko', gl: 'KR', ceid: 'KR:ko' },
+  { key: 'gnews_ko_food', lang: 'ko', sourceType: 'gnews', query: '타이베이 맛집 OR 대만 야시장 음식', hl: 'ko', gl: 'KR', ceid: 'KR:ko' },
+  { key: 'gnews_ko_stay', lang: 'ko', sourceType: 'gnews', query: '타이베이 호텔 추천 OR 시먼딩 숙소', hl: 'ko', gl: 'KR', ceid: 'KR:ko' },
   { key: 'gnews_th', lang: 'th', sourceType: 'gnews', query: 'เที่ยวไต้หวัน OR ไทเป OR จิ่วเฟิ่น', hl: 'th', gl: 'TH', ceid: 'TH:th' },
+  { key: 'gnews_th_food', lang: 'th', sourceType: 'gnews', query: 'ของกิน ไทเป OR ตลาดกลางคืน ไต้หวัน', hl: 'th', gl: 'TH', ceid: 'TH:th' },
+  { key: 'gnews_th_stay', lang: 'th', sourceType: 'gnews', query: 'โรงแรม ไทเป OR ที่พัก ซีเหมินติง', hl: 'th', gl: 'TH', ceid: 'TH:th' },
   { key: 'gnews_vi', lang: 'vi', sourceType: 'gnews', query: 'du lịch Đài Loan OR Đài Bắc', hl: 'vi', gl: 'VN', ceid: 'VN:vi' },
+  { key: 'gnews_vi_food', lang: 'vi', sourceType: 'gnews', query: 'ẩm thực Đài Bắc OR chợ đêm Đài Loan', hl: 'vi', gl: 'VN', ceid: 'VN:vi' },
+  { key: 'gnews_vi_stay', lang: 'vi', sourceType: 'gnews', query: 'khách sạn Đài Bắc OR lưu trú Đài Loan', hl: 'vi', gl: 'VN', ceid: 'VN:vi' },
   { key: 'gnews_id', lang: 'id', sourceType: 'gnews', query: 'wisata Taiwan OR liburan Taipei', hl: 'id', gl: 'ID', ceid: 'ID:id' },
   { key: 'gnews_fr', lang: 'fr', sourceType: 'gnews', query: 'voyage Taiwan OR Taipei tourisme', hl: 'fr', gl: 'FR', ceid: 'FR:fr' },
   { key: 'gnews_de', lang: 'de', sourceType: 'gnews', query: 'Taiwan Reise OR Taipeh Urlaub', hl: 'de', gl: 'DE', ceid: 'DE:de' },
@@ -2256,6 +2380,144 @@ async function fetchGoogleNewsAndRedditSources() {
   ];
 }
 
+// ---------- YouTube 國際旅台美食旅遊創作者 RSS ----------
+
+const YOUTUBE_CHANNELS = [
+  { key: 'yt_chopstick', name: 'Chopstick Travel', channelId: 'UCp2dhjQXkhY1O40lj15JQzw', hintLang: 'en' },
+  { key: 'yt_kusdream', name: "Ku's dream 酷的夢", channelId: 'UCV1OpUwWJCMiv6gJCRR6yAg', hintLang: 'fr' },
+  { key: 'yt_strictlydumpling', name: 'Strictly Dumpling', channelId: 'UCXOKEdfOFxsHO_-Su3K8SHg', hintLang: 'en' },
+  { key: 'yt_markwiens', name: 'Mark Wiens', channelId: 'UCyEd6QBSgat5kkC6svyjudA', hintLang: 'en' },
+  { key: 'yt_sanyuan', name: '三原JAPAN', channelId: 'UCCBq7s8VOCyek275uvq5lYQ', hintLang: 'ja' },
+  { key: 'yt_iku', name: 'Iku老師', channelId: 'UCi6Ki2oniUnaI1pne31TFoQ', hintLang: 'ja' }
+];
+
+const YOUTUBE_TAIWAN_FILTER_RE = /(\btaiwan\b|\btaiwanese\b|\btaipei\b|\btainan\b|\btaichung\b|\bkaohsiung\b|\bjiufen\b|\bximending\b|\bximen\b|\bhualien\b|\bkenting\b|\balishan\b|\bkeelung\b|\byilan\b|\btamsui\b|\bbeitou\b|\bshilin\b|\braohe\b|\bningxia\b|\byongkang\b|\bpingxi\b|\bshifen\b|\bsun\s+moon\s+lake\b|\btaroko\b|\bdin\s+tai\s+fung\b|\bxiaolongbao\b|\bbeef\s+noodle|\blu\s*rou\s*fan\b|\bstinky\s+tofu\b|\bpepper\s+bun\b|\boyster\s+omelette\b|\bpineapple\s+cake\b|\bgua\s+bao\b|台灣|臺灣|台北|臺北|新北|台南|臺南|台中|臺中|高雄|九份|西門町|士林|饒河|寧夏|永康|基隆|花蓮|台東|臺東|宜蘭|礁溪|墾丁|屏東|桃園|新竹|苗栗|嘉義|阿里山|日月潭|澎湖|金門|馬祖|淡水|北投|夜市|小籠包|牛肉麵|牛肉麺|滷肉飯|魯肉飯|臭豆腐|胡椒餅|蚵仔煎|珍奶|珍珠奶茶|芒果冰|鹹酥雞|雞排|豆漿|熱炒|台菜|台灣美食|台湾グルメ|台湾旅行|타이베이|대만|ไต้หวัน|ไทเป)/i;
+
+function parseYouTubeAtomEntries(xml, maxEntries = 10) {
+  const items = [];
+  const entryRe = /<entry\b[^>]*>([\s\S]*?)<\/entry>/gi;
+  let m;
+  while ((m = entryRe.exec(xml)) !== null && items.length < maxEntries) {
+    const block = m[1];
+    const videoId = extractXmlTag(block, 'yt:videoId').trim();
+    const title = extractXmlTag(block, 'title').trim();
+    const published = extractXmlTag(block, 'published').trim() || extractXmlTag(block, 'updated').trim();
+    const description = extractXmlTag(block, 'media:description').trim();
+    const linkMatch = block.match(/<link\b[^>]*rel=["']alternate["'][^>]*href=["']([^"']+)["']/i) ||
+      block.match(/<link\b[^>]*href=["']([^"']+)["']/i);
+    const link = linkMatch ? decodeHtmlEntities(linkMatch[1]) : (videoId ? `https://www.youtube.com/watch?v=${videoId}` : '');
+    if (!videoId || !title) continue;
+    const parsedDate = published ? new Date(published) : new Date();
+    const createdAt = Number.isNaN(parsedDate.getTime()) ? new Date().toISOString() : parsedDate.toISOString();
+    items.push({
+      videoId,
+      title,
+      description,
+      link,
+      createdAt
+    });
+  }
+  return items;
+}
+
+async function fetchYouTubeSources() {
+  const results = await Promise.allSettled(
+    YOUTUBE_CHANNELS.map(async (ch) => {
+      const url = `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(ch.channelId)}`;
+      const res = await safeFetch(url, {
+        timeoutMs: 7500,
+        headers: { Accept: 'application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8' }
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const xml = res.text();
+      const entries = parseYouTubeAtomEntries(xml, 12);
+      const posts = [];
+
+      for (const item of entries) {
+        const descSnippet = truncateText(stripHtmlToText(item.description || '').replace(/https?:\/\/\S+/gi, '').trim(), 220);
+        const combined = `${item.title} ${descSnippet}`;
+        const matchedSpots = matchTaiwanSpots(combined);
+
+        // 嚴格篩選：標題或描述必須含台灣地點或台灣代表美食（或命中台灣景點）
+        if (matchedSpots.length === 0 && !YOUTUBE_TAIWAN_FILTER_RE.test(combined)) {
+          continue;
+        }
+        if (NON_TRAVEL_NOISE_RE.test(combined) || NOISE_SPAM_RE.test(combined)) {
+          continue;
+        }
+
+        const lang = detectLanguage(item.title, ch.hintLang);
+        const langInfo = LANG_META[lang] || LANG_META.other;
+        const region = inferRegionFromPost(matchedSpots, combined);
+        const thumbUrl = `https://i.ytimg.com/vi/${encodeURIComponent(item.videoId)}/hqdefault.jpg`;
+        const displayText = descSnippet && descSnippet.length > 18
+          ? `${item.title}\n${descSnippet}`
+          : item.title;
+
+        posts.push({
+          id: `yt_${sha1Short(item.videoId)}`,
+          source: 'youtube',
+          sourceLabel: 'YouTube 旅台實拍',
+          channel: ch.key,
+          url: item.link || `https://www.youtube.com/watch?v=${encodeURIComponent(item.videoId)}`,
+          createdAt: item.createdAt,
+          lang,
+          langLabel: langInfo.label,
+          langFlag: langInfo.flag,
+          isForeign: langInfo.isForeign || ch.hintLang !== 'zh',
+          title: item.title,
+          text: truncateText(displayText, 420),
+          translatedText: '',
+          images: [
+            {
+              thumb: thumbUrl,
+              full: thumbUrl,
+              alt: truncateText(item.title, 140)
+            }
+          ],
+          spots: matchedSpots.map((s) => s.id),
+          spotNames: matchedSpots.map((s) => s.name),
+          region,
+          metrics: { likes: 0, reposts: 0, replies: 0 },
+          author: {
+            id: ch.channelId,
+            handle: ch.name,
+            name: ch.name,
+            avatar: '',
+            profileUrl: `https://www.youtube.com/channel/${encodeURIComponent(ch.channelId)}`,
+            trackable: false,
+            trackPlatform: null
+          }
+        });
+      }
+      return { ch, posts };
+    })
+  );
+
+  const allPosts = [];
+  let okCount = 0;
+  const errors = [];
+  for (let i = 0; i < results.length; i += 1) {
+    const r = results[i];
+    if (r.status === 'fulfilled') {
+      okCount += 1;
+      allPosts.push(...r.value.posts);
+    } else {
+      errors.push(`${YOUTUBE_CHANNELS[i].key}: ${r.reason?.message || '抓取失敗'}`);
+    }
+  }
+
+  return {
+    sourceKey: 'youtube',
+    ok: okCount > 0,
+    partial: okCount > 0 && okCount < YOUTUBE_CHANNELS.length,
+    endpointsOk: okCount,
+    endpointsTotal: YOUTUBE_CHANNELS.length,
+    error: errors.length > 0 ? errors.join('；') : null,
+    posts: allPosts
+  };
+}
+
 // ============================================================================
 // 六、四層即時翻譯與台灣用語後處理引擎 (translateTexts)
 // ============================================================================
@@ -2319,7 +2581,13 @@ const TAIWAN_TERM_RULES = [
   [/支持/g, '支援'],
   [/項目/g, '專案'],
   [/鏈接/g, '連結'],
-  [/軟飲/g, '無酒精飲料']
+  [/軟飲/g, '無酒精飲料'],
+  [/台湾/g, '台灣'],
+  [/観光/g, '觀光'],
+  [/牛肉麺/g, '牛肉麵'],
+  [/2泊3日/g, '3天2夜'],
+  [/3泊4日/g, '4天3夜'],
+  [/1泊2日/g, '2天1夜']
 ];
 
 function normalizeToTaiwanTerms(text, contextHint = '') {
@@ -2483,12 +2751,13 @@ async function translateTexts(rawTexts, options = {}) {
       results[i] = '';
       continue;
     }
-    if (targetLang.toLowerCase().startsWith('zh') && isAlreadyMostlyChinese(clean)) {
+    const explicitForeignSource = sourceLang !== 'auto' && !sourceLang.toLowerCase().startsWith('zh');
+    if (targetLang.toLowerCase().startsWith('zh') && !explicitForeignSource && isAlreadyMostlyChinese(clean)) {
       results[i] = normalizeToTaiwanTerms(clean, clean);
       providers.add('passthrough');
       continue;
     }
-    const cacheKey = `${targetLang}:${sha1Short(clean, 20)}`;
+    const cacheKey = `${targetLang}:${sourceLang}:${sha1Short(clean, 20)}`;
     const cached = translateCache.get(cacheKey);
     if (cached && Date.now() < cached.expireAt) {
       results[i] = cached.value;
@@ -2866,19 +3135,30 @@ async function buildForeignPulseFeed(options = {}) {
     maxPosts = 160,
     preTranslateLimit = 0,
     existingSnapshot = null,
-    mode = 'live'
+    mode = 'live',
+    includeIntel = true
   } = options;
 
   const nowMs = Date.now();
   const fallbackSnapshot = existingSnapshot || feedState.cache || loadSnapshotFromDiskSafe();
 
-  const [bskyRes, mstdnRes, flickrRes, newsPairRes] = await Promise.allSettled([
+  // 同步平行預熱外部即時情報（航班雷達 / 台北天氣 / Google Suggest / 維基五語瀏覽量），不阻塞社群抓取
+  const intelWarmPromise = includeIntel
+    ? foreignPulseIntel.warmIntelUpstreams({
+        translateTexts,
+        isDisallowedRedirectHost: isHostBlocked
+      }).catch(() => {})
+    : Promise.resolve();
+
+  const [bskyRes, mstdnRes, flickrRes, newsPairRes, ytRes] = await Promise.allSettled([
     fetchBlueskySources(),
     fetchMastodonSources(),
     fetchFlickrSources(),
-    fetchGoogleNewsAndRedditSources()
+    fetchGoogleNewsAndRedditSources(),
+    fetchYouTubeSources()
   ]);
 
+  const gnewsExpectedTotal = GNEWS_FEEDS.filter((f) => f.sourceType === 'gnews').length;
   const sourceReports = [];
   if (bskyRes.status === 'fulfilled') {
     sourceReports.push(bskyRes.value);
@@ -2901,8 +3181,14 @@ async function buildForeignPulseFeed(options = {}) {
   if (newsPairRes.status === 'fulfilled' && Array.isArray(newsPairRes.value)) {
     sourceReports.push(...newsPairRes.value);
   } else {
-    sourceReports.push({ sourceKey: 'gnews', ok: false, endpointsOk: 0, endpointsTotal: 9, error: newsPairRes.reason?.message || '抓取失敗', posts: [] });
+    sourceReports.push({ sourceKey: 'gnews', ok: false, endpointsOk: 0, endpointsTotal: gnewsExpectedTotal, error: newsPairRes.reason?.message || '抓取失敗', posts: [] });
     sourceReports.push({ sourceKey: 'reddit_index', ok: false, endpointsOk: 0, endpointsTotal: 1, error: newsPairRes.reason?.message || '抓取失敗', posts: [] });
+  }
+
+  if (ytRes.status === 'fulfilled') {
+    sourceReports.push(ytRes.value);
+  } else {
+    sourceReports.push({ sourceKey: 'youtube', ok: false, endpointsOk: 0, endpointsTotal: YOUTUBE_CHANNELS.length, error: ytRes.reason?.message || '抓取失敗', posts: [] });
   }
 
   const sources = {};
@@ -2936,10 +3222,23 @@ async function buildForeignPulseFeed(options = {}) {
     };
   }
 
-  const deduped = deduplicatePosts(mergedRawPosts, nowMs);
+  // 防呆修正異常超前時間戳，並自動標註五大主題分類 (scenic / food / stay / transit / general)
+  const normalizedRawPosts = mergedRawPosts.map((p) => {
+    const rawTs = Date.parse(p.createdAt || '');
+    const safeCreatedAt = Number.isFinite(rawTs) && rawTs > 0
+      ? new Date(Math.min(rawTs, nowMs)).toISOString()
+      : new Date(nowMs - 3600 * 1000).toISOString();
+    return {
+      ...p,
+      createdAt: safeCreatedAt,
+      category: classifyPostCategory(p)
+    };
+  });
 
-  // 多語系 × 多平台均衡精選：確保日、韓、泰、越、印、歐語與英語社群皆有充足代表，避免單一來源或語系獨佔
-  const perSourceCaps = { bluesky: 48, mastodon: 44, flickr: 26, gnews: 36, reddit_index: 10 };
+  const deduped = deduplicatePosts(normalizedRawPosts, nowMs);
+
+  // 多語系 × 多平台 × 多主題均衡精選：確保日、韓、泰、越、印、歐語、美食/住宿/交通與英語社群皆有代表
+  const perSourceCaps = { bluesky: 42, mastodon: 42, flickr: 24, youtube: 22, gnews: 34, reddit_index: 10 };
   const perSourceTaken = {};
   const selectedPosts = [];
   const selectedIds = new Set();
@@ -2955,7 +3254,7 @@ async function buildForeignPulseFeed(options = {}) {
     return true;
   };
 
-  // Pass 1：優先保障非英語外語客源（日/韓/泰/越/印/法/德/西）各至多 8 則高分動態
+  // Pass 1：優先保障非英語外語客源（日/韓/泰/越/印/法/德/西）各至多 8 則高分旅遊動態
   const reservedLangs = ['ja', 'ko', 'th', 'vi', 'id', 'fr', 'de', 'es'];
   const langTaken = {};
   for (const langCode of reservedLangs) {
@@ -2968,14 +3267,34 @@ async function buildForeignPulseFeed(options = {}) {
     }
   }
 
+  // Pass 1.5：保障美食 (food)、住宿 (stay)、交通 (transit) 三大主題皆有充足精選
+  const reservedCategories = [
+    { cat: 'food', quota: 18 },
+    { cat: 'stay', quota: 12 },
+    { cat: 'transit', quota: 10 }
+  ];
+  for (const { cat, quota } of reservedCategories) {
+    let taken = selectedPosts.filter((p) => p.category === cat).length;
+    for (const post of deduped) {
+      if (taken >= quota) break;
+      if (post.category !== cat) continue;
+      if (trySelect(post)) taken += 1;
+    }
+  }
+
   // Pass 2：依原綜合相關性排序填滿剩餘名額
   for (const post of deduped) {
     if (selectedPosts.length >= maxPosts) break;
     trySelect(post);
   }
 
-  // 最後依「近期度＋有圖＋外語＋景點命中」綜合微調呈現順序，讓多語精彩貼文均勻分布
-  selectedPosts.sort((a, b) => scorePostRelevance(b, nowMs) - scorePostRelevance(a, nowMs));
+  // 預設排序改為嚴格最新優先：依 createdAt 由新到舊排序（同秒再比相關性分數）
+  selectedPosts.sort((a, b) => {
+    const ta = Date.parse(a.createdAt || '') || 0;
+    const tb = Date.parse(b.createdAt || '') || 0;
+    if (tb !== ta) return tb - ta;
+    return (b.relevanceScore || 0) - (a.relevanceScore || 0);
+  });
 
   // 若快照既有翻譯可沿用先沿用（自動剔除舊版連黏標籤造成的雜訊譯文），減少重複外部翻譯請求
   const prevTransByUrl = new Map();
@@ -3018,8 +3337,9 @@ async function buildForeignPulseFeed(options = {}) {
     }
   }
 
-  // 語系分佈統計
+  // 語系與五大主題分佈統計
   const langCounts = {};
+  const categoryCounts = { scenic: 0, food: 0, stay: 0, transit: 0, general: 0 };
   let foreignCount = 0;
   let photoPostCount = 0;
   let trackableAuthorCount = 0;
@@ -3027,6 +3347,8 @@ async function buildForeignPulseFeed(options = {}) {
 
   for (const p of selectedPosts) {
     langCounts[p.lang] = (langCounts[p.lang] || 0) + 1;
+    const catKey = categoryCounts[p.category] !== undefined ? p.category : 'general';
+    categoryCounts[catKey] += 1;
     if (p.isForeign) foreignCount += 1;
     if (Array.isArray(p.images) && p.images.length > 0) photoPostCount += 1;
     if (p.author && p.author.trackable) {
@@ -3057,6 +3379,31 @@ async function buildForeignPulseFeed(options = {}) {
   enrichedSpots.sort((a, b) => (b.heatScore - a.heatScore) || (b.postCount - a.postCount));
   const activeSpotCount = enrichedSpots.filter((s) => s.postCount > 0).length;
 
+  // 整合即時情報（航班波段 / 台北天氣 / 搜尋趨勢 / 北部車站分時國別 / 住宿與飲食），單項超時絕不阻斷主動態
+  let intel = null;
+  if (includeIntel) {
+    const intelWaitMs = mode === 'static-snapshot' ? 25000 : 12000;
+    try {
+      await withTimeout(intelWarmPromise, intelWaitMs, null);
+      intel = await withTimeout(
+        foreignPulseIntel.buildForeignPulseIntel({
+          posts: selectedPosts,
+          spots: enrichedSpots,
+          translateTexts,
+          isDisallowedRedirectHost: isHostBlocked,
+          setBoundedMap: runtimeConfig.setBoundedMap
+        }),
+        intelWaitMs,
+        null
+      );
+    } catch (_) {
+      intel = null;
+    }
+    if (!intel && fallbackSnapshot && fallbackSnapshot.intel) {
+      intel = fallbackSnapshot.intel;
+    }
+  }
+
   const generatedAt = new Date(nowMs).toISOString();
   const payload = {
     success: anyLiveSuccess || totalPosts > 0,
@@ -3073,13 +3420,15 @@ async function buildForeignPulseFeed(options = {}) {
       trackableAuthors: trackableAuthorCount,
       totalSpots: enrichedSpots.length,
       activeSpots: activeSpotCount,
-      activeLanguages: langBreakdown.filter((l) => l.isForeign).length
+      activeLanguages: langBreakdown.filter((l) => l.isForeign).length,
+      categoryCounts
     },
     langBreakdown,
     inboundBenchmark: INBOUND_BENCHMARK,
     spots: enrichedSpots,
     flowCorridors,
-    posts: selectedPosts
+    posts: selectedPosts,
+    ...(intel ? { intel } : {})
   };
 
   if (anyLiveSuccess) {
@@ -4081,7 +4430,12 @@ const IMAGE_PROXY_EXACT_HOSTS = new Set([
   'mastodon.online',
   'fedibird.com',
   'mstdn.jp',
-  'planet.moe'
+  'planet.moe',
+  'i.ytimg.com',
+  'i1.ytimg.com',
+  'i2.ytimg.com',
+  'i3.ytimg.com',
+  'i4.ytimg.com'
 ]);
 
 const IMAGE_PROXY_SUFFIX_HOSTS = [
@@ -4093,7 +4447,8 @@ const IMAGE_PROXY_SUFFIX_HOSTS = [
   '.tiktokcdn-eu.com',
   '.muscdn.com',
   '.masto.host',
-  '.googleusercontent.com'
+  '.googleusercontent.com',
+  '.ytimg.com'
 ];
 
 function isAllowedImageProxyUrl(parsedUrl) {
@@ -4212,6 +4567,7 @@ async function handleFeedApi(req, res, parsedUrl) {
   const filterRegion = String(parsedUrl.searchParams.get('region') || 'all').trim().toLowerCase();
   const filterSpot = String(parsedUrl.searchParams.get('spot') || '').trim();
   const filterSource = String(parsedUrl.searchParams.get('source') || 'all').trim().toLowerCase();
+  const filterCategory = String(parsedUrl.searchParams.get('category') || 'all').trim().toLowerCase();
 
   try {
     const base = await getOrRefreshFeed(forceRefresh);
@@ -4229,8 +4585,16 @@ async function handleFeedApi(req, res, parsedUrl) {
     if (filterSource && filterSource !== 'all') {
       posts = posts.filter((p) => p.source === filterSource);
     }
+    if (filterCategory && filterCategory !== 'all') {
+      posts = posts.filter((p) => p.category === filterCategory);
+    }
 
-    const filtered = filterLang !== 'all' || filterRegion !== 'all' || Boolean(filterSpot) || filterSource !== 'all';
+    const filtered =
+      filterLang !== 'all' ||
+      filterRegion !== 'all' ||
+      Boolean(filterSpot) ||
+      filterSource !== 'all' ||
+      filterCategory !== 'all';
     const responseData = filtered ? { ...base, posts, filteredCount: posts.length } : base;
     return sendJson(res, 200, responseData, headOnly, 'public, max-age=120');
   } catch (err) {
@@ -4465,6 +4829,19 @@ async function handleImageProxy(req, res, parsedUrl) {
   }
 }
 
+// 預設將即時情報子引擎綁定至翻譯器與本引擎快取
+foreignPulseIntel.configure({
+  isDisallowedRedirectHost: runtimeConfig.isDisallowedRedirectHost,
+  setBoundedMap: runtimeConfig.setBoundedMap,
+  snapshotFilePath: runtimeConfig.snapshotFilePath,
+  translateTexts,
+  getFeedContext: () => getOrRefreshFeed(false)
+});
+
+async function handleIntelApi(req, res, parsedUrl) {
+  return foreignPulseIntel.handleIntelApi(req, res, parsedUrl);
+}
+
 module.exports = {
   // 設定與核心資料集
   configure,
@@ -4472,6 +4849,7 @@ module.exports = {
   WORLD_GAZETTEER,
   INBOUND_BENCHMARK,
   LANG_META,
+  foreignPulseIntel,
 
   // 核心業務邏輯函式
   buildForeignPulseFeed,
@@ -4480,12 +4858,14 @@ module.exports = {
   normalizeToTaiwanTerms,
   detectLanguage,
   matchTaiwanSpots,
+  classifyPostCategory,
   fetchSpotMedia,
   fetchGooglePlaceReviews,
   fetchSocialOembed,
 
   // HTTP Route Handlers（供 server.js 直接掛載）
   handleFeedApi,
+  handleIntelApi,
   handleAuthorApi,
   handleTranslateApi,
   handleSpotMediaApi,
