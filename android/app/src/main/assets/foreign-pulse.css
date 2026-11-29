@@ -5885,3 +5885,48 @@ html[data-theme="light"] .fp-shop-sig {
     margin-left: 0;
   }
 }
+
+/* 深夜軌道停駛休眠狀態樣式（機捷／北捷／高鐵／高捷收班提示） */
+.fp-surge-card.is-night-closed {
+  border-color: rgba(129, 140, 248, 0.36);
+  background: linear-gradient(135deg, rgba(49, 46, 129, 0.16), var(--fp-card));
+}
+.fp-night-ops-banner {
+  margin-top: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(67, 56, 202, 0.16);
+  border: 1px solid rgba(129, 140, 248, 0.4);
+  font-size: 0.77rem;
+  color: var(--text-main);
+  line-height: 1.5;
+}
+.fp-rail-closed-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.22);
+  color: #c7d2fe;
+  border: 1px solid rgba(129, 140, 248, 0.45);
+  white-space: nowrap;
+}
+.fp-station-card.is-rail-closed {
+  opacity: 0.88;
+}
+html[data-theme="light"] .fp-surge-card.is-night-closed {
+  background: linear-gradient(135deg, #eef2ff, #ffffff);
+  border-color: #a5b4fc;
+}
+html[data-theme="light"] .fp-night-ops-banner {
+  background: #eef2ff;
+  border-color: #818cf8;
+  color: #1e1b4b;
+}
+html[data-theme="light"] .fp-rail-closed-tag {
+  background: #e0e7ff;
+  color: #3730a3;
+  border-color: #a5b4fc;
+}

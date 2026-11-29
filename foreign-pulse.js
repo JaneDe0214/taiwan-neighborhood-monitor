@@ -496,6 +496,19 @@
     return getTaiwanSlotIdForHour(getTaiwanCurrentHour());
   }
 
+  // 台灣主要軌道系統真實營運時段判斷（UTC+8，確保前端即時時鐘於深夜不誤報機捷／北捷／高鐵高峰）
+  function getTaiwanTransitOps(ms = Date.now()) {
+    const tw = new Date(ms + 8 * 3600 * 1000);
+    const mins = tw.getUTCHours() * 60 + tw.getUTCMinutes();
+    const airportMrtOpen = mins >= (5 * 60 + 55) && mins <= (23 * 60 + 35);
+    const inTownCheckInOpen = mins >= (6 * 60) && mins <= (21 * 60 + 30);
+    const taipeiMrtOpen = mins >= (6 * 60) || mins <= 35;
+    const thsrOpen = mins >= (6 * 60 + 15) && mins <= (23 * 60 + 35);
+    const khhMrtOpen = mins >= (5 * 60 + 55) || mins <= 15;
+    const khhAirportCurfew = mins < (6 * 60 + 25);
+    return { mins, airportMrtOpen, inTownCheckInOpen, taipeiMrtOpen, thsrOpen, khhMrtOpen, khhAirportCurfew };
+  }
+
   function parseRelativeTimeToMs(relText) {
     const s = String(relText || '').toLowerCase();
     const now = Date.now();
@@ -2883,51 +2896,134 @@
     const topFlagsNow = flightByCountry.slice(0, 4).map((c) => c.flag);
     const defaultFlags = topFlagsNow.length > 0 ? topFlagsNow : ['🇯🇵', '🇰🇷', '🇭🇰', '🇺🇸'];
     const isPeakInSlot = ['12-15', '15-18', '18-22'].includes(currentSlotId);
+    const clientOps = getTaiwanTransitOps(Date.now());
     const airportTransitSurge = rawSurge.length >= 3
-      ? rawSurge.slice(0, 4).map((c, idx) => ({
-          id: c.hubId || c.id || `surge_${idx}`,
-          title: c.hubName || c.title || c.station || c.stationName || '機場聯外車站',
-          role: c.direction || c.role || c.subtitle || '',
-          window: c.window || c.timeWindow || c.peakWindow || currentSlotObj.label,
-          level: String(c.surgeLevel || c.level || c.heatLevel || 'medium').toLowerCase(),
-          levelLabel: c.surgeLabel || c.levelLabel || c.statusLabel || (c.surgeLevel === 'high' ? '湧入尖峰' : '穩定進站'),
-          flags: Array.isArray(c.topCountries) && c.topCountries.length > 0
-            ? c.topCountries.map((tc) => (typeof tc === 'string' ? tc : `${tc.flag || ''} ${tc.name || ''}${tc.flights ? ` (${tc.flights}班)` : ''}`.trim()))
-            : (Array.isArray(c.flags) ? c.flags : defaultFlags),
-          note: c.detail || c.note || c.description || ''
-        }))
-      : [
-          {
-            id: 'surge-tpe-mrt',
-            title: '① 桃園機場 A12／A13 機捷與客運月台',
-            role: '入境出關 45–70 分鐘後首波集中月台',
-            window: flightsIsLive ? `未來 30–90 分鐘（入境 ${flightSummary.arrivalsCount} 班推算）` : `當前時段 ${currentSlotObj.short} 基準推估`,
-            level: (flightSummary.arrivalsCount >= 12 || isPeakInSlot) ? 'high' : 'medium',
-            levelLabel: (flightSummary.arrivalsCount >= 12 || isPeakInSlot) ? '出關湧入尖峰' : '穩定進站人流',
-            flags: defaultFlags,
-            note: '下機後約 45–70 分鐘陸續抵達 A12/A13 機捷直達車與 1819 客運乘車處。'
-          },
-          {
-            id: 'surge-a1-taipei',
-            title: '② 機捷 A1 台北車站（進城首站＋預辦登機）',
-            role: '入境轉乘北捷往西門/中山 ＋ 出境預辦登機潮',
-            window: flightsIsLive ? `未來 75–135 分鐘（出境 ${flightSummary.departuresCount} 班併算）` : `當前時段 ${currentSlotObj.short} 雙向交會`,
-            level: (flightSummary.arrivalsCount + flightSummary.departuresCount >= 18 || isPeakInSlot) ? 'high' : 'medium',
-            levelLabel: '雙向轉乘樞紐高峰',
-            flags: defaultFlags,
-            note: '入境旅客出關搭直達車 35 分後抵北車，多數續轉板南線往西門町或紅線往中山／台北101。'
-          },
-          {
-            id: 'surge-a18-hsr',
-            title: '③ 高鐵桃園站 A18（入境轉乘中南部尖峰）',
-            role: '星馬港澳與環島客直轉高鐵南下台中／台南／高雄',
-            window: flightsIsLive ? '落地後 60–110 分鐘轉乘高鐵窗' : `當前時段 ${currentSlotObj.short} 轉乘流暢`,
-            level: (currentSlotId === '12-15' || currentSlotId === '15-18') ? 'medium' : 'low',
-            levelLabel: (currentSlotId === '12-15' || currentSlotId === '15-18') ? '中南部轉乘活躍' : '平穩順暢',
-            flags: ['🇭🇰', '🇸🇬', '🇲🇾', '🇺🇸'],
-            note: '機捷往南 18 分鐘即達高鐵桃園站，同時帶動青埔華泰名品城與 Xpark 過境人潮。'
+      ? rawSurge.slice(0, 4).map((c, idx) => {
+          const hubId = c.hubId || c.id || `surge_${idx}`;
+          let title = c.hubName || c.title || c.station || c.stationName || '機場聯外車站';
+          let role = c.direction || c.role || c.subtitle || '';
+          let windowTxt = c.window || c.timeWindow || c.peakWindow || currentSlotObj.label;
+          let level = String(c.surgeLevel || c.level || c.heatLevel || 'medium').toLowerCase();
+          let levelLabel = c.surgeLabel || c.levelLabel || c.statusLabel || (c.surgeLevel === 'high' ? '湧入尖峰' : '穩定進站');
+          let note = c.detail || c.note || c.description || '';
+          let isNightClosed = Boolean(c.isNightClosed);
+          // 客戶端即時鐘點保護：即使載入舊日間快照，深夜停駛時段也絕不誤報機捷／高鐵高峰
+          if (!isNightClosed && !clientOps.airportMrtOpen) {
+            if (hubId === 'a12_a13') {
+              isNightClosed = true;
+              title = '桃園機場 24H 客運（國光 1819）＆ 計程車區';
+              role = '機捷已收班（05:57 首班）';
+              level = level === 'high' ? 'medium' : level;
+              levelLabel = '🌙 機捷已收班‧客運接駁';
+              note = '🌙 桃園機捷已收班（末班 23:35／首班 05:57），深夜紅眼入境旅客全數改搭 24H 國光客運 1819、排班計程車或專車進城。';
+            } else if (hubId === 'a1_taipei') {
+              isNightClosed = true;
+              title = '台北車站（機捷 A1 已收班 ‧ 1819 東三門）';
+              role = '機捷停駛中';
+              windowTxt = '05:55 首班復駛（預辦 06:00）';
+              level = 'low';
+              levelLabel = '🌙 機捷＆預辦已收班';
+              note = '🌙 機捷 A1（23:35 收班）、北捷與市區預辦登機（21:30 打烊）皆已停止服務，深夜往返機場改至台北車站東三門搭 24H 國光 1819。';
+            } else if (hubId === 'a18_thsr') {
+              isNightClosed = true;
+              role = '高鐵＆機捷皆已收班';
+              windowTxt = '06:00 機捷／06:15 高鐵首班';
+              level = 'low';
+              levelLabel = '🌙 高鐵＆機捷已收班';
+              note = '🌙 桃園機捷與台灣高鐵桃園站目前均處夜間收班時段，預計清晨 06:15 首班高鐵發車後恢復南下轉乘。';
+            } else if (hubId === 'khh_rmq_gateways' && (!clientOps.khhMrtOpen || clientOps.khhAirportCurfew)) {
+              isNightClosed = true;
+              role = '深夜宵禁／高捷已收班';
+              windowTxt = '05:55 高捷首班／06:30 早班復航';
+              level = 'low';
+              levelLabel = '🌙 宵禁＆高捷已收班';
+            }
           }
-        ];
+          return {
+            id: hubId,
+            title,
+            role,
+            window: windowTxt,
+            level,
+            levelLabel,
+            isNightClosed,
+            flags: Array.isArray(c.topCountries) && c.topCountries.length > 0
+              ? c.topCountries.map((tc) => (typeof tc === 'string' ? tc : `${tc.flag || ''} ${tc.name || ''}${tc.flights ? ` (${tc.flights}班)` : ''}`.trim()))
+              : (Array.isArray(c.flags) ? c.flags : (isNightClosed ? [] : defaultFlags)),
+            note
+          };
+        })
+      : (!clientOps.airportMrtOpen
+        ? [
+            {
+              id: 'surge-tpe-mrt',
+              title: '① 桃園機場 24H 客運（國光 1819）＆ 計程車區',
+              role: '機捷已收班（末班 23:35／首班 05:57）',
+              window: '深夜紅眼波段',
+              level: 'low',
+              levelLabel: '🌙 機捷已收班‧客運接駁',
+              isNightClosed: true,
+              flags: defaultFlags,
+              note: '🌙 桃園機場捷運深夜已停駛，紅眼入境旅客全數改搭 24H 國光客運 1819、排班計程車或預約專車進城。'
+            },
+            {
+              id: 'surge-a1-taipei',
+              title: '② 台北車站（機捷 A1 已收班 ‧ 1819 東三門）',
+              role: '機捷與市區預辦登機皆已收班',
+              window: '05:55 首班復駛（預辦 06:00）',
+              level: 'low',
+              levelLabel: '🌙 機捷＆預辦已收班',
+              isNightClosed: true,
+              flags: [],
+              note: '🌙 機捷 A1 月台與市區預辦登機（21:30 打烊）皆已結束營運，深夜往返機場請至台北車站東三門搭 24H 國光 1819。'
+            },
+            {
+              id: 'surge-a18-hsr',
+              title: '③ 高鐵桃園站 A18（高鐵＆機捷已收班）',
+              role: '夜間無南下列車',
+              window: '06:00 機捷／06:15 高鐵首班',
+              level: 'low',
+              levelLabel: '🌙 高鐵＆機捷已收班',
+              isNightClosed: true,
+              flags: [],
+              note: '🌙 桃園機捷與台灣高鐵皆已收班，預計清晨 06:15 首班高鐵發車後才恢復中南部轉乘人流。'
+            }
+          ]
+        : [
+            {
+              id: 'surge-tpe-mrt',
+              title: '① 桃園機場 A12／A13 機捷與客運月台',
+              role: '入境出關 45–70 分鐘後首波集中月台',
+              window: flightsIsLive ? `未來 30–90 分鐘（入境 ${flightSummary.arrivalsCount} 班推算）` : `當前時段 ${currentSlotObj.short} 基準推估`,
+              level: (flightSummary.arrivalsCount >= 12 || isPeakInSlot) ? 'high' : 'medium',
+              levelLabel: (flightSummary.arrivalsCount >= 12 || isPeakInSlot) ? '出關湧入尖峰' : '穩定進站人流',
+              isNightClosed: false,
+              flags: defaultFlags,
+              note: '下機後約 45–70 分鐘陸續抵達 A12/A13 機捷直達車與 1819 客運乘車處。'
+            },
+            {
+              id: 'surge-a1-taipei',
+              title: clientOps.inTownCheckInOpen ? '② 機捷 A1 台北車站（進城首站＋預辦登機）' : '② 機捷 A1 台北車站（夜間進離城‧預辦已打烊）',
+              role: clientOps.inTownCheckInOpen ? '入境轉乘北捷往西門/中山 ＋ 出境預辦登機潮' : '預辦登機 21:30 打烊 ‧ 夜間進離城轉乘',
+              window: flightsIsLive ? `未來 75–135 分鐘（出境 ${flightSummary.departuresCount} 班併算）` : `當前時段 ${currentSlotObj.short} 雙向交會`,
+              level: (flightSummary.arrivalsCount + flightSummary.departuresCount >= 18 || isPeakInSlot) ? 'high' : 'medium',
+              levelLabel: '雙向轉乘樞紐高峰',
+              isNightClosed: false,
+              flags: defaultFlags,
+              note: '入境旅客出關搭直達車 35 分後抵北車，多數續轉板南線往西門町或紅線往中山／台北101。'
+            },
+            {
+              id: 'surge-a18-hsr',
+              title: '③ 高鐵桃園站 A18（入境轉乘中南部尖峰）',
+              role: '星馬港澳與環島客直轉高鐵南下台中／台南／高雄',
+              window: flightsIsLive ? '落地後 60–110 分鐘轉乘高鐵窗' : `當前時段 ${currentSlotObj.short} 轉乘流暢`,
+              level: (currentSlotId === '12-15' || currentSlotId === '15-18') ? 'medium' : 'low',
+              levelLabel: (currentSlotId === '12-15' || currentSlotId === '15-18') ? '中南部轉乘活躍' : '平穩順暢',
+              isNightClosed: false,
+              flags: ['🇭🇰', '🇸🇬', '🇲🇾', '🇺🇸'],
+              note: '機捷往南 18 分鐘即達高鐵桃園站，同時帶動青埔華泰名品城與 Xpark 過境人潮。'
+            }
+          ]);
 
     // 3. 北部 16 大車站 + 10 路線
     const rawNorth = src.northernHub || src.northHub || src.northern || {};
@@ -2967,9 +3063,33 @@
           if (st && st.postCount > 0) livePostBoost += Math.min(8, st.postCount * 2);
         });
       }
-      const flightBoostNum = bs && Number.isFinite(Number(bs.flightBoost ?? bs.liveFlightBoost))
+      // 依前端即時台灣時間同步判斷該車站軌道系統此刻是否已收班
+      const isApMrtSt = base.id === 'airport-t1t2' || (base.systems || []).some((sy) => /機捷/.test(sy));
+      const isHsrSt = base.id === 'taoyuan-hsr';
+      const isMrtSt = (base.systems || []).some((sy) => /北捷|捷運/.test(sy));
+      let isRailOpenNow = true;
+      let railStatusLabel = '';
+      if (base.id === 'airport-t1t2' && !clientOps.airportMrtOpen) {
+        isRailOpenNow = false;
+        railStatusLabel = '🌙 機捷已收班（05:57 首班 ‧ 24H 客運接駁中）';
+      } else if (isHsrSt && (!clientOps.thsrOpen || !clientOps.airportMrtOpen)) {
+        isRailOpenNow = false;
+        railStatusLabel = '🌙 高鐵＆機捷已收班（06:15 首班）';
+      } else if (isApMrtSt && isMrtSt && !clientOps.airportMrtOpen && !clientOps.taipeiMrtOpen) {
+        isRailOpenNow = false;
+        railStatusLabel = '🌙 機捷與北捷已收班（05:55 首班 ‧ 1819 客運營運）';
+      } else if (isMrtSt && !clientOps.taipeiMrtOpen) {
+        isRailOpenNow = false;
+        railStatusLabel = '🌙 北捷已收班（06:00 首班）';
+      }
+
+      const rawFlightBoost = bs && Number.isFinite(Number(bs.flightBoost ?? bs.liveFlightBoost))
         ? Number(bs.flightBoost ?? bs.liveFlightBoost)
         : ((base.id === 'airport-t1t2' || base.id === 'taipei-main' || base.id === 'taoyuan-hsr') && flightSummary.arrivalsCount >= 6 ? Math.min(12, Math.round(flightSummary.arrivalsCount * 0.6)) : 0);
+      const flightBoostNum = isRailOpenNow ? rawFlightBoost : 0;
+      if (!isRailOpenNow && bySlot[currentSlotId] !== undefined) {
+        bySlot[currentSlotId] = base.id === 'airport-t1t2' ? Math.min(bySlot[currentSlotId], 42) : Math.min(bySlot[currentSlotId], 28);
+      }
 
       const countrySlotScores = (bs && bs.countrySlotScores && typeof bs.countrySlotScores === 'object') ? bs.countrySlotScores : null;
       return {
@@ -2977,6 +3097,8 @@
         bySlot,
         byCountry,
         countrySlotScores,
+        isRailOpenNow,
+        railStatusLabel,
         typicalReason: (bs && bs.typicalReason) || '',
         livePostBoost,
         flightBoost: flightBoostNum,
@@ -3178,7 +3300,9 @@
     const nextBullets = nextStepsArr.length > 0
       ? nextStepsArr.map((it) => `${it.icon || '▸'} ${it.horizon ? `[${it.horizon}] ` : ''}${it.title} — ${it.detail || ''}`.trim())
       : extractObjBullets(nextObj, [
-          `剛落地班機旅客將於 45–120 分鐘內陸續湧入「機捷 A12/A13 ➔ 台北車站 A1 ➔ 西門町／中山飯店 Check-in」`,
+          !clientOps.airportMrtOpen
+            ? `🌙 機捷（23:35 收班）與北捷目前停駛中；剛落地紅眼班機旅客出關後改搭 24H 國光客運 1819、排班計程車或預約專車進城`
+            : `剛落地班機旅客將於 45–120 分鐘內陸續湧入「機捷 A12/A13 ➔ 台北車站 A1 ➔ 西門町／中山飯店 Check-in」`,
           taipeiWeather && taipeiWeather.isRainy
             ? `受降雨影響，未來數小時室內景點（台北101 觀景台、故宮、西門商場、地下街與茶屋）將吸納明顯避雨外籍客`
             : `天候穩定下，預計 ${nextSlotObj.short} 時段戶外熱區（${topStationsNext.map((x) => x.st.shortName).join('／')}）與周邊夜市餐飲同步升溫`,
@@ -3200,8 +3324,12 @@
           {
             window: '未來 0.5–2 小時',
             signal: flightsIsLive ? `✈️ 入境 ${flightSummary.arrivalsCount} 班進場（${flightSummary.topInboundLabel}）` : `✈️ 桃園／松山 ${currentSlotObj.short} 國際航班波段`,
-            prediction: '下機提領行李後湧入機捷 A12/A13 與國光 1819，陸續於 75 分鐘內抵台北車站 A1 轉板南線往西門／中山辦理入住或寄放行李。',
-            targets: ['桃園機場 A12/A13', '台北車站 A1', '西門站', '高鐵桃園 A18']
+            prediction: !clientOps.airportMrtOpen
+              ? '🌙 桃園機捷（23:35 收班）與北捷皆已停駛；紅眼班機旅客出關後全數分流至 24H 國光客運 1819、計程車與預約專車抵台北車站東三門與西門／中山飯店。'
+              : '下機提領行李後湧入機捷 A12/A13 與國光 1819，陸續於 75 分鐘內抵台北車站 A1 轉板南線往西門／中山辦理入住或寄放行李。',
+            targets: !clientOps.airportMrtOpen
+              ? ['桃園機場客運／計程車區', '台北車站（1819 東三門）', '西門町 24H 商圈']
+              : ['桃園機場 A12/A13', '台北車站 A1', '西門站', '高鐵桃園 A18']
           },
           {
             window: '未來 2–4 小時',
@@ -7341,6 +7469,7 @@
               <span class="fp-filter-row-label">🌏 篩選國家</span>
               <div class="fp-pill-strip" id="fpNorthCountryPills"></div>
             </div>
+            <div id="fpNorthNightOpsNote" class="fp-night-ops-banner" hidden></div>
           </div>
 
           <section class="fp-north-stage" aria-label="北部 16 大車站地圖與外籍出現頻率排行">
@@ -7408,26 +7537,38 @@
         mapTitle.textContent = `🗺️ 北部 16 大車站外籍頻率圖 ‧ ${activeCountryObj.flag} ${activeCountryObj.label} × ${slotTxt}`;
       }
 
+      const nightNoteEl = document.getElementById('fpNorthNightOpsNote');
+      if (nightNoteEl) {
+        const curOps = getTaiwanTransitOps(Date.now());
+        const showNightBanner = this.northSlot === 'now' && (!curOps.airportMrtOpen || !curOps.taipeiMrtOpen);
+        nightNoteEl.hidden = !showNightBanner;
+        if (showNightBanner) {
+          nightNoteEl.textContent = '🌙 台灣目前為深夜軌道停駛時段（桃園機捷 23:35 收班／高鐵 23:35 收班／台北捷運 00:35 收班，清晨 05:55–06:15 陸續發車）。此刻已停駛之軌道月台顯示休眠狀態；可點擊上方其他時段預覽日間人流。';
+        }
+      }
+
       const listEl = document.getElementById('fpNorthStationList');
       if (listEl) {
         listEl.innerHTML = scoredStations.map((item, idx) => {
           const st = item.st;
           const isSel = st.id === this.selectedStationId;
+          const showClosed = this.northSlot === 'now' && st.isRailOpenNow === false;
           return `
-            <div class="fp-station-card fp-focusable ${isSel ? 'is-selected' : ''}" tabindex="0"
+            <div class="fp-station-card fp-focusable ${isSel ? 'is-selected' : ''} ${showClosed ? 'is-rail-closed' : ''}" tabindex="0"
               data-fp-action="select-station" data-station-id="${escapeHtml(st.id)}">
               <div class="fp-station-head">
                 <div class="fp-station-title-wrap">
                   <span class="fp-rank-num ${idx < 3 ? 'is-top' : ''}">${idx + 1}</span>
                   <span class="fp-station-name">${escapeHtml(st.shortName)}</span>
                   ${st.systems.map((sy) => `<span class="fp-sys-tag ${sysTagClass(sy)}">${escapeHtml(sy)}</span>`).join('')}
-                  ${this.northSlot === 'now' && st.flightBoost > 0 ? `<span class="fp-flight-boost-tag">✈️ +${st.flightBoost}</span>` : ''}
+                  ${showClosed ? '<span class="fp-rail-closed-tag">🌙 軌道已收班</span>' : ''}
+                  ${this.northSlot === 'now' && !showClosed && st.flightBoost > 0 ? `<span class="fp-flight-boost-tag">✈️ +${st.flightBoost}</span>` : ''}
                 </div>
-                <span class="fp-heat-badge is-${item.level}">${item.score} 分 ‧ ${item.levelLabel}</span>
+                <span class="fp-heat-badge is-${showClosed ? 'cool' : item.level}">${showClosed ? '休眠' : `${item.score} 分 ‧ ${item.levelLabel}`}</span>
               </div>
-              <div class="fp-bar-track"><div class="fp-bar-fill level-${item.level}" style="width:${item.score}%;"></div></div>
+              <div class="fp-bar-track"><div class="fp-bar-fill level-${showClosed ? 'low' : item.level}" style="width:${item.score}%;"></div></div>
               <div style="display:flex;justify-content:space-between;gap:8px;font-size:0.72rem;color:var(--text-muted);">
-                <span>${escapeHtml((st.transfers && st.transfers[0]) || '')}</span>
+                <span>${escapeHtml(showClosed && st.railStatusLabel ? st.railStatusLabel : ((st.transfers && st.transfers[0]) || ''))}</span>
                 <span>${st.livePostBoost > 0 ? '📸 有最新實拍' : '點選看詳情 →'}</span>
               </div>
             </div>
@@ -7667,12 +7808,18 @@
               <div class="fp-kpi-meta">主力出境：${escapeHtml(sum.topOutboundLabel)}</div>
             </div>
             <div class="fp-kpi-card">
-              <div class="fp-kpi-label"><span>🚇 機捷 A12/A13 預測</span><span>通關 ＋45分</span></div>
-              <div class="fp-kpi-val is-green">${fl.airportTransitSurge[0]?.levelLabel || '監測中'}</div>
+              <div class="fp-kpi-label">
+                <span>${fl.airportTransitSurge[0]?.isNightClosed ? '🚌 桃園 24H 客運／專車' : '🚇 機捷 A12/A13 預測'}</span>
+                <span>${fl.airportTransitSurge[0]?.isNightClosed ? '機捷已收班' : '通關 ＋45分'}</span>
+              </div>
+              <div class="fp-kpi-val ${fl.airportTransitSurge[0]?.isNightClosed ? 'is-cyan' : 'is-green'}">${fl.airportTransitSurge[0]?.levelLabel || '監測中'}</div>
               <div class="fp-kpi-meta">${escapeHtml(fl.airportTransitSurge[0]?.window || '')}</div>
             </div>
             <div class="fp-kpi-card">
-              <div class="fp-kpi-label"><span>🏙️ 台北 A1 / 高雄 R4</span><span>進城轉乘窗</span></div>
+              <div class="fp-kpi-label">
+                <span>${fl.airportTransitSurge[1]?.isNightClosed ? '🌙 台北 A1／高鐵 A18' : '🏙️ 台北 A1 / 高雄 R4'}</span>
+                <span>${fl.airportTransitSurge[1]?.isNightClosed ? '05:55 首班' : '進城轉乘窗'}</span>
+              </div>
               <div class="fp-kpi-val is-violet">${fl.airportTransitSurge[1]?.levelLabel || '監測中'}</div>
               <div class="fp-kpi-meta">${escapeHtml(fl.airportTransitSurge[1]?.window || '')}</div>
             </div>
@@ -7712,10 +7859,10 @@
 
         <section class="fp-surge-grid is-4col" aria-label="全台機場聯外大眾運輸車站湧入預測">
           ${(fl.airportTransitSurge || []).map((s) => `
-            <article class="fp-surge-card level-${escapeHtml(s.level)}">
+            <article class="fp-surge-card level-${escapeHtml(s.level)} ${s.isNightClosed ? 'is-night-closed' : ''}">
               <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
                 <div class="fp-surge-title">${escapeHtml(s.title)}</div>
-                <span class="fp-heat-badge is-${s.level === 'high' ? 'hot' : (s.level === 'low' ? 'cool' : 'warm')}">${escapeHtml(s.levelLabel)}</span>
+                <span class="fp-heat-badge is-${s.isNightClosed ? 'cool' : (s.level === 'high' ? 'hot' : (s.level === 'low' ? 'cool' : 'warm'))}">${escapeHtml(s.levelLabel)}</span>
               </div>
               <div class="fp-surge-window">⏱️ ${escapeHtml(s.window)} ${s.role ? `‧ ${escapeHtml(s.role)}` : ''}</div>
               <div class="fp-zone-tags">
