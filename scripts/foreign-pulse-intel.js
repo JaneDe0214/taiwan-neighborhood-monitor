@@ -1488,12 +1488,16 @@ const upstreamCache = {
   weather: { data: null, expireAt: 0, inFlight: null },
   flights: { data: null, expireAt: 0, inFlight: null },
   suggest: { data: null, expireAt: 0, inFlight: null },
-  wiki: { data: null, expireAt: 0, inFlight: null }
+  wiki: { data: null, expireAt: 0, inFlight: null },
+  fx: { data: null, expireAt: 0, inFlight: null },
+  expatBriefings: { data: null, expireAt: 0, inFlight: null }
 };
 
 const WEATHER_TTL_MS = 10 * 60 * 1000;   // 氣象 10 分鐘
 const FLIGHTS_TTL_MS = 3 * 60 * 1000;    // 航班 3 分鐘
 const SEARCH_TTL_MS = 60 * 60 * 1000;    // Google Suggest & 維基 60 分鐘
+const FX_TTL_MS = 60 * 60 * 1000;        // 即時匯率 60 分鐘
+const EXPAT_TTL_MS = 30 * 60 * 1000;     // 在台外籍活動與媒體頭條 30 分鐘
 
 function mapWmoWeatherCode(code) {
   const c = Number(code);
@@ -1525,6 +1529,24 @@ function buildIndoorShiftHint(tempC, rainProb, isRainy) {
   return '天氣晴朗舒適，戶外山城（九份/淡水/象山）與夜市步行意願高';
 }
 
+const TAIWAN_WEATHER_REGIONS = [
+  { id: 'north', regionName: '北部', city: '台北', lat: 25.0478, lon: 121.5170, spotsHint: '台北101／西門町／九份／淡水' },
+  { id: 'central', regionName: '中部', city: '台中', lat: 24.1477, lon: 120.6736, spotsHint: '逢甲夜市／宮原眼科／日月潭' },
+  { id: 'south', regionName: '南部', city: '高雄／台南', lat: 22.6273, lon: 120.3014, spotsHint: '駁二／蓮池潭／台南安平／墾丁' },
+  { id: 'east', regionName: '東部', city: '花蓮', lat: 23.9872, lon: 121.6015, spotsHint: '七星潭／東大門夜市／花東縱谷' }
+];
+
+function mapWmoWeatherIcon(code) {
+  const c = Number(code);
+  if (c === 0) return '☀️';
+  if (c === 1 || c === 2) return '⛅';
+  if (c === 3 || c === 45 || c === 48) return '☁️';
+  if (c >= 51 && c <= 67) return '🌧️';
+  if (c >= 80 && c <= 82) return '🌦️';
+  if (c >= 95) return '⛈️';
+  return '🌤️';
+}
+
 async function fetchTaipeiWeather(opts = {}) {
   const force = Boolean(opts.force);
   const now = Date.now();
@@ -1535,41 +1557,69 @@ async function fetchTaipeiWeather(opts = {}) {
 
   const task = (async () => {
     try {
-      const url = 'https://api.open-meteo.com/v1/forecast?latitude=25.0478&longitude=121.5170&current=temperature_2m,weather_code&hourly=precipitation_probability&forecast_days=1&timezone=Asia%2FTaipei';
+      // 單次批次向 Open-Meteo 同時抓取北／中／南／東 4 大區即時氣象（節省連線且零金鑰）
+      const lats = TAIWAN_WEATHER_REGIONS.map((r) => r.lat).join(',');
+      const lons = TAIWAN_WEATHER_REGIONS.map((r) => r.lon).join(',');
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,relative_humidity_2m,weather_code&hourly=precipitation_probability&forecast_days=1&timezone=Asia%2FTaipei`;
       const res = await safeFetch(url, {
         timeoutMs: 6500,
         headers: { Accept: 'application/json' },
         isDisallowedRedirectHost: opts.isDisallowedRedirectHost
       });
       if (!res.ok) throw new Error(`Open-Meteo HTTP ${res.status}`);
-      const json = res.json();
-      const tempRaw = Number(json?.current?.temperature_2m);
-      const codeRaw = Number(json?.current?.weather_code);
-      const tempC = Number.isFinite(tempRaw) ? Math.round(tempRaw * 10) / 10 : null;
-      const weatherCode = Number.isFinite(codeRaw) ? codeRaw : null;
+      const rawJson = res.json();
+      const arr = Array.isArray(rawJson) ? rawJson : [rawJson];
 
       const { taiwanHour, isoDateHour } = getTaiwanClock();
-      let rainProb = null;
-      const times = Array.isArray(json?.hourly?.time) ? json.hourly.time : [];
-      const probs = Array.isArray(json?.hourly?.precipitation_probability) ? json.hourly.precipitation_probability : [];
-      const exactIdx = times.indexOf(isoDateHour);
-      const chosenProb = exactIdx >= 0 ? probs[exactIdx] : probs[taiwanHour];
-      if (Number.isFinite(Number(chosenProb))) {
-        rainProb = clamp(Math.round(Number(chosenProb)), 0, 100);
-      }
+      const parseCity = (json, meta) => {
+        const tempRaw = Number(json?.current?.temperature_2m);
+        const humRaw = Number(json?.current?.relative_humidity_2m);
+        const codeRaw = Number(json?.current?.weather_code);
+        const tempC = Number.isFinite(tempRaw) ? Math.round(tempRaw * 10) / 10 : null;
+        const humidity = Number.isFinite(humRaw) ? Math.round(humRaw) : null;
+        const weatherCode = Number.isFinite(codeRaw) ? codeRaw : null;
 
-      const conditionLabel = weatherCode !== null ? mapWmoWeatherCode(weatherCode) : '多雲時晴';
-      const isRainy = (weatherCode !== null && weatherCode >= 51) || (rainProb !== null && rainProb >= 55);
-      const indoorShiftHint = buildIndoorShiftHint(tempC, rainProb, isRainy);
+        let rainProb = null;
+        const times = Array.isArray(json?.hourly?.time) ? json.hourly.time : [];
+        const probs = Array.isArray(json?.hourly?.precipitation_probability) ? json.hourly.precipitation_probability : [];
+        const exactIdx = times.indexOf(isoDateHour);
+        const chosenProb = exactIdx >= 0 ? probs[exactIdx] : probs[taiwanHour];
+        if (Number.isFinite(Number(chosenProb))) {
+          rainProb = clamp(Math.round(Number(chosenProb)), 0, 100);
+        }
+        const conditionLabel = weatherCode !== null ? mapWmoWeatherCode(weatherCode) : '多雲時晴';
+        const icon = weatherCode !== null ? mapWmoWeatherIcon(weatherCode) : '🌤️';
+        const isRainy = (weatherCode !== null && weatherCode >= 51) || (rainProb !== null && rainProb >= 55);
+        return {
+          id: meta.id,
+          regionName: meta.regionName,
+          city: meta.city,
+          spotsHint: meta.spotsHint,
+          tempC,
+          humidity,
+          rainProb,
+          weatherCode,
+          icon,
+          conditionLabel,
+          isRainy
+        };
+      };
+
+      const regionalWeather = TAIWAN_WEATHER_REGIONS.map((meta, idx) => parseCity(arr[idx] || arr[0], meta));
+      const north = regionalWeather[0];
+      const indoorShiftHint = buildIndoorShiftHint(north.tempC, north.rainProb, north.isRainy);
 
       const result = {
         ok: true,
-        tempC,
-        rainProb,
-        weatherCode,
-        conditionLabel,
-        isRainy,
-        indoorShiftHint
+        tempC: north.tempC,
+        humidity: north.humidity,
+        rainProb: north.rainProb,
+        weatherCode: north.weatherCode,
+        icon: north.icon,
+        conditionLabel: north.conditionLabel,
+        isRainy: north.isRainy,
+        indoorShiftHint,
+        regionalWeather
       };
       upstreamCache.weather.data = result;
       upstreamCache.weather.expireAt = Date.now() + WEATHER_TTL_MS;
@@ -1586,6 +1636,7 @@ async function fetchTaipeiWeather(opts = {}) {
         conditionLabel: '氣象暫無法取得',
         isRainy: false,
         indoorShiftHint: '即時氣象暫時無法連線，建議同時參考室內商場與戶外景點實拍狀況',
+        regionalWeather: [],
         error: err ? err.message : '氣象抓取失敗'
       };
     }
@@ -2641,6 +2692,513 @@ function buildNowAndNext({ taiwanHour, activeSlot, weather, flights, searchDeman
 }
 
 // ============================================================================
+// 五之一、在台外國人深度情報引擎（即時匯率購買力 / 在台外籍居留與 14 大生活圈 /
+//         各國伴手禮與退稅攻略 / 全台外籍活動與節慶行事曆 / 實用錦囊）
+// ============================================================================
+
+const FX_CURRENCY_SPECS = [
+  { code: 'JPY', flag: '🇯🇵', name: '日圓', symbol: '¥', decimals: 0 },
+  { code: 'KRW', flag: '🇰🇷', name: '韓元', symbol: '₩', decimals: 0 },
+  { code: 'HKD', flag: '🇭🇰', name: '港幣', symbol: 'HK$', decimals: 1 },
+  { code: 'USD', flag: '🇺🇸', name: '美元', symbol: 'US$', decimals: 2 },
+  { code: 'THB', flag: '🇹🇭', name: '泰銖', symbol: '฿', decimals: 0 },
+  { code: 'VND', flag: '🇻🇳', name: '越盾', symbol: '₫', decimals: 0 },
+  { code: 'SGD', flag: '🇸🇬', name: '星幣', symbol: 'S$', decimals: 2 },
+  { code: 'MYR', flag: '🇲🇾', name: '馬幣', symbol: 'RM', decimals: 2 },
+  { code: 'EUR', flag: '🇪🇺', name: '歐元', symbol: '€', decimals: 2 }
+];
+
+async function fetchLiveTwdFx(opts = {}) {
+  const force = Boolean(opts.force);
+  const now = Date.now();
+  if (!force && upstreamCache.fx.data && now < upstreamCache.fx.expireAt) {
+    return upstreamCache.fx.data;
+  }
+  if (upstreamCache.fx.inFlight) return upstreamCache.fx.inFlight;
+
+  const task = (async () => {
+    try {
+      const res = await safeFetch('https://open.er-api.com/v6/latest/TWD', {
+        timeoutMs: 6500,
+        headers: { Accept: 'application/json' },
+        isDisallowedRedirectHost: opts.isDisallowedRedirectHost
+      });
+      if (!res.ok) throw new Error(`ExchangeRate HTTP ${res.status}`);
+      const json = res.json();
+      const rates = json && json.rates && typeof json.rates === 'object' ? json.rates : null;
+      if (!rates) throw new Error('匯率回傳格式異常');
+
+      const items = FX_CURRENCY_SPECS
+        .filter((sp) => Number.isFinite(Number(rates[sp.code])))
+        .map((sp) => {
+          const per1 = Number(rates[sp.code]);
+          return {
+            code: sp.code,
+            flag: sp.flag,
+            name: sp.name,
+            symbol: sp.symbol,
+            decimals: sp.decimals,
+            per1Twd: Math.round(per1 * 1000000) / 1000000,
+            per100Twd: Number((per1 * 100).toFixed(sp.decimals)),
+            per1000Twd: Number((per1 * 1000).toFixed(sp.decimals))
+          };
+        });
+
+      const result = {
+        ok: items.length > 0,
+        source: 'Open ExchangeRate API (TWD 基準即時匯率)',
+        updatedUtc: String(json.time_last_update_utc || new Date().toISOString()),
+        items
+      };
+      upstreamCache.fx.data = result;
+      upstreamCache.fx.expireAt = Date.now() + FX_TTL_MS;
+      return result;
+    } catch (err) {
+      if (upstreamCache.fx.data) return { ...upstreamCache.fx.data, stale: true };
+      return {
+        ok: false,
+        source: 'Open ExchangeRate API',
+        updatedUtc: '',
+        items: [],
+        error: err ? err.message : '即時匯率抓取失敗'
+      };
+    }
+  })().finally(() => {
+    upstreamCache.fx.inFlight = null;
+  });
+
+  upstreamCache.fx.inFlight = task;
+  return task;
+}
+
+const EXPAT_BRIEFING_NOISE_RE = /(\belection\b|\belections\b|\bmayor\b|\bkmt\b|\bdpp\b|\btpp\b|\bkuomintang\b|\bmissile\b|\bwarship\b|\binvasion\b|\bpla\b|\bccp\b|\bsemiconductor\b|\btsmc\b|\bstock\b|\btariff\b|\bearthquake\b|\bmagnitude\b|\bquake\b|\bmurder\b|\bcrash\b|\bfatal\b|\bdeath\b|\bconvict|\barrest|\bprosecut|\bsenate\b|\bcongress\b|\bdiplomat|\bnuclear\b|\bweapon|\bkidney\b|\bcancer\b|\bsuicide\b|\bgang\b|\bscam\b)/i;
+const EXPAT_BRIEFING_TAIWAN_RE = /(\btaiwan\b|\btaiwanese\b|\btaipei\b|\btainan\b|\btaichung\b|\bkaohsiung\b|\bhualien\b|\btaitung\b|\bkeelung\b|\bjiufen\b|\balishan\b|\bkenting\b|\btaroko\b|\bsun\s+moon\s+lake\b|\bgold\s*card\b|\bthe\s+wall\b|\brevolver\b|\bparamount\b)/i;
+const EXPAT_BRIEFING_POSITIVE_RE = /(\btourism\b|\btourist|\btravel\b|\bfestival\b|\bexhibition\b|\bconcert\b|\bculture\b|\bcultural\b|\bheritage\b|\bfood\b|\bnight\s*market\b|\bculinary\b|\bhotel\b|\bairport\b|\bflight\b|\btrain\b|\bmrt\b|\bhsr\b|\bexpat\b|\bexpats\b|\bforeigner|\bgold\s*card\b|\bvisa\b|\bliving\s+in\s+taiwan\b|\bcost\s+to\s+live\b|\bmuseum\b|\btemple\b|\bpicnic\b|\blantern\b|\bmarathon\b|\bfireworks\b|\bhot\s*spring\b|\bshow\b|\bstage\b|\bmusic\b|\bpark\b|\bmountain\b|\btrail\b|\bcycling\b|\bfoodie\b|\bcafe\b|\btea\b|\bcoffee\b|\bwhisky\b|\bwhiskey\b)/i;
+
+function decodeSimpleXmlEntities(s) {
+  return String(s || '')
+    .replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/i, '$1')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, d) => {
+      const cp = parseInt(d, 10);
+      return Number.isFinite(cp) ? String.fromCodePoint(cp) : '';
+    })
+    .trim();
+}
+
+function parseSimpleRssBriefings(xml, maxItems = 25) {
+  const out = [];
+  const itemRe = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
+  let m;
+  while ((m = itemRe.exec(xml)) !== null && out.length < maxItems) {
+    const blk = m[1];
+    const getTag = (t) => {
+      const tm = blk.match(new RegExp(`<${t}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${t}>`, 'i'));
+      return tm ? decodeSimpleXmlEntities(tm[1]) : '';
+    };
+    const title = getTag('title');
+    const link = getTag('link');
+    const pubDate = getTag('pubDate');
+    const source = getTag('source');
+    if (!title || !link) continue;
+    const cleanTitle = source && title.endsWith(` - ${source}`) ? title.slice(0, -(` - ${source}`.length)).trim() : title;
+    const ts = pubDate ? Date.parse(pubDate) : Date.now();
+    out.push({
+      title: cleanTitle,
+      url: link,
+      source: source || '',
+      createdAt: Number.isFinite(ts) ? new Date(ts).toISOString() : new Date().toISOString()
+    });
+  }
+  return out;
+}
+
+async function fetchExpatBriefings(opts = {}) {
+  const force = Boolean(opts.force);
+  const now = Date.now();
+  if (!force && upstreamCache.expatBriefings.data && now < upstreamCache.expatBriefings.expireAt) {
+    return upstreamCache.expatBriefings.data;
+  }
+  if (upstreamCache.expatBriefings.inFlight) return upstreamCache.expatBriefings.inFlight;
+
+  const task = (async () => {
+    try {
+      const [cnaRes, evRes, fEventsRes, expatNewsRes] = await Promise.allSettled([
+        safeFetch('https://feeds.feedburner.com/rsscna/engnews', {
+          timeoutMs: 7000,
+          headers: { Accept: 'application/rss+xml, application/xml, text/xml;q=0.9' },
+          isDisallowedRedirectHost: opts.isDisallowedRedirectHost
+        }),
+        safeFetch('https://news.google.com/rss/search?q=(%22Taipei+festival%22+OR+%22Taiwan+lantern%22+OR+%22Taipei+exhibition%22+OR+%22Taiwan+tourism%22+OR+%22Taipei+concert%22)+when:21d&hl=en-US&gl=US&ceid=US:en', {
+          timeoutMs: 7000,
+          headers: { Accept: 'application/rss+xml, application/xml, text/xml;q=0.9' },
+          isDisallowedRedirectHost: opts.isDisallowedRedirectHost
+        }),
+        safeFetch('https://tw.forumosa.com/c/taiwan-events-listings/taipei-xinbei-events/101.json', {
+          timeoutMs: 7000,
+          headers: { Accept: 'application/json' },
+          isDisallowedRedirectHost: opts.isDisallowedRedirectHost
+        }),
+        safeFetch('https://news.google.com/rss/search?q=(%22living+in+Taiwan%22+OR+%22expats+in+Taiwan%22+OR+%22Gold+Card+Taiwan%22+OR+%22foreign+tourists+Taiwan%22)+when:30d&hl=en-US&gl=US&ceid=US:en', {
+          timeoutMs: 7000,
+          headers: { Accept: 'application/rss+xml, application/xml, text/xml;q=0.9' },
+          isDisallowedRedirectHost: opts.isDisallowedRedirectHost
+        })
+      ]);
+
+      const rawList = [];
+      if (cnaRes.status === 'fulfilled' && cnaRes.value.ok) {
+        const items = parseSimpleRssBriefings(cnaRes.value.text(), 40);
+        for (const it of items) {
+          if (EXPAT_BRIEFING_NOISE_RE.test(it.title)) continue;
+          if (!EXPAT_BRIEFING_POSITIVE_RE.test(it.title)) continue;
+          rawList.push({ ...it, source: 'Focus Taiwan (中央社英文)', kind: 'culture', kindLabel: '文化／觀光新聞' });
+        }
+      }
+      if (fEventsRes.status === 'fulfilled' && fEventsRes.value.ok) {
+        try {
+          const j = fEventsRes.value.json();
+          const topics = (j?.topic_list?.topics || []).filter((t) => t && !t.pinned && !/^About the /i.test(t.title || ''));
+          for (const t of topics.slice(0, 6)) {
+            const cleanT = String(t.title || '').replace(/:[a-z0-9_+-]+:/gi, '').trim();
+            if (!cleanT || EXPAT_BRIEFING_NOISE_RE.test(cleanT)) continue;
+            rawList.push({
+              title: cleanT,
+              url: `https://tw.forumosa.com/t/${encodeURIComponent(t.slug || 'topic')}/${t.id}`,
+              source: 'Forumosa 在台外僑活動',
+              kind: 'event',
+              kindLabel: '在台外僑現場活動',
+              createdAt: t.created_at || t.bumped_at || new Date().toISOString()
+            });
+          }
+        } catch (_) {}
+      }
+      if (expatNewsRes.status === 'fulfilled' && expatNewsRes.value.ok) {
+        const items = parseSimpleRssBriefings(expatNewsRes.value.text(), 10);
+        for (const it of items) {
+          if (EXPAT_BRIEFING_NOISE_RE.test(it.title) || !EXPAT_BRIEFING_TAIWAN_RE.test(it.title)) continue;
+          rawList.push({ ...it, source: it.source || '在台外僑生活誌', kind: 'expat', kindLabel: '旅台／移居指南' });
+        }
+      }
+      if (evRes.status === 'fulfilled' && evRes.value.ok) {
+        const items = parseSimpleRssBriefings(evRes.value.text(), 15);
+        for (const it of items) {
+          if (EXPAT_BRIEFING_NOISE_RE.test(it.title) || !EXPAT_BRIEFING_TAIWAN_RE.test(it.title)) continue;
+          if (!EXPAT_BRIEFING_POSITIVE_RE.test(it.title)) continue;
+          rawList.push({ ...it, source: it.source || 'Taiwan Events', kind: 'event', kindLabel: '展覽／節慶動態' });
+        }
+      }
+
+      // 去重並依最新時間排序取前 10 則
+      const seen = new Set();
+      const deduped = [];
+      rawList.sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+      for (const it of rawList) {
+        const k = it.title.toLowerCase().slice(0, 48);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        deduped.push(it);
+        if (deduped.length >= 10) break;
+      }
+
+      const translateFn = opts.translateTexts || intelConfig.translateTexts;
+      if (typeof translateFn === 'function' && deduped.length > 0) {
+        try {
+          const tr = await translateFn(deduped.map((d) => d.title), { sourceLang: 'en', targetLang: 'zh-TW' });
+          if (tr && Array.isArray(tr.translations)) {
+            for (let i = 0; i < deduped.length; i += 1) {
+              if (tr.translations[i]) deduped[i].titleZh = tr.translations[i];
+            }
+          }
+        } catch (_) {}
+      }
+
+      const result = {
+        ok: deduped.length > 0,
+        items: deduped
+      };
+      upstreamCache.expatBriefings.data = result;
+      upstreamCache.expatBriefings.expireAt = Date.now() + EXPAT_TTL_MS;
+      return result;
+    } catch (err) {
+      if (upstreamCache.expatBriefings.data) return { ...upstreamCache.expatBriefings.data, stale: true };
+      return { ok: false, items: [], error: err ? err.message : '在台外籍頭條抓取失敗' };
+    }
+  })().finally(() => {
+    upstreamCache.expatBriefings.inFlight = null;
+  });
+
+  upstreamCache.expatBriefings.inFlight = task;
+  return task;
+}
+
+// 內政部移民署在台有效居留外僑結構基準（透明標示為官方統計基準，非即時感測）
+const DEEP_RESIDENT_DEMOGRAPHICS = {
+  source: '內政部移民署在台有效居留外僑與交通部觀光署統計基準',
+  totalResidentsLabel: '約 88 萬名在台有效居留外籍人士（不含短期免簽觀光客）',
+  note: '除短期入境觀光客外，全台常住外籍人士涵蓋產業與社福移工、外商專業白領、就業金卡 (Taiwan Gold Card)、大專與華語中心留學生及新住民，週末於各地形成高度穩定的跨國消費與聚會聚落。',
+  roles: [
+    { id: 'workers', icon: '🏗️', label: '產業與社福移工', countLabel: '約 76–79 萬人', sharePct: 82, hubs: '台北車站、中壢、桃園後站、台中東協廣場、高雄車站', peak: '週日 10:00–19:00' },
+    { id: 'students', icon: '🎓', label: '外籍留學生與華語生', countLabel: '約 11–12 萬人', sharePct: 12, hubs: '師大、公館、台大、政大、成大、逢甲、淡江', peak: '平日課後 ＆ 週五夜' },
+    { id: 'professionals', icon: '💼', label: '外商白領與就業金卡', countLabel: '約 5–6 萬人（含金卡 1.2 萬+）', sharePct: 6, hubs: '信義、大安、天母、中山條通、竹北高鐵', peak: '週五晚 ＆ 週末早午餐' },
+    { id: 'tourists', icon: '🧳', label: '短期國際自由行與團客', countLabel: '年入境逾 780 萬人次', sharePct: 100, hubs: '西門、北車、九份、101、永康、淡水、日月潭、墾丁', peak: '每日 09:00–22:00' }
+  ],
+  byNationality: [
+    { code: 'ID', flag: '🇮🇩', name: '印尼', sharePct: 33.8, mainRole: '看護／漁工／留學生', weekendHub: '台北車站大廳、台中東協廣場、中壢後站' },
+    { code: 'VN', flag: '🇻🇳', name: '越南', sharePct: 29.6, mainRole: '製造業／大學與技職生／新住民', weekendHub: '中壢火車站、桃園後站、台中第一廣場、台南永康' },
+    { code: 'PH', flag: '🇵🇭', name: '菲律賓', sharePct: 18.2, mainRole: '科技業製造／社福／外師', weekendHub: '中山北路聖多福教堂（小菲律賓）、新竹、楠梓' },
+    { code: 'TH', flag: '🇹🇭', name: '泰國', sharePct: 8.4, mainRole: '營建與製造／觀光客', weekendHub: '桃園火車站前、中壢、台北地下街、西門町' },
+    { code: 'MY', flag: '🇲🇾', name: '馬來西亞', sharePct: 2.8, mainRole: '僑外留學生／專業白領', weekendHub: '公館、師大、信義、逢甲、西門町' },
+    { code: 'JP', flag: '🇯🇵', name: '日本', sharePct: 2.1, mainRole: '日商駐台／華語生／高頻觀光客', weekendHub: '中山條通、林森北路、天母、永康街' },
+    { code: 'US', flag: '🇺🇸', name: '美國與歐美', sharePct: 2.4, mainRole: '科技白領／就業金卡／外師', weekendHub: '天母、大安、師大、信義、竹北、墾丁' },
+    { code: 'KR', flag: '🇰🇷', name: '韓國與港澳', sharePct: 2.7, mainRole: '駐台商務／留學生／移居族', weekendHub: '西門町、永康街、林口、淡水、台中西區' }
+  ]
+};
+
+// 全台 14 大在台外國人生活聚落與週末集散地深度檔案
+const EXPAT_NEIGHBORHOODS = [
+  {
+    id: 'nb-zhongshan-tiaotong', name: '中山條通／林森北路日僑圈', city: '台北市', region: 'north', group: 'expat_pro',
+    groupLabel: '僑民白領', flags: ['🇯🇵'], station: '捷運中山站／善導寺站', peakTime: '平日晚間 18:30–23:30 ＆ 週末',
+    vibe: '台北歷史最悠久的日商駐台與居酒屋生活圈，高密度日式料理、大倉久和與老爺飯店外賓核心。',
+    highlights: ['六條通至九條通日式居酒屋', '大倉久和 The Nine 牛軋糖', '誠品南西選物'],
+    keywords: ['中山', '條通', '林森', '大倉', 'zhongshan', 'okura', 'オークラ']
+  },
+  {
+    id: 'nb-tianmu', name: '天母國際使館與歐美日僑圈', city: '台北市', region: 'north', group: 'expat_pro',
+    groupLabel: '僑民白領', flags: ['🇺🇸', '🇯🇵', '🇪🇺'], station: '捷運芝山站／明德站轉公車', peakTime: '週六日 10:00–20:00',
+    vibe: '台北美國學校、日僑學校與歐洲學校聚落，週末天母圓環市集與異國早午餐餐廳外籍家庭密度全台最高。',
+    highlights: ['天母廣場週末創意市集', '使館特區與美日僑學校周邊', '大葉高島屋與美式漢堡名店'],
+    keywords: ['天母', 'tianmu', '芝山']
+  },
+  {
+    id: 'nb-shida-yongkang', name: '師大／永康／公館外籍生與文青圈', city: '台北市', region: 'north', group: 'student_nomad',
+    groupLabel: '留學與數位遊牧', flags: ['🇺🇸', '🇫🇷', '🇯🇵', '🇰🇷'], station: '捷運東門站／台電大樓站／公館站', peakTime: '每日 12:00–22:00',
+    vibe: '師大國語教學中心與台大國際生大本營，融合永康街鼎泰豐、溫州街獨立咖啡館與深夜精釀酒吧。',
+    highlights: ['師大國語中心外籍華語生聚落', '永康街小籠包與芒果冰', '溫州街／青田街老屋茶館與咖啡廳'],
+    keywords: ['師大', '永康', '公館', '台大', 'shida', 'yongkang', 'gongguan', 'dongmen']
+  },
+  {
+    id: 'nb-daan-xinyi', name: '大安／信義就業金卡與數位遊牧圈', city: '台北市', region: 'north', group: 'student_nomad',
+    groupLabel: '留學與數位遊牧', flags: ['🇺🇸', '🇬🇧', '🇸🇬', '🇦🇺'], station: '捷運台北101／世貿站／大安站', peakTime: '週五晚 19:00–02:00 ＆ 週末',
+    vibe: '台灣就業金卡（Gold Card）外籍科技白領與數位遊牧族最愛居住帶，共享工作空間、信義戶外酒吧與四四南村市集聚集。',
+    highlights: ['信義微風南山／ATT 戶外餐酒館', '四四南村週末文創市集', '大安區數位遊牧咖啡館與健身房'],
+    keywords: ['信義', '大安', '101', 'xinyi', 'daan', 'gold card', 'nomad']
+  },
+  {
+    id: 'nb-ximen-main', name: '西門町／北車自由行與夜購核心', city: '台北市', region: 'north', group: 'tourist_hub',
+    groupLabel: '觀光潮旅', flags: ['🇰🇷', '🇭🇰', '🇹🇭', '🇸🇬'], station: '捷運西門站／台北車站', peakTime: '每日 14:00–23:30',
+    vibe: '全台自由行國際房客最密集不夜城，24 小時家樂福桂林店是韓國與港星馬旅客離境前最後掃貨聖地。',
+    highlights: ['西門紅樓戶外酒吧區', '24H 家樂福桂林店（韓客伴手禮聖地）', '唐吉訶德與換匯一條街'],
+    keywords: ['西門', '北車', 'ximen', 'ximending', 'carrefour', 'シメン']
+  },
+  {
+    id: 'nb-little-manila', name: '中山北路三段「小菲律賓 (Little Manila)」', city: '台北市', region: 'north', group: 'sea_community',
+    groupLabel: '東南亞社群', flags: ['🇵🇭'], station: '捷運民權西路站／圓山站', peakTime: '週日 08:00–19:00（極高密度）',
+    vibe: '以聖多福天主堂英語彌撒為中心，延伸至金萬萬名店城，集結道地菲式烤乳豬、匯款行、貨運寄箱與假日市集。',
+    highlights: ['聖多福教堂英語彌撒', '金萬萬名店城菲式美食街', '東南亞跨國匯兌與包裹直寄店'],
+    keywords: ['聖多福', '小菲律賓', 'little manila', '中山北路', '晴光']
+  },
+  {
+    id: 'nb-tms-hall', name: '台北車站黑白棋盤大廳 ＆ 印尼街', city: '台北市', region: 'north', group: 'sea_community',
+    groupLabel: '東南亞社群', flags: ['🇮🇩', '🇵🇭', '🇻🇳', '🇹🇭'], station: '台北車站（三鐵共構＋機捷 A1）', peakTime: '週日 09:00–20:00（萬人聚會核心）',
+    vibe: '週日全台東南亞外籍朋友最指標的相聚地標，緊鄰北平西路與台北地下街清真印尼餐飲店與穆斯林友善商店。',
+    highlights: ['台北車站大廳週末席地野餐聚會', '台北地下街 Y 區印尼小吃與清真雜貨', '桃園機捷 A1 預辦登機雙向匯流'],
+    keywords: ['台北車站', '北車', 'taipei main station', '地下街', '印尼']
+  },
+  {
+    id: 'nb-huaxin-street', name: '新北中和華新街「緬甸街」', city: '新北市', region: 'north', group: 'sea_community',
+    groupLabel: '東南亞社群', flags: ['🇲🇲', '🇹🇭'], station: '捷運南勢角站（4 號出口步行 6 分）', peakTime: '每日早餐 07:00–13:00 ＆ 週日',
+    vibe: '全台最道地的緬甸華僑與滇緬異國美食一條街，印度甩餅、魚湯麵、緬式奶茶吸引眾多歐美與日本美食探索者專程朝聖。',
+    highlights: ['道地緬甸魚湯麵與印度烤餅早午餐', '四月新北潑水節文化慶典', '東南亞香料雜貨行'],
+    keywords: ['華新街', '緬甸街', '南勢角', '中和']
+  },
+  {
+    id: 'nb-zhongli-taoyuan', name: '中壢車站 ＆ 桃園後站東南亞商圈', city: '桃園市', region: 'north', group: 'sea_community',
+    groupLabel: '東南亞社群', flags: ['🇻🇳', '🇮🇩', '🇹🇭', '🇵🇭'], station: '台鐵中壢站／桃園火車站後站', peakTime: '週六日 10:00–21:00',
+    vibe: '北台灣工業區移工與新住民週末最大生活商圈，中平商圈與桃園後站遍布越南河粉、泰式卡拉 OK、印尼商店與跨國物流。',
+    highlights: ['中壢車站前越南法式麵包與河粉名店', '桃園後站東南亞百貨超市', '機捷延伸銜接青埔華泰名品城'],
+    keywords: ['中壢', '桃園', 'zhongli', 'taoyuan']
+  },
+  {
+    id: 'nb-zhubei-hsinchu', name: '新竹竹科／竹北高鐵外籍工程師圈', city: '新竹縣市', region: 'north', group: 'expat_pro',
+    groupLabel: '僑民白領', flags: ['🇺🇸', '🇯🇵', '🇳🇱', '🇮🇳'], station: '高鐵新竹站／台鐵六家站', peakTime: '平日晚間 ＆ 週末',
+    vibe: '荷蘭 ASML、美日半導體設備外商駐台工程師與印度科技人才核心聚落，高鐵竹北站周邊匯聚道地印度咖哩、日式燒肉與歐式餐酒館。',
+    highlights: ['竹北高鐵特區國際餐廳聚落', '關新路外籍工程師精釀酒吧', '新竹城隍廟週末外國客小吃'],
+    keywords: ['新竹', '竹北', 'hsinchu', 'zhubei']
+  },
+  {
+    id: 'nb-asean-square', name: '台中東協廣場（第一廣場）＆ 勤美草悟道', city: '台中市', region: 'central', group: 'sea_community',
+    groupLabel: '東南亞社群', flags: ['🇻🇳', '🇮🇩', '🇵🇭', '🇺🇸'], station: '台鐵台中站（步行 3 分）', peakTime: '週日 09:30–20:00',
+    vibe: '中台灣最具代表性的「小東南亞」地標大樓（四國超市、美食與假日市集），而西區勤美草悟道則是歐美外師與日客最愛漫步聚落。',
+    highlights: ['東協廣場四國道地異國料理', '宮原眼科（日韓港澳必朝聖）', '勤美誠品綠園道與審計新村市集'],
+    keywords: ['台中', '東協', '勤美', '宮原', 'taichung', 'miyahara', '逢甲']
+  },
+  {
+    id: 'nb-tainan-west-central', name: '台南中西區／安平慢旅與數位遊牧圈', city: '台南市', region: 'south', group: 'student_nomad',
+    groupLabel: '留學與數位遊牧', flags: ['🇯🇵', '🇺🇸', '🇪🇺'], station: '台鐵台南站／高鐵沙崙轉區間車', peakTime: '週五至週日 11:00–22:00',
+    vibe: '日本「台灣重度回訪客」與歐美慢旅作家最鍾愛的古都生活圈，神農街、國華街小吃與老宅酒吧呈現濃郁台味美學。',
+    highlights: ['神農街與正興街老屋酒吧聚落', '台南牛肉湯與擔仔麵美食路線', '安平古堡與漁光島夕陽'],
+    keywords: ['台南', '安平', '神農', '國華', 'tainan', 'anping']
+  },
+  {
+    id: 'nb-kaohsiung-pier2', name: '高雄駁二／亞灣／旗津港灣外籍圈', city: '高雄市', region: 'south', group: 'tourist_hub',
+    groupLabel: '觀光潮旅', flags: ['🇯🇵', '🇺🇸', '🇵🇭', '🇰🇷'], station: '高雄捷運鹽埕埔站／輕軌駁二大義站', peakTime: '週五晚至週日 14:00–22:00',
+    vibe: '國際郵輪靠港、高雄巨蛋／世運主場館國際演唱會湧入大量日韓東南亞粉絲，加上駁二市集與旗津港灣異國酒吧，全年氣候晴暖。',
+    highlights: ['駁二藝術特區與大港橋夕陽市集', '六合夜市與鹽埕老字號美食', '國際巨星演唱會外籍粉絲潮'],
+    keywords: ['高雄', '駁二', '旗津', '六合', 'kaohsiung', 'pier-2', 'pier2']
+  },
+  {
+    id: 'nb-kenting-east', name: '花蓮／台東東河／恆春墾丁戶外長住圈', city: '花蓮／台東／屏東', region: 'east', group: 'tourist_hub',
+    groupLabel: '觀光潮旅', flags: ['🇺🇸', '🇦🇺', '🇪🇺', '🇭🇰'], station: '台鐵花蓮站／台東站／高鐵左營轉墾丁快線', peakTime: '週末與秋冬避寒季',
+    vibe: '歐美澳紐衝浪客、潛水教練與單車環島外籍旅人最愛的東海岸與恆春半島長住聚落，充滿國際背包客棧與海景咖啡廳。',
+    highlights: ['台東都蘭／東河國際衝浪聚落', '恆春古城異國餐酒館與潛水中心', '花蓮七星潭與花東縱谷單車線'],
+    keywords: ['花蓮', '台東', '墾丁', '恆春', '都蘭', 'hualien', 'taitung', 'kenting', 'taroko']
+  }
+];
+
+// 各國旅客必買伴手禮矩陣 ＋ 10 大退稅血拚熱區 ＋ 2026 外籍旅客退稅實務
+const SHOPPING_TAX_REFUND = {
+  taxRefundRules: [
+    { icon: '🧾', title: '退稅門檻 NT$2,000', desc: '持非中華民國護照（或入台證）於貼有 TRS 退稅標誌之同一特約商店，當日累積消費含稅滿新台幣 2,000 元即可申辦。' },
+    { icon: '💰', title: '營業稅 5%（實退約 4%）', desc: '台灣消費稅率為 5%，扣除 20% 退稅手續費後實際退還約商品售價 4%，單日單店消費 NT$48,000 以下可申請現場小額退稅領現。' },
+    { icon: '✈️', title: '離境前 90 天內機場核驗', desc: '於桃園機場（T1/T2 出境大廳電子退稅機）、松山機場或高雄小港機場托運行李前完成海關查驗，可選現金、信用卡或電子支付退還。' }
+  ],
+  byCountry: [
+    {
+      code: 'JP', flag: '🇯🇵', name: '日本旅客必買清單', avgSpend: '人均購物約 NT$8,000–16,000',
+      topItems: ['鳳梨酥（微熱山丘／佳德）', '大倉久和 The Nine 牛軋糖', '迪化街漁師網「茄芷袋」', '台灣高山烏龍茶／東方美人茶', '大同電鍋迷你周邊與茶具'],
+      topStores: ['迪化街高建桶店', '永康街來好 LAI HAO', '台北101 伴手禮區', '誠品生活南西']
+    },
+    {
+      code: 'KR', flag: '🇰🇷', name: '韓國旅客必買清單', avgSpend: '人均購物約 NT$7,500–15,000',
+      topItems: ['甜滿／蜜密蔥軋餅（牛軋餅）', '三點一刻奶茶／立頓原味奶茶', '好來（黑人）牙膏＆熊寶貝衣物香氛', '噶瑪蘭 Kavalan 威士忌', '芒果果凍／牛軋糖'],
+      topStores: ['24H 家樂福桂林店（西門）', '永康街甜滿排隊名店', '西門町伴手禮街', '昇恆昌免稅店']
+    },
+    {
+      code: 'HK', flag: '🇭🇰', name: '港澳旅客必買清單', avgSpend: '人均購物約 NT$9,000–18,000',
+      topItems: ['老天祿滷味／鴨舌', '海邊走走蛋捲／青鳥旅行', '台灣面膜與開架藥妝', '文創設計服飾與選物', '台灣水果乾與太陽餅'],
+      topStores: ['西門町老天祿／屈臣氏康是美', '中山南西赤峰街商圈', '誠品松菸／信義區', '華泰名品城 Outlet']
+    },
+    {
+      code: 'US', flag: '🇺🇸', name: '歐美旅客必買清單', avgSpend: '人均購物約 NT$6,500–14,000',
+      topItems: ['阿里山／梨山高山手採烏龍茶', '噶瑪蘭單一麥芽威士忌', '故宮文創與鶯歌陶瓷茶具', '手工鳳梨酥與花生糖', '誠品／華山台灣獨立設計品'],
+      topStores: ['永康街茶行與嶢陽茶行', '華山1914／松菸文創園區', '國立故宮博物院商店', '台北101 精品與觀景台']
+    },
+    {
+      code: 'TH', flag: '🇹🇭', name: '泰國旅客必買清單', avgSpend: '人均購物約 NT$8,500–16,000',
+      topItems: ['西門町潮流鞋款與運動服飾', '台灣開架保養品與面膜', '3C 配件與蘋果／耳機退稅', '黑糖珍奶麻糬與鳳梨酥', '三井／華泰 Outlet 精品'],
+      topStores: ['西門町潮流街區', '信義區百貨退稅圈', '華泰名品城（機捷 A18）', '光華商場／三創生活']
+    },
+    {
+      code: 'SGMY', flag: '🇸🇬', name: '星馬旅客必買清單', avgSpend: '人均購物約 NT$9,500–19,000',
+      topItems: ['台灣經典糕餅（佳德／小潘／太陽餅）', '開架美妝與台灣洗護髮品', '滷味零食、王子麵與肉鬆蛋捲', '文青服飾與鞋包', '逢甲／西門潮流小物'],
+      topStores: ['西門町與台北車站地下街', '台中宮原眼科／逢甲商圈', '華泰名品城 Outlet', '各大百貨退稅櫃檯']
+    }
+  ],
+  hotZones: [
+    { name: '西門町 ＆ 24H 家樂福桂林店', city: '台北市', station: '捷運西門站', tag: '韓港星馬掃貨聖地', taxRefund: true },
+    { name: '台北101 ＆ 信義百貨退稅廊帶', city: '台北市', station: '捷運台北101／市政府站', tag: '國際精品與現場退稅', taxRefund: true },
+    { name: '迪化街大稻埕文創乾貨圈', city: '台北市', station: '捷運北門站／大橋頭站', tag: '日客茄芷袋／茶葉／南北貨', taxRefund: true },
+    { name: '中山南西 ＆ 赤峰街設計商圈', city: '台北市', station: '捷運中山站', tag: '港澳日韓青年潮流選物', taxRefund: true },
+    { name: '華泰名品城 Gloria Outlets', city: '桃園市', station: '機捷 A18 高鐵桃園站', tag: '離境前 19 分鐘直達機場血拚', taxRefund: true },
+    { name: '永康街文青選物與茶行', city: '台北市', station: '捷運東門站', tag: '來好文創／蔥軋餅／烏龍茶', taxRefund: true },
+    { name: '昇恆昌內湖旗艦／機場免稅', city: '台北市／桃園', station: '桃園機場 T1/T2', tag: '噶瑪蘭威士忌／市區預購機場提', taxRefund: true },
+    { name: '高雄漢神巨蛋 ＆ 駁二倉庫群', city: '高雄市', station: '高捷巨蛋站／輕軌駁二', tag: '南台灣退稅精品與港灣文創', taxRefund: true }
+  ]
+};
+
+// 台灣年度 12 大外國人湧入高峰節慶與大型活動行事曆
+const FESTIVAL_CALENDAR = [
+  { month: 1,  months: [1, 2],  name: '台北101 跨年煙火 ＆ 農曆春節迪化街年貨大街', region: '台北／全台', countries: '🇭🇰 🇯🇵 🇰🇷 🇸🇬 🇺🇸', impact: '極高峰', desc: '信義區跨年湧入數十萬海內外旅客，1 月中下旬迪化街年貨大街與春節廟會吸引大量港星馬與歐美旅人。' },
+  { month: 2,  months: [2, 3],  name: '平溪天燈節 ＆ 台灣燈會', region: '新北平溪／全台', countries: '🇰🇷 🇯🇵 🇹🇭 🇺🇸 🇭🇰', impact: '極高峰', desc: '獲選全球此生必訪節慶之一，瑞芳／十分平溪線與主燈區湧入爆量日韓泰歐美攝影與自由行客群。' },
+  { month: 3,  months: [3, 4],  name: '阿里山／陽明山櫻花季 ＆ 大甲媽祖遶境', region: '嘉義／台北／中台灣', countries: '🇭🇰 🇸🇬 🇯🇵 🇺🇸', impact: '高峰', desc: '賞櫻包車與高鐵南下爆滿；三月瘋媽祖吸引大量歐美文化紀錄片團隊與深度文化旅人跟隨進香。' },
+  { month: 4,  months: [4, 5],  name: '澎湖國際海上花火節 ＆ 桐花季', region: '澎湖／桃竹苗', countries: '🇭🇰 🇸🇬 🇯🇵', impact: '高峰', desc: '離島旅遊旺季起跑，澎湖花火無人機秀與海島跳島行程吸引港澳星馬與自由行客。' },
+  { month: 5,  months: [5, 6],  name: '台北國際電腦展 COMPUTEX ＆ 端午國際龍舟賽', region: '台北南港／大佳河濱', countries: '🇺🇸 🇪🇺 🇯🇵 🇰🇷 🇮🇳', impact: '商務極高峰', desc: '全球科技大廠 CEO 與數萬名歐美日韓買主湧入南港展覽館、信義與大安五星飯店一房難求。' },
+  { month: 7,  months: [7, 8],  name: '大稻埕夏日節煙火 ＆ 台東國際熱氣球嘉年華', region: '台北大稻埕／台東鹿野', countries: '🇭🇰 🇯🇵 🇰🇷 🇸🇬 🇹🇭', impact: '暑假高峰', desc: '暑假親子與學生自由行主力，每週三晚間大稻埕碼頭外國旅客與攝影客爆滿。' },
+  { month: 10, months: [10],    name: '台灣同志大遊行 Taiwan Pride（亞洲最大）', region: '台北市府／西門紅樓', countries: '🇯🇵 🇰🇷 🇭🇰 🇹🇭 🇺🇸 🇸🇬', impact: '極高峰', desc: '每年 10 月底吸引數萬名日韓港泰星馬與歐美旅客專程飛台參與，西門町與信義區訂房率逼近滿房。' },
+  { month: 11, months: [11, 12], name: '新北歡樂耶誕城 ＆ 北投／礁溪秋冬溫泉季', region: '新北板橋／北投／宜蘭', countries: '🇭🇰 🇸🇬 🇲🇾 🇯🇵 🇰🇷', impact: '冬季高峰', desc: '板橋車站周邊晚間湧入大量港澳與東南亞旅客打卡耶誕燈海，北投與烏來溫泉旅宿進入全年最旺季。' },
+  { month: 12, months: [12],    name: '台北馬拉松 ＆ 年末跨年演唱會季（北高雙蛋）', region: '台北／高雄', countries: '🇯🇵 🇭🇰 🇰🇷 🇸🇬 🇺🇸', impact: '極高峰', desc: '超過 4,000 位外籍跑者來台參賽，加上大巨蛋／高雄世運國際巨星演唱會推升跨年旅宿與機票需求。' }
+];
+
+// 在台外國人實用生活與緊急支援錦囊
+const PRACTICAL_GUIDE = [
+  { icon: '☎️', title: '1990 外來人士在台生活諮詢熱線', badge: '7 語免費', desc: '內政部移民署提供中、英、日、越、印、泰、柬 7 國語言免費諮詢（居留、簽證、交通、醫療與消費協助）。' },
+  { icon: '🧳', title: '0800-011-765 觀光署 24H 旅遊熱線', badge: '24 小時', desc: '交通部觀光署全天候中／英／日／韓語旅遊急難協助、景點交通與消費申訴專線。' },
+  { icon: '🚇', title: 'TPASS 1200 ＆ 悠遊卡／一卡通', badge: '交通必備', desc: '短期觀光客於機場購買悠遊卡／北北基好玩卡即可暢搭捷運台鐵公車與超商結帳；長住外僑推薦 TPASS 1200 基北北桃無限搭月票。' },
+  { icon: '🛂', title: '免簽入境 ＆ 數位遊牧／就業金卡', badge: '入出境須知', desc: '日、韓、美、加、歐盟、紐澳、星馬等國享 30–90 天免簽；長住遠距工作者可申辦「台灣就業金卡 (Gold Card)」或數位遊牧簽證。' }
+];
+
+function buildDeepTaiwanIntel({ taipeiWeather, liveFx, expatBriefings, posts, nowMs }) {
+  const regionalWeather = Array.isArray(taipeiWeather?.regionalWeather) ? taipeiWeather.regionalWeather : [];
+  let weatherFlowSummary = '北中南東 4 大旅遊圈即時氣象同步中';
+  if (regionalWeather.length >= 3) {
+    const north = regionalWeather[0];
+    const south = regionalWeather[2];
+    if (north.isRainy && !south.isRainy) {
+      weatherFlowSummary = `北部（${north.tempC ?? '--'}°C ${north.conditionLabel}）偏濕，中南部（${south.tempC ?? '--'}°C ${south.conditionLabel}）晴暖舒適 ➔ 自由行旅客高機率搭高鐵南移台中／台南／高雄避雨！`;
+    } else if (Number.isFinite(north.tempC) && Number.isFinite(south.tempC) && south.tempC - north.tempC >= 3.5) {
+      weatherFlowSummary = `南北溫差達 ${(south.tempC - north.tempC).toFixed(1)}°C（台北 ${north.tempC}°C vs 南部 ${south.tempC}°C）➔ 台北適合逛街泡湯、中南部戶外古蹟與港灣市集體感最佳。`;
+    } else {
+      weatherFlowSummary = `全台各地普遍舒適（台北 ${north.tempC ?? '--'}°C ‧ 南部 ${south.tempC ?? '--'}°C）➔ 山城、老街、單車環島與跨縣市高鐵移動皆為黃金天候。`;
+    }
+  }
+
+  // 計算 14 大外國人生活聚落於本輪真實貼文中的即時提及熱度
+  const enrichedNeighborhoods = EXPAT_NEIGHBORHOODS.map((nb) => {
+    let liveMentions = 0;
+    for (const p of posts) {
+      const hay = `${p.title || ''} ${p.text || ''} ${p.translatedText || ''} ${(p.spotNames || []).join(' ')}`.toLowerCase();
+      if (nb.keywords.some((kw) => hay.includes(kw.toLowerCase()))) {
+        liveMentions += 1;
+      }
+    }
+    return {
+      ...nb,
+      liveMentions
+    };
+  });
+
+  // 自動標註本月與下月即將登場之台灣節慶高峰
+  const twNow = new Date(nowMs + 8 * 3600 * 1000);
+  const curMonth = twNow.getUTCMonth() + 1;
+  const nextMonth = curMonth === 12 ? 1 : curMonth + 1;
+  const festivalCalendar = FESTIVAL_CALENDAR.map((f) => {
+    const isNow = f.months.includes(curMonth);
+    const isSoon = !isNow && f.months.includes(nextMonth);
+    return {
+      ...f,
+      status: isNow ? 'now' : (isSoon ? 'soon' : 'later'),
+      statusLabel: isNow ? '🔥 本月進行中' : (isSoon ? '⏳ 下月登場' : `${f.month} 月高峰`)
+    };
+  }).sort((a, b) => {
+    const rank = { now: 0, soon: 1, later: 2 };
+    return (rank[a.status] - rank[b.status]) || (a.month - b.month);
+  });
+
+  return {
+    regionalWeather,
+    weatherFlowSummary,
+    liveFx: liveFx || { ok: false, items: [] },
+    dailyBudgetTwd: [
+      { tier: '背包省旅', twd: 1800, desc: '青旅床位＋夜市小吃＋捷運公車' },
+      { tier: '自由行商旅', twd: 4500, desc: '三星商旅＋特色餐廳／咖啡＋高鐵／包車' },
+      { tier: '精品五星慢旅', twd: 11000, desc: '五星設計飯店＋米其林台菜＋專車接駁' }
+    ],
+    residentDemographics: DEEP_RESIDENT_DEMOGRAPHICS,
+    expatNeighborhoods: enrichedNeighborhoods,
+    shoppingTaxRefund: SHOPPING_TAX_REFUND,
+    festivalCalendar,
+    expatBriefings: expatBriefings && Array.isArray(expatBriefings.items) ? expatBriefings.items : [],
+    practicalGuide: PRACTICAL_GUIDE
+  };
+}
+
+// ============================================================================
 // 六、主整合函式 (buildForeignPulseIntel) 與 HTTP Handler (handleIntelApi)
 // ============================================================================
 
@@ -2649,7 +3207,9 @@ async function warmIntelUpstreams(opts = {}) {
   await Promise.allSettled([
     fetchTaipeiWeather(opts),
     fetchLiveTaiwanFlights(opts),
-    fetchSearchDemand(opts)
+    fetchSearchDemand(opts),
+    fetchLiveTwdFx(opts),
+    fetchExpatBriefings(opts)
   ]);
 }
 
@@ -2671,10 +3231,12 @@ async function buildForeignPulseIntel(options = {}) {
   const { taiwanTime, taiwanHour, activeSlot } = getTaiwanClock(nowMs);
 
   const fetchOpts = { force, translateTexts, isDisallowedRedirectHost };
-  const [weatherRes, flightsRes, searchRes] = await Promise.allSettled([
+  const [weatherRes, flightsRes, searchRes, fxRes, expatRes] = await Promise.allSettled([
     fetchTaipeiWeather(fetchOpts),
     fetchLiveTaiwanFlights(fetchOpts),
-    fetchSearchDemand(fetchOpts)
+    fetchSearchDemand(fetchOpts),
+    fetchLiveTwdFx(fetchOpts),
+    fetchExpatBriefings(fetchOpts)
   ]);
 
   const taipeiWeather =
@@ -2728,6 +3290,16 @@ async function buildForeignPulseIntel(options = {}) {
     northernHub
   });
 
+  const liveFx = fxRes.status === 'fulfilled' ? fxRes.value : { ok: false, items: [] };
+  const expatBriefings = expatRes.status === 'fulfilled' ? expatRes.value : { ok: false, items: [] };
+  const deepTaiwan = buildDeepTaiwanIntel({
+    taipeiWeather,
+    liveFx,
+    expatBriefings,
+    posts,
+    nowMs
+  });
+
   return {
     generatedAt: new Date(nowMs).toISOString(),
     taiwanTime,
@@ -2739,7 +3311,8 @@ async function buildForeignPulseIntel(options = {}) {
     nowAndNext,
     northernHub,
     stayZones,
-    foodHotspots
+    foodHotspots,
+    deepTaiwan
   };
 }
 

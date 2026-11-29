@@ -577,9 +577,11 @@ body[data-theme-center="tw_foreign"] {
   color: var(--text-muted);
 }
 
-/* 左側地圖容器 */
+/* 左側地圖容器（建立獨立堆疊上下文，杜絕 Leaflet 400+ 與工具列 420 浮蓋在主導覽列 120 之上） */
 .fp-map-wrapper {
   position: relative;
+  isolation: isolate;
+  z-index: 1;
   width: 100%;
   height: 510px;
   background: #070b14;
@@ -1498,6 +1500,8 @@ html:not([data-theme="light"]) .fp-leaflet-map .leaflet-tile-pane {
 
 .fp-author-map-box {
   position: relative;
+  isolation: isolate;
+  z-index: 1;
   width: 100%;
   height: 360px;
   min-height: 360px;
@@ -2515,6 +2519,8 @@ html[data-theme="light"] .fp-skeleton-card {
 
 .fp-north-map-wrapper {
   position: relative;
+  isolation: isolate;
+  z-index: 1;
   width: 100%;
   height: 485px;
   background: #070b14;
@@ -3596,8 +3602,8 @@ body.fp-modal-open {
 
 .fp-subnav-wrap {
   position: sticky;
-  top: var(--fp-sticky-top, 60px);
-  z-index: 105;
+  top: var(--fp-sticky-top, 54px);
+  z-index: 115;
   padding-top: 4px;
   padding-bottom: 4px;
   margin-bottom: 12px;
@@ -4248,5 +4254,376 @@ html[data-theme="light"] .fp-fab-btn {
     font-size: 0.62rem !important;
     padding: 0 5px !important;
     line-height: 1.35;
+  }
+  /* 第 7 顆「在台深度情報」於 3 欄手機格線獨占滿寬高亮列，避免落單空格 */
+  .fp-subnav-btn:nth-child(7) {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    gap: 6px !important;
+    min-height: 36px !important;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(14, 165, 233, 0.14));
+    border-color: rgba(52, 211, 153, 0.42);
+  }
+}
+
+/* ============================================================================
+ * 十四、第 7 子分頁「在台深度情報」與景點多語客源細節樣式（深／亮雙主題）
+ * ============================================================================ */
+@media (min-width: 641px) {
+  .fp-subnav-bar {
+    gap: 6px;
+    padding: 6px;
+  }
+  .fp-subnav-btn {
+    padding: 0 8px;
+    font-size: 0.77rem;
+  }
+}
+
+.fp-demo-role-card .fp-zone-tag {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.fp-spot-lang-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fp-stack-eu { background: #a855f7; }
+.fp-stack-id { background: #ec4899; }
+.fp-stack-zh { background: #14b8a6; }
+
+.fp-deep-weather-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.fp-deep-weather-card {
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fp-deep-weather-card.is-rainy {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.12), var(--fp-card));
+}
+
+.fp-deep-weather-card.is-clear {
+  border-color: rgba(251, 146, 60, 0.36);
+}
+
+.fp-dw-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.fp-dw-city {
+  font-weight: 800;
+  font-size: 0.85rem;
+  color: var(--text-main);
+}
+
+.fp-dw-temp {
+  font-family: var(--font-mono);
+  font-size: 1.2rem;
+  font-weight: 900;
+  color: var(--fp-accent);
+}
+
+.fp-dw-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+.fp-dw-spots {
+  font-size: 0.71rem;
+  color: var(--text-muted);
+}
+
+.fp-fx-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin-bottom: 12px;
+}
+
+.fp-fx-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid var(--fp-hairline);
+}
+
+.fp-fx-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.fp-fx-code {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: var(--text-muted);
+}
+
+.fp-fx-val {
+  font-family: var(--font-mono);
+  font-size: 1.12rem;
+  font-weight: 900;
+  color: #38bdf8;
+  margin: 4px 0 2px;
+}
+
+.fp-fx-rate {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.fp-budget-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  padding-top: 10px;
+  border-top: 1px solid var(--fp-hairline);
+}
+
+.fp-budget-chip {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.10);
+  border: 1px solid rgba(52, 211, 153, 0.30);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fp-budget-chip strong {
+  font-size: 0.79rem;
+  color: var(--text-main);
+}
+
+.fp-budget-chip span {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.fp-nb-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.fp-demo-roles-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.fp-demo-role-card {
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid var(--fp-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fp-demo-nat-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fp-demo-nat-row {
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid var(--fp-hairline);
+}
+
+.fp-tax-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fp-tax-card {
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.09);
+  border: 1px solid rgba(251, 191, 36, 0.32);
+}
+
+.fp-shop-detail-box {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid var(--fp-hairline-strong);
+  margin-bottom: 12px;
+}
+
+.fp-shop-zones-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.fp-shop-zone-mini {
+  padding: 10px 11px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.46);
+  border: 1px solid var(--fp-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fp-briefing-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.fp-briefing-card {
+  text-decoration: none;
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: 13px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: transform 0.14s ease, border-color 0.16s ease;
+}
+
+.fp-briefing-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.fp-fest-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 11px;
+  margin-bottom: 18px;
+}
+
+.fp-fest-card {
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: 13px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fp-fest-card.is-now {
+  border-color: rgba(244, 63, 94, 0.58);
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.10), var(--fp-card));
+}
+
+.fp-fest-card.is-soon {
+  border-color: rgba(251, 146, 60, 0.52);
+}
+
+.fp-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.fp-guide-card {
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: 13px;
+  padding: 13px 15px;
+}
+
+/* 亮色模式完整適配 */
+html[data-theme="light"] .fp-fx-card,
+html[data-theme="light"] .fp-demo-role-card,
+html[data-theme="light"] .fp-demo-nat-row,
+html[data-theme="light"] .fp-shop-detail-box,
+html[data-theme="light"] .fp-shop-zone-mini {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+html[data-theme="light"] .fp-fx-val {
+  color: #0369a1;
+}
+
+html[data-theme="light"] .fp-budget-chip {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+}
+
+html[data-theme="light"] .fp-tax-card {
+  background: #fffbeb;
+  border-color: #fcd34d;
+}
+
+html[data-theme="light"] .fp-deep-weather-card.is-rainy {
+  background: linear-gradient(135deg, #e0f2fe, #ffffff);
+  border-color: #7dd3fc;
+}
+
+html[data-theme="light"] .fp-fest-card.is-now {
+  background: linear-gradient(135deg, #fff1f2, #ffffff);
+  border-color: #fda4af;
+}
+
+@media (max-width: 1160px) {
+  .fp-deep-weather-grid,
+  .fp-demo-roles-grid,
+  .fp-shop-zones-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fp-nb-grid,
+  .fp-fest-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .fp-deep-weather-grid,
+  .fp-fx-grid,
+  .fp-budget-row,
+  .fp-nb-grid,
+  .fp-demo-roles-grid,
+  .fp-demo-nat-list,
+  .fp-tax-grid,
+  .fp-shop-zones-grid,
+  .fp-briefing-grid,
+  .fp-fest-grid,
+  .fp-guide-grid {
+    grid-template-columns: 1fr;
+  }
+  .fp-fx-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

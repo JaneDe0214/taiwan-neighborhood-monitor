@@ -20,11 +20,11 @@ const OUTPUT_PATH = path.join(DATA_DIR, 'foreign-pulse.json');
 const TMP_PATH = `${OUTPUT_PATH}.tmp`;
 
 const FRESH_WINDOW_MS = 45 * 60 * 1000; // 45 分鐘防抖門檻
-const MAX_POSTS_TARGET = 136;
+const MAX_POSTS_TARGET = 148;
 const MAX_TEXT_CHARS = 420;
 const MAX_TRANSLATED_CHARS = 480;
-const PRE_TRANSLATE_LIMIT = 52;
-const TARGET_MAX_BYTES = 380 * 1024; // 含完整 intel 情報與各國論壇遊記，維持在 ~260–380 KB 區間
+const PRE_TRANSLATE_LIMIT = 56;
+const TARGET_MAX_BYTES = 480 * 1024; // 含完整 intel + deepTaiwan 深度情報與在台外僑論壇，維持精巧高速 (~340–480 KB)
 
 function parseCliArgs(argv) {
   const args = new Set(argv.slice(2));
@@ -181,7 +181,8 @@ function slimIntel(intel) {
     nowAndNext: intel.nowAndNext || { happeningNow: [], nextSteps: [] },
     northernHub: intel.northernHub || null,
     stayZones: (Array.isArray(intel.stayZones) ? intel.stayZones : []).slice(0, 12),
-    foodHotspots: (Array.isArray(intel.foodHotspots) ? intel.foodHotspots : []).slice(0, 12)
+    foodHotspots: (Array.isArray(intel.foodHotspots) ? intel.foodHotspots : []).slice(0, 12),
+    ...(intel.deepTaiwan ? { deepTaiwan: intel.deepTaiwan } : {})
   };
 }
 

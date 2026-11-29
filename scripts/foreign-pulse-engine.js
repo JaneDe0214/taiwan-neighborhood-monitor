@@ -2094,7 +2094,8 @@ const FLICKR_FEEDS = [
   { key: 'flickr_tpe_mrt', query: 'tags=taipei,mrt&tagmode=all' },
   { key: 'flickr_jiufen', query: 'tags=jiufen' },
   { key: 'flickr_tainan', query: 'tags=tainan' },
-  { key: 'flickr_kaohsiung', query: 'tags=kaohsiung' }
+  { key: 'flickr_kaohsiung', query: 'tags=kaohsiung' },
+  { key: 'flickr_tw_street', query: 'tags=taiwan,street&tagmode=all' }
 ];
 
 function parseFlickrJsonSafe(rawText) {
@@ -2523,13 +2524,27 @@ async function fetchYouTubeSources() {
 
 const REGIONAL_FORUM_DIRECTORY = [
   {
+    countryCode: 'TW_EXPAT',
+    countryName: '在台外僑社群',
+    flag: '🇹🇼',
+    lang: 'en',
+    liveFeeds: ['Forumosa 在台外僑論壇 (旅遊/美食/活動)', 'TaiwanScene 深度文化誌'],
+    explorerLinks: [
+      { label: 'Forumosa 台灣旅遊', url: 'https://tw.forumosa.com/c/travel/travel-in-taiwan/107', live: true },
+      { label: 'Forumosa 台北美食', url: 'https://tw.forumosa.com/c/food/taipei-xinbei-restaurants-bars-and-clubs/110', live: true },
+      { label: 'Forumosa 在台活動', url: 'https://tw.forumosa.com/c/taiwan-events-listings/16', live: true },
+      { label: 'TaiwanScene', url: 'https://taiwan-scene.com/', live: true }
+    ]
+  },
+  {
     countryCode: 'JP',
     countryName: '日本',
     flag: '🇯🇵',
     lang: 'ja',
-    liveFeeds: ['note.com (#台湾旅行/#台北/#台湾一人旅/#九份)', 'はてなブックマーク 台灣旅遊'],
+    liveFeeds: ['note.com (#台湾旅行/#台湾生活/#台北/#台南/#台中/#高雄)', 'はてなブックマーク 台灣旅遊'],
     explorerLinks: [
       { label: 'note.com 台湾旅行', url: 'https://note.com/hashtag/%E5%8F%B0%E6%B9%BE%E6%97%85%E8%A1%8C', live: true },
+      { label: 'note.com 台湾生活', url: 'https://note.com/hashtag/%E5%8F%B0%E6%B9%BE%E7%94%9F%E6%B4%BB', live: true },
       { label: '4travel 台灣口碑', url: 'https://4travel.jp/overseas/area/asia/taiwan/tips/', live: false },
       { label: '食べログ 台北美食', url: 'https://tabelog.com/taiwan/', live: false },
       { label: 'Yahoo!知恵袋 台湾旅行', url: 'https://chiebukuro.yahoo.co.jp/search?p=%E5%8F%B0%E6%B9%BE%E6%97%85%E8%A1%8C', live: false }
@@ -2621,11 +2636,20 @@ const REGIONAL_FORUM_DIRECTORY = [
 ];
 
 const REGIONAL_FORUM_FEEDS = [
-  // 🇯🇵 日本第一大原創遊記平台 note.com（附 800px 實拍縮圖 + 作者頭像 + 可追蹤作者世界動向！）
-  { key: 'forum_jp_note_trip', type: 'note', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'note.com', sourceLabel: '🇯🇵 note.com 日本遊記', url: 'https://note.com/hashtag/%E5%8F%B0%E6%B9%BE%E6%97%85%E8%A1%8C/rss', limit: 12 },
-  { key: 'forum_jp_note_taipei', type: 'note', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'note.com', sourceLabel: '🇯🇵 note.com 台北遊記', url: 'https://note.com/hashtag/%E5%8F%B0%E5%8C%97/rss', limit: 10 },
-  { key: 'forum_jp_note_solo', type: 'note', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'note.com', sourceLabel: '🇯🇵 note.com 台灣獨旅', url: 'https://note.com/hashtag/%E5%8F%B0%E6%B9%BE%E4%B8%80%E4%BA%BA%E6%97%85/rss', limit: 10 },
-  { key: 'forum_jp_note_jiufen', type: 'note', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'note.com', sourceLabel: '🇯🇵 note.com 九份遊記', url: 'https://note.com/hashtag/%E4%B9%9D%E4%BB%BD/rss', limit: 8 },
+  // 🇹🇼 台灣最大在台外籍英文社群 Forumosa（開放 Discourse JSON API，含回覆與讚數）＋ TaiwanScene 深度誌
+  { key: 'forum_expat_forumosa_tw', type: 'forumosa_json', country: 'TW_EXPAT', flag: '🇹🇼', lang: 'en', site: 'Forumosa', sourceLabel: '🇹🇼 Forumosa 旅台討論', url: 'https://tw.forumosa.com/c/travel/travel-in-taiwan/107.json', limit: 8 },
+  { key: 'forum_expat_forumosa_food', type: 'forumosa_json', country: 'TW_EXPAT', flag: '🇹🇼', lang: 'en', site: 'Forumosa', sourceLabel: '🇹🇼 Forumosa 台北美食', url: 'https://tw.forumosa.com/c/food/taipei-xinbei-restaurants-bars-and-clubs/110.json', limit: 8 },
+  { key: 'forum_expat_forumosa_events', type: 'forumosa_json', country: 'TW_EXPAT', flag: '🇹🇼', lang: 'en', site: 'Forumosa', sourceLabel: '🇹🇼 Forumosa 在台活動', url: 'https://tw.forumosa.com/c/taiwan-events-listings/taipei-xinbei-events/101.json', limit: 6 },
+  { key: 'forum_expat_taiwanscene', type: 'wp_rss', country: 'TW_EXPAT', flag: '🇹🇼', lang: 'en', site: 'TaiwanScene', sourceLabel: '🇹🇼 TaiwanScene 深度誌', url: 'https://taiwan-scene.com/feed/', limit: 6 },
+  // 🇯🇵 日本第一大原創遊記平台 note.com（含台灣旅行、在台生活、北中南城市實拍＋作者世界動向）
+  { key: 'forum_jp_note_trip', type: 'note', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'note.com', sourceLabel: '🇯🇵 note.com 日本遊記', url: 'https://note.com/hashtag/%E5%8F%B0%E6%B9%BE%E6%97%85%E8%A1%8C/rss', limit: 10 },
+  { key: 'forum_jp_note_life', type: 'note', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'note.com', sourceLabel: '🇯🇵 note.com 台灣生活', url: 'https://note.com/hashtag/%E5%8F%B0%E6%B9%BE%E7%94%9F%E6%B4%BB/rss', limit: 8 },
+  { key: 'forum_jp_note_taipei', type: 'note', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'note.com', sourceLabel: '🇯🇵 note.com 台北遊記', url: 'https://note.com/hashtag/%E5%8F%B0%E5%8C%97/rss', limit: 8 },
+  { key: 'forum_jp_note_solo', type: 'note', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'note.com', sourceLabel: '🇯🇵 note.com 台灣獨旅', url: 'https://note.com/hashtag/%E5%8F%B0%E6%B9%BE%E4%B8%80%E4%BA%BA%E6%97%85/rss', limit: 8 },
+  { key: 'forum_jp_note_jiufen', type: 'note', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'note.com', sourceLabel: '🇯🇵 note.com 九份遊記', url: 'https://note.com/hashtag/%E4%B9%9D%E4%BB%BD/rss', limit: 6 },
+  { key: 'forum_jp_note_tainan', type: 'note', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'note.com', sourceLabel: '🇯🇵 note.com 台南遊記', url: 'https://note.com/hashtag/%E5%8F%B0%E5%8D%97/rss', limit: 6 },
+  { key: 'forum_jp_note_kaohsiung', type: 'note', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'note.com', sourceLabel: '🇯🇵 note.com 高雄遊記', url: 'https://note.com/hashtag/%E9%AB%98%E9%9B%84/rss', limit: 6 },
+  { key: 'forum_jp_note_taichung', type: 'note', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'note.com', sourceLabel: '🇯🇵 note.com 台中遊記', url: 'https://note.com/hashtag/%E5%8F%B0%E4%B8%AD/rss', limit: 6 },
   // 🇯🇵 日本はてなブックマーク（熱門旅遊部落格與捷運攻略收藏排行）
   { key: 'forum_jp_hatena_taipei', type: 'hatena', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'はてな', sourceLabel: '🇯🇵 はてな 旅記精選', url: 'https://b.hatena.ne.jp/search/tag?q=%E5%8F%B0%E5%8C%97&mode=rss', limit: 10 },
   { key: 'forum_jp_hatena_trip', type: 'hatena', country: 'JP', flag: '🇯🇵', lang: 'ja', site: 'はてな', sourceLabel: '🇯🇵 はてな 台灣遊記', url: 'https://b.hatena.ne.jp/search/tag?q=%E5%8F%B0%E6%B9%BE%E6%97%85%E8%A1%8C&mode=rss', limit: 6 },
@@ -2721,11 +2745,33 @@ async function fetchRegionalForumsSources() {
     REGIONAL_FORUM_FEEDS.map(async (def) => {
       const res = await safeFetch(def.url, {
         timeoutMs: 7500,
-        headers: { Accept: 'application/rss+xml, application/rdf+xml, application/xml, text/xml;q=0.9, */*;q=0.8' }
+        headers: { Accept: def.type === 'forumosa_json' ? 'application/json' : 'application/rss+xml, application/rdf+xml, application/xml, text/xml;q=0.9, */*;q=0.8' }
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const xml = res.text();
-      const entries = parseRegionalForumRss(xml, def);
+      let entries = [];
+      if (def.type === 'forumosa_json') {
+        const data = res.json();
+        const topics = (data?.topic_list?.topics || []).filter((t) => t && !t.pinned && !t.pinned_globally && !/^About the /i.test(t.title || ''));
+        entries = topics.slice(0, def.limit || 8).map((t) => {
+          const cleanT = String(t.title || '').replace(/:[a-z0-9_+-]+:/gi, '').replace(/\s{2,}/g, ' ').trim();
+          const slug = t.slug || 'topic';
+          const thumb = t.image_url && /^https:\/\//i.test(t.image_url) ? t.image_url : '';
+          return {
+            title: cleanT,
+            link: `https://tw.forumosa.com/t/${encodeURIComponent(slug)}/${t.id}`,
+            createdAt: t.bumped_at || t.created_at || new Date().toISOString(),
+            desc: t.excerpt ? truncateText(stripHtmlToText(t.excerpt), 220) : `${def.sourceLabel} 熱門討論（${Number(t.reply_count || 0)} 則回覆 ‧ ${Number(t.views || 0)} 次瀏覽）`,
+            creator: 'Forumosa 在台外僑',
+            creatorImg: '',
+            thumbUrl: thumb,
+            bookmarkCount: Number(t.like_count || 0),
+            replyCount: Number(t.reply_count || 0)
+          };
+        });
+      } else {
+        const xml = res.text();
+        entries = parseRegionalForumRss(xml, def);
+      }
       const posts = [];
 
       for (const item of entries) {
@@ -2797,7 +2843,7 @@ async function fetchRegionalForumsSources() {
           spots: matchedSpots.map((s) => s.id),
           spotNames: matchedSpots.map((s) => s.name),
           region,
-          metrics: { likes: item.bookmarkCount || 0, reposts: 0, replies: 0 },
+          metrics: { likes: item.bookmarkCount || 0, reposts: 0, replies: item.replyCount || 0 },
           author: {
             id: authorId,
             handle: authorHandle,
@@ -3575,8 +3621,8 @@ async function buildForeignPulseFeed(options = {}) {
 
   const deduped = deduplicatePosts(normalizedRawPosts, nowMs);
 
-  // 多語系 × 多平台 × 各國論壇 × 多主題均衡精選：確保日、港、韓、泰、越、新馬、印、歐美論壇遊記與即時社群皆有代表
-  const perSourceCaps = { bluesky: 36, mastodon: 36, forum: 40, flickr: 22, youtube: 18, gnews: 20, reddit_index: 10 };
+  // 多語系 × 多平台 × 各國論壇 × 在台外僑社群 × 多主題均衡精選
+  const perSourceCaps = { bluesky: 36, mastodon: 36, forum: 48, flickr: 22, youtube: 18, gnews: 20, reddit_index: 10 };
   const perSourceTaken = {};
   const selectedPosts = [];
   const selectedIds = new Set();
@@ -3592,9 +3638,10 @@ async function buildForeignPulseFeed(options = {}) {
     return true;
   };
 
-  // Pass 0.8：先保障各國當地旅遊論壇／遊記（日/港/韓/泰/越/新馬/印/歐美）每區各有新鮮實測貼文，避免單一國家獨佔
+  // Pass 0.8：先保障在台外僑社群與各國當地旅遊論壇／遊記（在台外僑/日/港/韓/泰/越/新馬/印/歐美）各有新鮮實測貼文
   const forumCountryQuotas = [
-    { cc: 'JP', quota: 9 },
+    { cc: 'TW_EXPAT', quota: 8 },
+    { cc: 'JP', quota: 11 },
     { cc: 'HK', quota: 6 },
     { cc: 'KR', quota: 5 },
     { cc: 'TH', quota: 4 },
@@ -4857,8 +4904,10 @@ const IMAGE_PROXY_EXACT_HOSTS = new Set([
   'assets.st-note.com',
   'www.taiwanobsessed.com',
   'taiwaneverything.cc',
+  'taiwan-scene.com',
   'flyagain.la',
-  'sethlui.com'
+  'sethlui.com',
+  'forumosauploads-12829.kxcdn.com'
 ]);
 
 const IMAGE_PROXY_SUFFIX_HOSTS = [
@@ -4873,7 +4922,8 @@ const IMAGE_PROXY_SUFFIX_HOSTS = [
   '.googleusercontent.com',
   '.ytimg.com',
   '.st-note.com',
-  '.vnecdn.net'
+  '.vnecdn.net',
+  '.kxcdn.com'
 ];
 
 function isAllowedImageProxyUrl(parsedUrl) {
