@@ -1862,6 +1862,270 @@ function buildAirportTransitSurge(inboundList, outboundList) {
   ];
 }
 
+function formatTwHm(ms) {
+  if (!Number.isFinite(ms)) return '';
+  const tw = new Date(ms + 8 * 3600 * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(tw.getUTCHours())}:${pad(tw.getUTCMinutes())}`;
+}
+
+function parseTwDateTimeMs(dateStr, timeStr) {
+  const dm = String(dateStr || '').trim().match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
+  const tm = String(timeStr || '').trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (!dm || !tm) return null;
+  const y = Number(dm[1]);
+  const mo = Number(dm[2]);
+  const d = Number(dm[3]);
+  const hh = Number(tm[1]);
+  const mm = Number(tm[2]);
+  const ss = Number(tm[3] || 0);
+  if (!Number.isFinite(y) || !Number.isFinite(mo) || !Number.isFinite(d) || !Number.isFinite(hh) || !Number.isFinite(mm)) return null;
+  return Date.UTC(y, mo - 1, d, hh, mm, ss) - 8 * 3600 * 1000;
+}
+
+function normalizeFlightMatchKey(rawFlightNo) {
+  const clean = String(rawFlightNo || '').replace(/\s+/g, '').toUpperCase();
+  const m = clean.match(/^([A-Z0-9]{2})0*(\d+[A-Z]?)$/);
+  return m ? `${m[1]}${m[2]}` : clean;
+}
+
+function mapOfficialFlightStatus(rawStatus, dir) {
+  const s = String(rawStatus || '').trim();
+  if (/已到|ARRIVED/i.test(s)) return '已落地';
+  if (/出發|DEPARTED/i.test(s)) return '已起飛';
+  if (/登機|BOARDING/i.test(s)) return '登機中';
+  if (/報到|CHECK-?IN/i.test(s)) return '報到中';
+  if (/最後召集|FINAL\s*CALL/i.test(s)) return '最後召集';
+  if (/延誤|DELAY/i.test(s)) return '延誤';
+  if (/時間更改|SCHEDULE\s*CHANGE/i.test(s)) return '時間更改';
+  if (/準時|ON\s*TIME/i.test(s)) return '準時';
+  return dir === 'in' ? '表定進場' : '表定起飛';
+}
+
+function buildInboundTransitWindows(destIata, landMs, etaMin) {
+  const baseMs = Number.isFinite(landMs) ? landMs : Date.now() + Math.max(0, Number(etaMin) || 0) * 60000;
+  if (destIata === 'TSA') {
+    return {
+      customsWindowLabel: `預計 ${formatTwHm(baseMs + 25 * 60000)}–${formatTwHm(baseMs + 45 * 60000)} 出關搭捷運文湖線`,
+      cityArrivalLabel: `預計 ${formatTwHm(baseMs + 40 * 60000)}–${formatTwHm(baseMs + 65 * 60000)} 抵達中山／信義商圈`
+    };
+  }
+  if (destIata === 'KHH') {
+    return {
+      customsWindowLabel: `預計 ${formatTwHm(baseMs + 25 * 60000)}–${formatTwHm(baseMs + 50 * 60000)} 出關搭高捷紅線 R4`,
+      cityArrivalLabel: `預計 ${formatTwHm(baseMs + 45 * 60000)}–${formatTwHm(baseMs + 80 * 60000)} 抵美麗島／駁二／高鐵左營`
+    };
+  }
+  if (destIata === 'RMQ') {
+    return {
+      customsWindowLabel: `預計 ${formatTwHm(baseMs + 25 * 60000)}–${formatTwHm(baseMs + 45 * 60000)} 出關搭台灣好行／客運`,
+      cityArrivalLabel: `預計 ${formatTwHm(baseMs + 50 * 60000)}–${formatTwHm(baseMs + 85 * 60000)} 抵達逢甲夜市／台中車站`
+    };
+  }
+  return {
+    customsWindowLabel: `預計 ${formatTwHm(baseMs + 40 * 60000)}–${formatTwHm(baseMs + 75 * 60000)} 出關搭機捷／客運`,
+    cityArrivalLabel: `預計 ${formatTwHm(baseMs + 80 * 60000)}–${formatTwHm(baseMs + 118 * 60000)} 抵台北車站／西門商圈`
+  };
+}
+
+// 同步抓取桃園國際機場 (TPE) 與高雄國際機場 (KHH) 官方零金鑰即時航班班表
+async function fetchOfficialTaiwanAirportSchedules(opts = {}) {
+  const nowMs = Date.now();
+  const twNow = new Date(nowMs + 8 * 3600 * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  const todayStr = `${twNow.getUTCFullYear()}/${pad(twNow.getUTCMonth() + 1)}/${pad(twNow.getUTCDate())}`;
+
+  const tpeMapIn = new Map();
+  const tpeMapOut = new Map();
+  const officialIn = [];
+  const officialOut = [];
+  const sources = [];
+
+  const [tpeRes, khhArrRes, khhDepRes] = await Promise.allSettled([
+    safeFetch('https://www.taoyuan-airport.com/uploads/flightx/a_flight_v4.txt', {
+      timeoutMs: 7500,
+      maxBytes: 3 * 1024 * 1024,
+      headers: { Accept: 'text/plain,*/*' },
+      isDisallowedRedirectHost: opts.isDisallowedRedirectHost
+    }),
+    safeFetch('https://www.kia.gov.tw/Announce/NewsArea/InstantSchedule_INTARR.json', {
+      timeoutMs: 6500,
+      headers: { Accept: 'application/json' },
+      isDisallowedRedirectHost: opts.isDisallowedRedirectHost
+    }),
+    safeFetch('https://www.kia.gov.tw/Announce/NewsArea/InstantSchedule_INTDEP.json', {
+      timeoutMs: 6500,
+      headers: { Accept: 'application/json' },
+      isDisallowedRedirectHost: opts.isDisallowedRedirectHost
+    })
+  ]);
+
+  // 1. 解析桃園國際機場 TPE 官方 Big5 即時班表（自動剔除共掛班號、貨機與取消班次）
+  if (tpeRes.status === 'fulfilled' && tpeRes.value.ok && tpeRes.value.buffer) {
+    try {
+      const txt = new TextDecoder('big5').decode(tpeRes.value.buffer);
+      const lines = txt.split(/\r?\n/);
+      let tpeCount = 0;
+      for (const line of lines) {
+        if (!line || line.indexOf(',') < 0) continue;
+        const cols = line.split(',');
+        if (cols.length < 15) continue;
+        const terminalRaw = String(cols[0] || '').trim();
+        const dirRaw = String(cols[1] || '').trim().toUpperCase();
+        if (dirRaw !== 'A' && dirRaw !== 'D') continue;
+        const dir = dirRaw === 'A' ? 'in' : 'out';
+        const airlineCode = String(cols[2] || '').trim().toUpperCase();
+        const airlineZh = String(cols[3] || '').trim();
+        const flightDigits = String(cols[4] || '').trim();
+        const gate = String(cols[5] || '').trim();
+        const schedDate = String(cols[6] || '').trim();
+        const schedTimeRaw = String(cols[7] || '').trim();
+        const actDate = String(cols[8] || '').trim();
+        const actTimeRaw = String(cols[9] || '').trim();
+        const remoteIata = String(cols[10] || '').trim().toUpperCase();
+        const remoteZh = String(cols[12] || '').trim();
+        const statusRaw = String(cols[13] || '').trim();
+        const aircraft = String(cols[14] || '').trim();
+        const carousel = String(cols[18] || '').trim();
+        const counter = String(cols[19] || '').trim();
+
+        // 跳過無實體機型的聯營共掛班號、取消班次、貨機與台灣國內線
+        if (!aircraft || !airlineCode || !flightDigits || !remoteIata) continue;
+        if (/取消|CANCEL/i.test(statusRaw)) continue;
+        if (TW_DOMESTIC_IATAS.has(remoteIata)) continue;
+        const flightNo = `${airlineCode}${flightDigits.replace(/^0+(?=\d)/, '')}`;
+        if (isLikelyCargoFlight(flightNo, flightNo, airlineCode, aircraft) || /貨機|CARGO|FREIGHT/i.test(`${airlineZh} ${aircraft}`)) continue;
+
+        const schedMs = parseTwDateTimeMs(schedDate, schedTimeRaw);
+        const actMs = parseTwDateTimeMs(actDate, actTimeRaw);
+        const effMs = Number.isFinite(actMs) ? actMs : schedMs;
+        if (!Number.isFinite(effMs)) continue;
+
+        const delayMin = Number.isFinite(schedMs) && Number.isFinite(actMs)
+          ? Math.round((actMs - schedMs) / 60000)
+          : 0;
+        const matchKey = normalizeFlightMatchKey(flightNo);
+        const rec = {
+          twAirport: 'TPE',
+          dir,
+          flightNo,
+          matchKey,
+          airline: (airlineZh ? airlineZh.replace(/韓商泰瑞航空/g, "德威航空 (T'way)") : '') || resolveAirlineName(flightNo, flightNo, airlineCode),
+          remoteIata,
+          remoteName: remoteZh || resolveAirportInfo(remoteIata).name,
+          terminal: terminalRaw === '1' || terminalRaw === '2' ? `T${terminalRaw}` : '',
+          gate: gate && gate !== '-' ? gate : '',
+          aircraft,
+          baggageCarousel: dir === 'in' && carousel ? carousel : '',
+          checkInCounter: dir === 'out' && counter ? counter : '',
+          scheduledTime: formatTwHm(schedMs),
+          estimatedTime: formatTwHm(effMs),
+          scheduledMs: schedMs,
+          effectiveMs: effMs,
+          delayMin,
+          statusText: mapOfficialFlightStatus(statusRaw, dir),
+          isOfficialActual: /已到|ARRIVED|出發|DEPARTED/i.test(statusRaw),
+          dataSource: 'official'
+        };
+
+        // 同班號可能出現在昨/今/明三天，保留離此刻最近的一筆
+        const targetMap = dir === 'in' ? tpeMapIn : tpeMapOut;
+        const prev = targetMap.get(matchKey);
+        if (!prev || Math.abs(effMs - nowMs) < Math.abs(prev.effectiveMs - nowMs)) {
+          targetMap.set(matchKey, rec);
+        }
+        // 收錄 [過去 45 分鐘 ~ 未來 5 小時] 供即時時間軸與航班列表融合
+        const deltaMinFromNow = (effMs - nowMs) / 60000;
+        if (dir === 'in' && deltaMinFromNow >= -45 && deltaMinFromNow <= 300) {
+          officialIn.push(rec);
+          tpeCount += 1;
+        } else if (dir === 'out' && deltaMinFromNow >= -35 && deltaMinFromNow <= 270) {
+          officialOut.push(rec);
+          tpeCount += 1;
+        }
+      }
+      if (tpeCount > 0 || tpeMapIn.size > 0 || tpeMapOut.size > 0) sources.push('桃園機場官方班表');
+    } catch (_) {}
+  }
+
+  // 2. 解析高雄國際機場 KHH 官方即時 JSON（入境＋出境）
+  const parseKhhList = (arr, dir) => {
+    if (!Array.isArray(arr)) return 0;
+    let cnt = 0;
+    for (const item of arr) {
+      if (!item || typeof item !== 'object') continue;
+      const flightNo = normalizeFlightMatchKey(item.airLineNum || '');
+      const remoteIata = String(dir === 'in' ? item.upAirportCode : item.goalAirportCode || '').trim().toUpperCase();
+      const remoteName = String(dir === 'in' ? item.upAirportName : item.goalAirportName || '').trim();
+      const statusRaw = String(item.airFlyStatus || '').trim();
+      if (!flightNo || !remoteIata || TW_DOMESTIC_IATAS.has(remoteIata) || /取消|CANCEL/i.test(statusRaw)) continue;
+      if (isLikelyCargoFlight(flightNo, flightNo, String(item.airLineCode || ''), String(item.airPlaneType || ''))) continue;
+
+      const schedMs = parseTwDateTimeMs(todayStr, item.expectTime);
+      const actMs = item.realTime ? parseTwDateTimeMs(todayStr, item.realTime) : null;
+      const effMs = Number.isFinite(actMs) ? actMs : schedMs;
+      if (!Number.isFinite(effMs)) continue;
+
+      const delayMin = Number.isFinite(schedMs) && Number.isFinite(actMs)
+        ? Math.round((actMs - schedMs) / 60000)
+        : 0;
+      const rec = {
+        twAirport: 'KHH',
+        dir,
+        flightNo,
+        matchKey: flightNo,
+        airline: String(item.airLineName || '').trim() || resolveAirlineName(flightNo, flightNo, String(item.airLineCode || '')),
+        remoteIata,
+        remoteName: remoteName || resolveAirportInfo(remoteIata).name,
+        terminal: '國際航廈',
+        gate: String(item.airBoardingGate || '').trim(),
+        aircraft: String(item.airPlaneType || '').trim(),
+        baggageCarousel: '',
+        checkInCounter: dir === 'out' && item.checkInIsland ? `${item.checkInIsland}島` : '',
+        scheduledTime: formatTwHm(schedMs),
+        estimatedTime: formatTwHm(effMs),
+        scheduledMs: schedMs,
+        effectiveMs: effMs,
+        delayMin,
+        statusText: mapOfficialFlightStatus(statusRaw, dir),
+        isOfficialActual: Boolean(item.realTime) && /已到|抵達|離站|起飛|ARRIVED|DEPARTED/i.test(statusRaw),
+        dataSource: 'official'
+      };
+      const targetMap = dir === 'in' ? tpeMapIn : tpeMapOut;
+      const mapKey = `KHH:${flightNo}`;
+      targetMap.set(mapKey, rec);
+      if (!targetMap.has(flightNo)) targetMap.set(flightNo, rec);
+
+      const deltaMinFromNow = (effMs - nowMs) / 60000;
+      if (dir === 'in' && deltaMinFromNow >= -45 && deltaMinFromNow <= 420) {
+        officialIn.push(rec);
+        cnt += 1;
+      } else if (dir === 'out' && deltaMinFromNow >= -35 && deltaMinFromNow <= 420) {
+        officialOut.push(rec);
+        cnt += 1;
+      }
+    }
+    return cnt;
+  };
+
+  let khhLoaded = 0;
+  if (khhArrRes.status === 'fulfilled' && khhArrRes.value.ok) {
+    try { khhLoaded += parseKhhList(khhArrRes.value.json(), 'in'); } catch (_) {}
+  }
+  if (khhDepRes.status === 'fulfilled' && khhDepRes.value.ok) {
+    try { khhLoaded += parseKhhList(khhDepRes.value.json(), 'out'); } catch (_) {}
+  }
+  if (khhLoaded > 0) sources.push('高雄小港官方班表');
+
+  return {
+    tpeMapIn,
+    tpeMapOut,
+    officialIn,
+    officialOut,
+    sources
+  };
+}
+
 async function fetchLiveTaiwanFlights(opts = {}) {
   const force = Boolean(opts.force);
   const now = Date.now();
@@ -1876,18 +2140,30 @@ async function fetchLiveTaiwanFlights(opts = {}) {
         'https://data-cloud.flightradar24.com/zones/fcgi/feed.js' +
         '?bounds=27.8,21.5,117.5,125.5&faa=1&satellite=1&mlat=1&flarm=1&adsb=1&gnd=1&air=1&vehicles=0&estimated=1&maxage=14400&gliders=0&stats=1';
 
-      const res = await safeFetch(frUrl, {
-        timeoutMs: 7500,
-        headers: {
-          Accept: 'application/json,text/plain,*/*',
-          Origin: 'https://www.flightradar24.com',
-          Referer: 'https://www.flightradar24.com/'
-        },
-        isDisallowedRedirectHost: opts.isDisallowedRedirectHost
-      });
-      if (!res.ok) throw new Error(`FlightRadar24 HTTP ${res.status}`);
-      const frJson = res.json();
-      if (!frJson || typeof frJson !== 'object') throw new Error('雷達回應格式異常');
+      const [frSettled, officialSched] = await Promise.all([
+        safeFetch(frUrl, {
+          timeoutMs: 7500,
+          headers: {
+            Accept: 'application/json,text/plain,*/*',
+            Origin: 'https://www.flightradar24.com',
+            Referer: 'https://www.flightradar24.com/'
+          },
+          isDisallowedRedirectHost: opts.isDisallowedRedirectHost
+        }).catch(() => null),
+        fetchOfficialTaiwanAirportSchedules(opts).catch(() => ({
+          tpeMapIn: new Map(),
+          tpeMapOut: new Map(),
+          officialIn: [],
+          officialOut: [],
+          sources: []
+        }))
+      ]);
+
+      const frJson = frSettled && frSettled.ok ? frSettled.json() : null;
+      const hasFr = Boolean(frJson && typeof frJson === 'object');
+      if (!hasFr && officialSched.officialIn.length === 0 && officialSched.officialOut.length === 0) {
+        throw new Error('即時雷達與官方機場班表皆暫時無法連線');
+      }
 
       const inboundList = [];
       const outboundList = [];
@@ -1910,128 +2186,302 @@ async function fetchLiveTaiwanFlights(opts = {}) {
         byCountryMap.set(key, prev);
       };
 
-      for (const [, v] of Object.entries(frJson)) {
-        if (!Array.isArray(v) || v.length < 16) continue;
-        const fLat = Number(v[1]);
-        const fLon = Number(v[2]);
-        if (!Number.isFinite(fLat) || !Number.isFinite(fLon)) continue;
+      const lookupOfficial = (dir, twAirport, flightNo) => {
+        const m = dir === 'in' ? officialSched.tpeMapIn : officialSched.tpeMapOut;
+        const k = normalizeFlightMatchKey(flightNo);
+        return m.get(`${twAirport}:${k}`) || m.get(k) || null;
+      };
 
-        const altFt = Math.max(0, Math.round(Number(v[4]) || 0));
-        const gsKts = Math.max(0, Math.round(Number(v[5]) || 0));
-        const acCode = String(v[8] || '').trim().toUpperCase();
-        const reg = String(v[9] || '').trim();
-        const origIata = String(v[11] || '').trim().toUpperCase();
-        const destIata = String(v[12] || '').trim().toUpperCase();
-        const iataNo = String(v[13] || '').trim().toUpperCase();
-        const onGround = Number(v[14]) === 1 || altFt === 0;
-        const vRate = Math.round(Number(v[15]) || 0);
-        const callsign = String(v[16] || '').trim().toUpperCase();
-        const airlineIcao = String(v[18] || '').trim().toUpperCase();
-        const flightNo = iataNo || callsign || reg;
-        if (!flightNo || /^@+$/.test(flightNo)) continue;
-        if (!origIata || !destIata) continue;
+      // 第一層：FlightRadar24 台灣空域即時 ADS-B 雷達（自動融合官方表定／預估起降時刻、航廈、登機門與機型）
+      if (hasFr) {
+        for (const [, v] of Object.entries(frJson)) {
+          if (!Array.isArray(v) || v.length < 16) continue;
+          const fLat = Number(v[1]);
+          const fLon = Number(v[2]);
+          if (!Number.isFinite(fLat) || !Number.isFinite(fLon)) continue;
 
-        // 過濾台灣國內線互飛，絕不混入外籍國際航班統計
-        if (TW_DOMESTIC_IATAS.has(origIata) && TW_DOMESTIC_IATAS.has(destIata)) continue;
+          const altFt = Math.max(0, Math.round(Number(v[4]) || 0));
+          const gsKts = Math.max(0, Math.round(Number(v[5]) || 0));
+          const acCode = String(v[8] || '').trim().toUpperCase();
+          const reg = String(v[9] || '').trim();
+          const origIata = String(v[11] || '').trim().toUpperCase();
+          const destIata = String(v[12] || '').trim().toUpperCase();
+          const iataNo = String(v[13] || '').trim().toUpperCase();
+          const onGround = Number(v[14]) === 1 || altFt === 0;
+          const vRate = Math.round(Number(v[15]) || 0);
+          const callsign = String(v[16] || '').trim().toUpperCase();
+          const airlineIcao = String(v[18] || '').trim().toUpperCase();
+          const flightNo = iataNo || callsign || reg;
+          if (!flightNo || /^@+$/.test(flightNo)) continue;
+          if (!origIata || !destIata) continue;
 
-        // 過濾明確全貨機，避免貨運航班誤推為旅客潮
-        if (isLikelyCargoFlight(iataNo, callsign, airlineIcao, acCode)) continue;
+          if (TW_DOMESTIC_IATAS.has(origIata) && TW_DOMESTIC_IATAS.has(destIata)) continue;
+          if (isLikelyCargoFlight(iataNo, callsign, airlineIcao, acCode)) continue;
 
-        const isInboundTw = Boolean(TAIWAN_INTL_GATEWAYS[destIata]) && !TW_DOMESTIC_IATAS.has(origIata);
-        const isOutboundTw = Boolean(TAIWAN_INTL_GATEWAYS[origIata]) && !TW_DOMESTIC_IATAS.has(destIata);
-        if (!isInboundTw && !isOutboundTw) continue;
+          const isInboundTw = Boolean(TAIWAN_INTL_GATEWAYS[destIata]) && !TW_DOMESTIC_IATAS.has(origIata);
+          const isOutboundTw = Boolean(TAIWAN_INTL_GATEWAYS[origIata]) && !TW_DOMESTIC_IATAS.has(destIata);
+          if (!isInboundTw && !isOutboundTw) continue;
 
-        const dedupKey = `${isInboundTw ? 'IN' : 'OUT'}:${flightNo}:${origIata}:${destIata}`;
-        if (seenFlightKeys.has(dedupKey)) continue;
-        seenFlightKeys.add(dedupKey);
+          const normNo = normalizeFlightMatchKey(flightNo);
+          const dedupKey = `${isInboundTw ? 'IN' : 'OUT'}:${normNo}:${origIata}:${destIata}`;
+          if (seenFlightKeys.has(dedupKey)) continue;
+          seenFlightKeys.add(dedupKey);
 
-        const airline = resolveAirlineName(iataNo, callsign, airlineIcao);
+          const airline = resolveAirlineName(iataNo, callsign, airlineIcao);
 
-        if (isInboundTw) {
-          const gw = TAIWAN_INTL_GATEWAYS[destIata];
-          const originInfo = resolveAirportInfo(origIata);
-          const distKm = haversineKm(fLat, fLon, gw.lat, gw.lon);
+          if (isInboundTw) {
+            const gw = TAIWAN_INTL_GATEWAYS[destIata];
+            const originInfo = resolveAirportInfo(origIata);
+            const distKm = haversineKm(fLat, fLon, gw.lat, gw.lon);
+            const off = lookupOfficial('in', destIata, normNo);
 
-          let statusText = '飛抵台灣空域中';
-          let etaMin;
-          if ((onGround || altFt < 150) && distKm <= 10) {
-            statusText = '已降落滑行';
-            etaMin = 0;
+            let statusText = '飛抵台灣空域中';
+            let etaMin;
+            if ((onGround || altFt < 150) && distKm <= 10) {
+              statusText = '已降落滑行';
+              etaMin = 0;
+            } else {
+              if (altFt <= 2800 && distKm <= 35) statusText = '最後進場降落';
+              else if (vRate <= -250 || altFt <= 26000) statusText = '下降進場中';
+
+              const rawKmh = gsKts > 60 ? gsKts * 1.852 : 520;
+              const effKmh = distKm <= 40 ? clamp(rawKmh * 0.78, 250, 420) : clamp(rawKmh * 0.9, 360, 820);
+              const approachBuffer = altFt > 12000 ? 7 : altFt > 3000 ? 4 : 2;
+              etaMin = clamp(Math.round((distKm / effKmh) * 60 + approachBuffer), 2, 160);
+            }
+
+            const radarEstMs = now + etaMin * 60000;
+            const landMs = off && off.isOfficialActual ? off.effectiveMs : radarEstMs;
+            const scheduledTime = off ? off.scheduledTime : '';
+            const estimatedTime = off && off.isOfficialActual ? off.estimatedTime : formatTwHm(radarEstMs);
+            const delayMin = off && Number.isFinite(off.scheduledMs)
+              ? Math.round((landMs - off.scheduledMs) / 60000)
+              : null;
+            const { customsWindowLabel, cityArrivalLabel } = buildInboundTransitWindows(destIata, landMs, etaMin);
+
+            inboundList.push({
+              flightNo,
+              airline: (off && off.airline) || airline,
+              originIata: origIata,
+              originName: originInfo.name,
+              destIata,
+              countryCode: originInfo.countryCode,
+              countryName: originInfo.countryName,
+              flag: originInfo.flag,
+              statusText,
+              altFt,
+              gsKts,
+              etaMin,
+              scheduledTime,
+              estimatedTime,
+              effectiveMs: landMs,
+              delayMin,
+              terminal: off ? off.terminal : '',
+              gate: off ? off.gate : '',
+              aircraft: (off && off.aircraft) || acCode,
+              baggageCarousel: off ? off.baggageCarousel : '',
+              radarLive: true,
+              dataSource: off ? 'radar+official' : 'radar',
+              customsWindowLabel,
+              cityArrivalLabel
+            });
+            addCountryStat(originInfo.countryCode, originInfo.countryName, originInfo.flag, true);
           } else {
-            if (altFt <= 2800 && distKm <= 35) statusText = '最後進場降落';
-            else if (vRate <= -250 || altFt <= 26000) statusText = '下降進場中';
+            const destInfo = resolveAirportInfo(destIata);
+            const off = lookupOfficial('out', origIata, normNo);
+            let statusText = '出境爬升中';
+            if (onGround || altFt < 150) statusText = '跑道滑行待飛';
+            else if (altFt <= 5000) statusText = '剛起飛爬升';
 
-            const rawKmh = gsKts > 60 ? gsKts * 1.852 : 520;
-            // 依距離做合理進場減速平滑，避免低速或高空巡航估算失真
-            const effKmh = distKm <= 40 ? clamp(rawKmh * 0.78, 250, 420) : clamp(rawKmh * 0.9, 360, 820);
-            const approachBuffer = altFt > 12000 ? 7 : altFt > 3000 ? 4 : 2;
-            etaMin = clamp(Math.round((distKm / effKmh) * 60 + approachBuffer), 2, 160);
+            const estTakeoffMinAgo = onGround || altFt < 150 ? 0 : clamp(Math.round(altFt / 1600), 2, 35);
+            const estDepMs = off && Number.isFinite(off.effectiveMs) ? off.effectiveMs : (now - estTakeoffMinAgo * 60000);
+            const scheduledTime = off ? off.scheduledTime : '';
+            const estimatedTime = off ? off.estimatedTime : formatTwHm(estDepMs);
+            const delayMin = off && Number.isFinite(off.scheduledMs)
+              ? Math.round((estDepMs - off.scheduledMs) / 60000)
+              : null;
+
+            outboundList.push({
+              flightNo,
+              airline: (off && off.airline) || airline,
+              originIata: origIata,
+              destIata,
+              destName: destInfo.name,
+              countryCode: destInfo.countryCode,
+              countryName: destInfo.countryName,
+              flag: destInfo.flag,
+              statusText,
+              altFt,
+              gsKts,
+              scheduledTime,
+              estimatedTime,
+              effectiveMs: estDepMs,
+              delayMin,
+              terminal: off ? off.terminal : '',
+              gate: off ? off.gate : '',
+              aircraft: (off && off.aircraft) || acCode,
+              checkInCounter: off ? off.checkInCounter : '',
+              radarLive: true,
+              dataSource: off ? 'radar+official' : 'radar'
+            });
+            addCountryStat(destInfo.countryCode, destInfo.countryName, destInfo.flag, false);
           }
-
-          let customsWindowLabel;
-          let cityArrivalLabel;
-          if (destIata === 'TSA') {
-            const cMin = etaMin + 25;
-            const cMax = etaMin + 45;
-            customsWindowLabel = `約 ${cMin}–${cMax} 分鐘後出關搭捷運文湖線`;
-            cityArrivalLabel = `約 ${cMin + 15}–${cMax + 20} 分鐘後抵達中山／信義商圈`;
-          } else if (destIata === 'KHH') {
-            const cMin = etaMin + 25;
-            const cMax = etaMin + 50;
-            customsWindowLabel = `約 ${cMin}–${cMax} 分鐘後出關搭高捷紅線 R4`;
-            cityArrivalLabel = `約 ${cMin + 20}–${cMax + 30} 分鐘後抵美麗島／駁二／高鐵左營`;
-          } else if (destIata === 'RMQ') {
-            const cMin = etaMin + 25;
-            const cMax = etaMin + 45;
-            customsWindowLabel = `約 ${cMin}–${cMax} 分鐘後出關搭台灣好行／客運`;
-            cityArrivalLabel = `約 ${cMin + 25}–${cMax + 40} 分鐘後抵達逢甲夜市／台中車站`;
-          } else {
-            const cMin = etaMin + 40;
-            const cMax = etaMin + 75;
-            customsWindowLabel = `約 ${cMin}–${cMax} 分鐘後出關搭機捷/客運`;
-            cityArrivalLabel = `約 ${cMin + 40}–${cMax + 43} 分鐘後抵達台北車站／西門商圈`;
-          }
-
-          inboundList.push({
-            flightNo,
-            airline,
-            originIata: origIata,
-            originName: originInfo.name,
-            destIata,
-            countryCode: originInfo.countryCode,
-            countryName: originInfo.countryName,
-            flag: originInfo.flag,
-            statusText,
-            altFt,
-            etaMin,
-            customsWindowLabel,
-            cityArrivalLabel
-          });
-          addCountryStat(originInfo.countryCode, originInfo.countryName, originInfo.flag, true);
-        } else {
-          const destInfo = resolveAirportInfo(destIata);
-          let statusText = '出境爬升中';
-          if (onGround || altFt < 150) statusText = '跑道滑行待飛';
-          else if (altFt <= 5000) statusText = '剛起飛爬升';
-
-          outboundList.push({
-            flightNo,
-            airline,
-            originIata: origIata,
-            destIata,
-            destName: destInfo.name,
-            countryCode: destInfo.countryCode,
-            countryName: destInfo.countryName,
-            flag: destInfo.flag,
-            statusText,
-            altFt
-          });
-          addCountryStat(destInfo.countryCode, destInfo.countryName, destInfo.flag, false);
         }
       }
 
-      inboundList.sort((a, b) => a.etaMin - b.etaMin);
-      outboundList.sort((a, b) => a.altFt - b.altFt);
+      // 第二層：併入桃園 TPE ＋ 高雄 KHH 官方即時班表（最近剛落地／剛起飛與未來 4–6 小時即將起降客機）
+      for (const rec of officialSched.officialIn) {
+        const dedupKey = `IN:${rec.matchKey}:${rec.remoteIata}:${rec.twAirport}`;
+        if (seenFlightKeys.has(dedupKey)) continue;
+        seenFlightKeys.add(dedupKey);
+
+        const originInfo = resolveAirportInfo(rec.remoteIata);
+        const etaMin = Math.max(0, Math.round((rec.effectiveMs - now) / 60000));
+        const { customsWindowLabel, cityArrivalLabel } = buildInboundTransitWindows(rec.twAirport, rec.effectiveMs, etaMin);
+        inboundList.push({
+          flightNo: rec.flightNo,
+          airline: rec.airline,
+          originIata: rec.remoteIata,
+          originName: originInfo.name || rec.remoteName,
+          destIata: rec.twAirport,
+          countryCode: originInfo.countryCode,
+          countryName: originInfo.countryName,
+          flag: originInfo.flag,
+          statusText: rec.statusText,
+          altFt: 0,
+          etaMin,
+          scheduledTime: rec.scheduledTime,
+          estimatedTime: rec.estimatedTime,
+          effectiveMs: rec.effectiveMs,
+          delayMin: rec.delayMin,
+          terminal: rec.terminal,
+          gate: rec.gate,
+          aircraft: rec.aircraft,
+          baggageCarousel: rec.baggageCarousel,
+          radarLive: false,
+          dataSource: 'official',
+          customsWindowLabel,
+          cityArrivalLabel
+        });
+        addCountryStat(originInfo.countryCode, originInfo.countryName, originInfo.flag, true);
+      }
+
+      for (const rec of officialSched.officialOut) {
+        const dedupKey = `OUT:${rec.matchKey}:${rec.twAirport}:${rec.remoteIata}`;
+        if (seenFlightKeys.has(dedupKey)) continue;
+        seenFlightKeys.add(dedupKey);
+
+        const destInfo = resolveAirportInfo(rec.remoteIata);
+        outboundList.push({
+          flightNo: rec.flightNo,
+          airline: rec.airline,
+          originIata: rec.twAirport,
+          destIata: rec.remoteIata,
+          destName: destInfo.name || rec.remoteName,
+          countryCode: destInfo.countryCode,
+          countryName: destInfo.countryName,
+          flag: destInfo.flag,
+          statusText: rec.statusText,
+          altFt: 0,
+          scheduledTime: rec.scheduledTime,
+          estimatedTime: rec.estimatedTime,
+          effectiveMs: rec.effectiveMs,
+          delayMin: rec.delayMin,
+          terminal: rec.terminal,
+          gate: rec.gate,
+          aircraft: rec.aircraft,
+          checkInCounter: rec.checkInCounter,
+          radarLive: false,
+          dataSource: 'official'
+        });
+        addCountryStat(destInfo.countryCode, destInfo.countryName, destInfo.flag, false);
+      }
+
+      // 依預估／實際起降時刻排序，並保留非桃園機場（TSA/KHH/RMQ）名額避免被桃園大量班次截斷
+      inboundList.sort((a, b) => (Number(a.effectiveMs || Infinity) - Number(b.effectiveMs || Infinity)));
+      outboundList.sort((a, b) => (Number(a.effectiveMs || Infinity) - Number(b.effectiveMs || Infinity)));
+
+      const selectBalancedFlights = (list, limit, getGw) => {
+        if (list.length <= limit) return list;
+        const nonTpe = list.filter((f) => getGw(f) !== 'TPE').slice(0, 10);
+        const nonTpeSet = new Set(nonTpe);
+        const tpe = list.filter((f) => !nonTpeSet.has(f)).slice(0, Math.max(0, limit - nonTpe.length));
+        return [...tpe, ...nonTpe].sort((a, b) => (Number(a.effectiveMs || Infinity) - Number(b.effectiveMs || Infinity)));
+      };
+
+      const selectedInbound = selectBalancedFlights(inboundList, 34, (f) => f.destIata);
+      const selectedOutbound = selectBalancedFlights(outboundList, 28, (f) => f.originIata);
+
+      // 建立專供「接下來會發生什麼」與預測面板使用的精選即時起降時間軸（未來 4 小時與剛起降最即時班次）
+      const timelineCandidates = [
+        ...inboundList.map((f) => ({
+          dir: 'in',
+          flightNo: f.flightNo,
+          airline: f.airline,
+          flag: f.flag,
+          countryCode: f.countryCode,
+          countryName: f.countryName,
+          twAirport: f.destIata,
+          remoteIata: f.originIata,
+          remoteName: f.originName,
+          scheduledTime: f.scheduledTime || '',
+          estimatedTime: f.estimatedTime || '',
+          effectiveMs: Number(f.effectiveMs || now),
+          delayMin: Number.isFinite(Number(f.delayMin)) ? Number(f.delayMin) : null,
+          terminal: f.terminal || '',
+          gate: f.gate || '',
+          aircraft: f.aircraft || '',
+          statusText: f.statusText,
+          radarLive: Boolean(f.radarLive),
+          etaMin: Number.isFinite(Number(f.etaMin)) ? Number(f.etaMin) : null,
+          customsWindowLabel: f.customsWindowLabel || ''
+        })),
+        ...outboundList.map((f) => ({
+          dir: 'out',
+          flightNo: f.flightNo,
+          airline: f.airline,
+          flag: f.flag,
+          countryCode: f.countryCode,
+          countryName: f.countryName,
+          twAirport: f.originIata,
+          remoteIata: f.destIata,
+          remoteName: f.destName,
+          scheduledTime: f.scheduledTime || '',
+          estimatedTime: f.estimatedTime || '',
+          effectiveMs: Number(f.effectiveMs || now),
+          delayMin: Number.isFinite(Number(f.delayMin)) ? Number(f.delayMin) : null,
+          terminal: f.terminal || '',
+          gate: f.gate || '',
+          aircraft: f.aircraft || '',
+          statusText: f.statusText,
+          radarLive: Boolean(f.radarLive),
+          etaMin: null,
+          customsWindowLabel: ''
+        }))
+      ];
+
+      // 優先挑選出境＋入境均衡、時間最靠近當下的 12 班（先即將到來的未來班機，再補剛落地/剛起飛）
+      const futureIn = timelineCandidates.filter((x) => x.dir === 'in' && x.effectiveMs >= now - 15 * 60000).sort((a, b) => a.effectiveMs - b.effectiveMs);
+      const futureOut = timelineCandidates.filter((x) => x.dir === 'out' && x.effectiveMs >= now - 15 * 60000).sort((a, b) => a.effectiveMs - b.effectiveMs);
+      const recentFallback = timelineCandidates.filter((x) => x.effectiveMs < now - 15 * 60000).sort((a, b) => b.effectiveMs - a.effectiveMs);
+      const upcomingTimeline = [];
+      const seenTl = new Set();
+      const pushUnique = (item) => {
+        if (!item) return;
+        const k = `${item.dir}:${item.flightNo}:${item.twAirport}`;
+        if (seenTl.has(k)) return;
+        seenTl.add(k);
+        upcomingTimeline.push(item);
+      };
+      for (let i = 0; i < 6; i += 1) {
+        if (futureIn[i]) pushUnique(futureIn[i]);
+        if (futureOut[i]) pushUnique(futureOut[i]);
+      }
+      for (const item of [...futureIn.slice(6), ...futureOut.slice(6), ...recentFallback]) {
+        if (upcomingTimeline.length >= 12) break;
+        pushUnique(item);
+      }
+      upcomingTimeline.sort((a, b) => a.effectiveMs - b.effectiveMs);
 
       const byCountry = Array.from(byCountryMap.values())
         .sort((a, b) => (b.total - a.total) || (b.inbound - a.inbound));
@@ -2050,15 +2500,20 @@ async function fetchLiveTaiwanFlights(opts = {}) {
         RMQ: countGw('RMQ')
       };
 
+      const sourceParts = [];
+      if (hasFr) sourceParts.push('FlightRadar24 即時空域雷達');
+      if (officialSched.sources.length > 0) sourceParts.push(...officialSched.sources);
+
       const result = {
         ok: true,
-        source: 'FlightRadar24 全台 4 大國際機場即時雷達 (TPE 桃園 / TSA 松山 / KHH 小港 / RMQ 台中)',
+        source: `${sourceParts.join(' ＋ ')}（全台 4 機場 TPE/TSA/KHH/RMQ）`,
         inboundCount: inboundList.length,
         outboundCount: outboundList.length,
         byAirport,
         byCountry,
-        inboundList: inboundList.slice(0, 28),
-        outboundList: outboundList.slice(0, 24),
+        inboundList: selectedInbound,
+        outboundList: selectedOutbound,
+        upcomingTimeline: upcomingTimeline.slice(0, 12),
         airportTransitSurge
       };
 
@@ -2071,7 +2526,7 @@ async function fetchLiveTaiwanFlights(opts = {}) {
       }
       return {
         ok: false,
-        source: 'FlightRadar24 全台 4 大國際機場即時雷達 (TPE 桃園 / TSA 松山 / KHH 小港 / RMQ 台中)',
+        source: '全台 4 大國際機場即時雷達與官方班表 (TPE/TSA/KHH/RMQ)',
         inboundCount: 0,
         outboundCount: 0,
         byAirport: {
@@ -2083,6 +2538,7 @@ async function fetchLiveTaiwanFlights(opts = {}) {
         byCountry: [],
         inboundList: [],
         outboundList: [],
+        upcomingTimeline: [],
         airportTransitSurge: buildAirportTransitSurge([], []),
         error: err ? err.message : '即時航班雷達暫時無法連線'
       };
@@ -2905,33 +3361,48 @@ function enrichFoodHotspots(posts, spots) {
   }).sort((a, b) => (b.heatScore - a.heatScore) || (b.postCount - a.postCount));
 }
 
+function formatFlightBriefLine(f, dir) {
+  if (!f) return '';
+  const verb = dir === 'in' ? '落地' : '起飛';
+  const est = f.estimatedTime || f.scheduledTime || '';
+  const sched = f.scheduledTime || '';
+  const timePart = est && sched && est !== sched
+    ? `${verb} ${est}（表定 ${sched}）`
+    : (est ? `${verb} ${est}` : f.statusText || '');
+  const loc = dir === 'in' ? `${f.originName || f.remoteName || f.originIata}→${f.destIata || f.twAirport}` : `${f.originIata || f.twAirport}→${f.destName || f.remoteName || f.destIata}`;
+  const gatePart = [f.terminal, f.gate ? `${f.gate}門` : ''].filter(Boolean).join(' ');
+  return `${f.flag || '✈️'} ${f.airline} ${f.flightNo}（${loc}${gatePart ? ` ${gatePart}` : ''}，${timePart}）`;
+}
+
 function buildNowAndNext({ taiwanHour, activeSlot, weather, flights, searchDemand, posts, spots, northernHub }) {
   const happeningNow = [];
   const nextSteps = [];
 
-  // 1. 即時航班入境與出境卡片
+  // 1. 即時航班入境與出境卡片（融合官方表定／預估起降時刻與空中雷達）
   const topFlightCountries = (flights?.byCountry || []).filter((c) => c.code !== 'OTHER').slice(0, 3);
   const topFlightCodes = topFlightCountries.map((c) => c.code);
   const topFlightLabel = topFlightCountries.map((c) => `${c.flag}${c.name}`).join('、') || '多國航班';
+  const flightTimeline = Array.isArray(flights?.upcomingTimeline) ? flights.upcomingTimeline.slice(0, 10) : [];
 
   if (flights && flights.ok && (flights.inboundCount > 0 || flights.outboundCount > 0)) {
-    const earliest = flights.inboundList[0];
-    const earliestHint = earliest
-      ? `最快進場：${earliest.airline} ${earliest.flightNo}（${earliest.originName}→${earliest.destIata}，${earliest.etaMin === 0 ? '已落地滑行' : `約 ${earliest.etaMin} 分鐘落地`}）`
-      : `桃園／松山空域目前以出境離台波段為主`;
+    const nextIn = (flights.inboundList || []).find((f) => Number(f.effectiveMs || 0) >= Date.now() - 10 * 60000) || (flights.inboundList || [])[0];
+    const nextOut = (flights.outboundList || []).find((f) => Number(f.effectiveMs || 0) >= Date.now() - 10 * 60000) || (flights.outboundList || [])[0];
+    const parts = [];
+    if (nextIn) parts.push(`最快進場：${formatFlightBriefLine(nextIn, 'in')}`);
+    if (nextOut) parts.push(`最近起飛：${formatFlightBriefLine(nextOut, 'out')}`);
     happeningNow.push({
       icon: '✈️',
-      tag: '即時航班入境',
-      title: `空域偵測入境 ${flights.inboundCount} 班 ／ 出境 ${flights.outboundCount} 班`,
-      detail: `主力客源國為${topFlightLabel}。${earliestHint}。`,
+      tag: '即時航班起降',
+      title: `全台 4 機場即時入境 ${flights.inboundCount} 班 ／ 出境 ${flights.outboundCount} 班`,
+      detail: `主力客源為${topFlightLabel}。${parts.join('；') || '桃園／小港官方班表與空域雷達同步監控中'}。`,
       countries: topFlightCodes.length > 0 ? topFlightCodes : ['JP', 'HK']
     });
   } else {
     happeningNow.push({
       icon: '✈️',
-      tag: '北部空域動態',
-      title: '桃園 TPE ／ 松山 TSA 雙機場即時監測中',
-      detail: '即時空域目前處於航班低峰或雷達短暫重連狀態，已同步監控機捷與市區觀光動線。',
+      tag: '全台機場動態',
+      title: '桃園 TPE ／ 松山 TSA ／ 高雄 KHH ／ 台中 RMQ 同步監測中',
+      detail: '即時空域目前處於航班低峰或班表更新中，已同步監控機捷與市區觀光動線。',
       countries: ['JP', 'KR', 'HK']
     });
   }
@@ -2969,29 +3440,55 @@ function buildNowAndNext({ taiwanHour, activeSlot, weather, flights, searchDeman
     happeningNow.push({
       icon: '🔎',
       tag: '跨國搜尋脈動',
-      title: `維基五語近 7 日焦點：${hottest.name}（${hottest.total7dViews.toLocaleString('en-US')} 次瀏覽）`,
+      title: `維基八語近 7 日焦點：${hottest.name}（${hottest.total7dViews.toLocaleString('en-US')} 次瀏覽）`,
       detail:
         fastest && fastest.growthPct > 0
           ? `成長動能最強為「${fastest.name}」（週增 +${fastest.growthPct}%），主要查詢語系涵蓋${hottest.topLang?.label || '英語'}與日韓旅客。`
-          : `近 7 日五語維基關注度集中在${wikiTrends.slice(0, 3).map((w) => w.name).join('、')}。`,
+          : `近 7 日八語維基關注度集中在${wikiTrends.slice(0, 3).map((w) => w.name).join('、')}。`,
       countries: ['JP', 'US_EU', 'KR', 'TH']
     });
   }
 
-  // ---------------- Next Steps（未來 1–3 小時推演） ----------------
+  // ---------------- Next Steps（未來 1–4 小時推演，融合具體起降時間） ----------------
 
-  // 推演 1：機場進城波段（由真實入境航班驅動）
+  // 推演 1：機場進城波段（附真實即將落地班號與精準表定／預估時刻）
   if (flights && flights.ok && flights.inboundCount > 0) {
     const inboundCountries = summarizeTopCountries(flights.inboundList, 3);
     const inCodes = inboundCountries.map((c) => c.code);
     const inNames = inboundCountries.map((c) => c.name).join('、') || '國際';
+    const soonIns = (flights.inboundList || [])
+      .filter((f) => Number(f.effectiveMs || 0) >= Date.now() - 15 * 60000)
+      .slice(0, 3);
+    const sampleIns = (soonIns.length > 0 ? soonIns : (flights.inboundList || []).slice(0, 2))
+      .map((f) => `${f.flag}${f.flightNo}(${f.originName}→${f.destIata} ${f.estimatedTime || f.scheduledTime || ''})`)
+      .join('、');
+    const firstWindow = soonIns[0]?.customsWindowLabel || '落地後約 40–75 分鐘出關搭機捷／高捷';
     nextSteps.push({
-      horizon: '未來 1–2 小時',
-      icon: '🚇',
-      title: `${inNames}入境波段湧向機捷與西門／北車旅宿`,
-      detail: `現有 ${flights.inboundCount} 班進場航班通關後，預計 45–110 分鐘內陸續抵達機捷 A1 台北車站、西門町與中山區飯店寄放行李或 Check-in。`,
+      horizon: '未來 0.5–3 小時（即時落地波）',
+      icon: '🛬',
+      title: `${inNames}入境班機陸續落地：${sampleIns || `共 ${flights.inboundCount} 班進場`}`,
+      detail: `${firstWindow}，隨後匯入機捷 A1 台北車站、西門町、中山區飯店或高捷紅線 R4 往駁二／高鐵左營。`,
       targetStations: ['A12/A13 機場站', 'A1 台北車站', '捷運西門站'],
       countries: inCodes.length > 0 ? inCodes : ['HK', 'JP']
+    });
+  }
+
+  // 推演 1.5：近期離境出關波段（含實際／預估起飛時間與航廈登機門）
+  if (flights && flights.ok && flights.outboundCount > 0) {
+    const soonOuts = (flights.outboundList || [])
+      .filter((f) => Number(f.effectiveMs || 0) >= Date.now() - 10 * 60000)
+      .slice(0, 3);
+    const sampleOuts = (soonOuts.length > 0 ? soonOuts : (flights.outboundList || []).slice(0, 2))
+      .map((f) => `${f.flag}${f.flightNo}(${f.originIata}${f.terminal ? ' ' + f.terminal : ''}→${f.destName} 起飛 ${f.estimatedTime || f.scheduledTime || ''})`)
+      .join('、');
+    const outCountries = summarizeTopCountries(flights.outboundList, 3);
+    nextSteps.push({
+      horizon: '未來 1–3 小時（出境起飛波）',
+      icon: '🛫',
+      title: `即將離台出境班次：${sampleOuts || `共 ${flights.outboundCount} 班離場`}`,
+      detail: `帶動台北車站 A1 預辦登機、機捷往機場方向與各航廈報到櫃檯／免稅退稅櫃檯人流升溫。`,
+      targetStations: ['A1 台北車站', 'A12/A13 機場站', '高鐵桃園 A18'],
+      countries: outCountries.map((c) => c.code)
     });
   }
 
@@ -3048,13 +3545,13 @@ function buildNowAndNext({ taiwanHour, activeSlot, weather, flights, searchDeman
       horizon: `本時段 (${activeSlot}) 焦點站點`,
       icon: '📍',
       title: `北部外籍動線最活躍：${topStations.map((s) => s.name.replace(/^捷運|^台鐵|^機捷\s*/, '')).join('、')}`,
-      detail: `依即時雷達航班波段與本波景點打卡綜合推算，上述車站周邊商圈、排隊名店與轉乘月台目前外籍自由行密度最高。`,
+      detail: `依即時雷達與官方班表波段綜合推算，上述車站周邊商圈、排隊名店與轉乘月台目前外籍自由行密度最高。`,
       targetStations: topStations.map((s) => s.name),
       countries: topStations[0].topCountries.slice(0, 4)
     });
   }
 
-  return { happeningNow, nextSteps };
+  return { happeningNow, nextSteps, flightTimeline };
 }
 
 // ============================================================================
@@ -3966,6 +4463,759 @@ function buildDeepTaiwanIntel({ taipeiWeather, liveFx, expatBriefings, expatLife
 }
 
 // ============================================================================
+// 五之二、外國人最愛台灣咖啡廳 ＆ 特色名店直達庫（32 間精準店名 × 即時貼文點名偵測）
+// ============================================================================
+
+const FOREIGNER_FAVORITE_SHOPS = [
+  // ---------- ☕ 冠軍咖啡 ＆ 老宅特色咖啡館 (11 間) ----------
+  {
+    id: 'shop-simple-kaffa-huashan',
+    name: 'Simple Kaffa 興波咖啡（華山旗艦店）',
+    enName: 'Simple Kaffa Flagship',
+    category: 'cafe',
+    categoryLabel: '☕ 冠軍咖啡',
+    city: '台北市',
+    region: 'north',
+    area: '中正區忠孝東路二段（華山旁）',
+    station: '捷運善導寺站 6 號出口（步行 4 分）',
+    countries: ['JP', 'KR', 'US', 'HK', 'SEA'],
+    flags: ['🇺🇸', '🇯🇵', '🇰🇷', '🇭🇰'],
+    signature: '皺皺半熟蜂蜜蛋糕、阿里山手沖咖啡、黑糖拿鐵',
+    priceHint: 'NT$ 200–350',
+    peakHours: '10:30–16:30（常需現場候位）',
+    whyForeignersLove: 'WBC 世界咖啡師大賽冠軍吳則霖主理，連年入選 Big 7 Travel 全球最佳咖啡館，歐美與日韓咖啡迷來台必朝聖第一站。',
+    keywords: ['興波咖啡', '興波', 'simple kaffa', 'シンプルカファ', '심플카파'],
+    googleQuery: 'Simple Kaffa 興波咖啡 華山旗艦店',
+    igTag: 'simplekaffa',
+    naverQuery: '타이베이 심플카파',
+    tabelogQuery: 'Simple Kaffa 台北'
+  },
+  {
+    id: 'shop-simple-kaffa-sola',
+    name: 'Simple Kaffa Sola 天空興波（台北 101 88F）',
+    enName: 'Simple Kaffa Sola Taipei 101',
+    category: 'cafe',
+    categoryLabel: '☕ 高空景觀咖啡',
+    city: '台北市',
+    region: 'north',
+    area: '信義區台北 101 大樓 88 樓',
+    station: '捷運台北 101／世貿站 4 號出口',
+    countries: ['KR', 'JP', 'HK', 'US', 'SEA'],
+    flags: ['🇰🇷', '🇯🇵', '🇭🇰', '🇸🇬'],
+    signature: '高空限定台灣單品手沖、天空興波創意調飲',
+    priceHint: 'NT$ 300–550（需線上預約或現場候位）',
+    peakHours: '14:00–18:30（日落黃金場最搶手）',
+    whyForeignersLove: '全台最高雲端咖啡館，免買觀景台門票即可在 88 樓邊俯瞰台北盆地日落與信義區夜景邊喝世界冠軍咖啡。',
+    keywords: ['天空興波', 'simple kaffa sola', '台北101 88樓', 'taipei 101 coffee'],
+    googleQuery: 'Simple Kaffa Sola 天空興波 台北101',
+    igTag: 'simplekaffasola',
+    naverQuery: '타이베이 101 심플카파 솔라',
+    tabelogQuery: 'Simple Kaffa Sola 台北101'
+  },
+  {
+    id: 'shop-fika-fika',
+    name: 'Fika Fika Cafe（伊通公園創始店）',
+    enName: 'Fika Fika Cafe',
+    category: 'cafe',
+    categoryLabel: '☕ 冠軍咖啡',
+    city: '台北市',
+    region: 'north',
+    area: '中山區伊通街（伊通公園旁）',
+    station: '捷運松江南京站 5 號出口（步行 4 分）',
+    countries: ['US', 'JP', 'KR', 'HK'],
+    flags: ['🇺🇸', '🇯🇵', '🇰🇷', '🇭🇰'],
+    signature: '北歐淺焙手沖、黑糖拿鐵、卡布奇諾與熱壓吐司',
+    priceHint: 'NT$ 180–320',
+    peakHours: '09:30–16:00（外籍數位遊牧族極多）',
+    whyForeignersLove: '北歐盃咖啡烘焙大賽冠軍創辦，明亮簡約北歐風與插座環境深受歐美數位遊牧族、日韓自由行旅人喜愛。',
+    keywords: ['fika fika', '伊通街咖啡', 'フィカフィカ'],
+    googleQuery: 'Fika Fika Cafe 伊通街',
+    igTag: 'fikafikacafe',
+    naverQuery: '타이베이 피카피카 카페',
+    tabelogQuery: 'Fika Fika Cafe 台北'
+  },
+  {
+    id: 'shop-rufous-coffee',
+    name: 'Rufous Coffee Roasters（復興南路店）',
+    enName: 'Rufous Coffee Roasters',
+    category: 'cafe',
+    categoryLabel: '☕ 職人自家烘焙',
+    city: '台北市',
+    region: 'north',
+    area: '大安區復興南路二段',
+    station: '捷運科技大樓站（步行 3 分）',
+    countries: ['JP', 'US', 'KR', 'HK'],
+    flags: ['🇯🇵', '🇺🇸', '🇰🇷', '🇭🇰'],
+    signature: '冰滴咖啡、法蘭絨手沖、焦糖蘋果派與肉桂捲',
+    priceHint: 'NT$ 180–300',
+    peakHours: '13:00–17:30',
+    whyForeignersLove: '多次入榜 Big 7 Travel 亞洲 50 最佳咖啡館，沉穩木質老派職人吧台是日本與歐美精品咖啡發燒友口袋名店。',
+    keywords: ['rufous coffee', 'rufous', 'ルーファス'],
+    googleQuery: 'Rufous Coffee Roasters 台北',
+    igTag: 'rufouscoffee',
+    naverQuery: '타이베이 루퍼스 커피',
+    tabelogQuery: 'Rufous Coffee 台北'
+  },
+  {
+    id: 'shop-fong-da-coffee',
+    name: '蜂大咖啡（西門町 1956 老字號）',
+    enName: 'Fong Da Coffee',
+    category: 'cafe',
+    categoryLabel: '☕ 昭和老派咖啡',
+    city: '台北市',
+    region: 'north',
+    area: '萬華區成都路（西門町）',
+    station: '捷運西門站 1 號出口（步行 2 分）',
+    countries: ['HK', 'JP', 'KR', 'SEA'],
+    flags: ['🇭🇰', '🇯🇵', '🇰🇷', '🇸🇬'],
+    signature: '冰滴咖啡、合桃酥／鮑魚酥／雞仔餅、火腿蛋吐司早餐',
+    priceHint: 'NT$ 120–240',
+    peakHours: '08:30–11:30 早餐時段 ＆ 14:30–17:30',
+    whyForeignersLove: '1956 年開業至今的台北老派咖啡廳代表，門口整排玻璃罐中式糕點與水滴咖啡座是港澳與日本旅客最愛打卡的復古風景。',
+    keywords: ['蜂大咖啡', 'fong da coffee', 'fong da', 'フォンダーコーヒー'],
+    googleQuery: '蜂大咖啡 Fong Da Coffee 西門',
+    igTag: '蜂大咖啡',
+    naverQuery: '타이베이 펑다커피',
+    tabelogQuery: '蜂大咖啡 台北'
+  },
+  {
+    id: 'shop-astoria-cafe',
+    name: '明星咖啡館（武昌街 1949 俄式文學老館）',
+    enName: 'Astoria Cafe',
+    category: 'cafe',
+    categoryLabel: '☕ 歷史老派咖啡',
+    city: '台北市',
+    region: 'north',
+    area: '中正區武昌街一段（城中市場旁）',
+    station: '捷運西門站／台大醫院站（步行 6 分）',
+    countries: ['JP', 'HK', 'US'],
+    flags: ['🇯🇵', '🇭🇰', '🇺🇸'],
+    signature: '俄羅斯軟糖、羅宋湯、維也納咖啡與老台北午茶',
+    priceHint: 'NT$ 220–450',
+    peakHours: '13:30–17:00',
+    whyForeignersLove: '白先勇、三毛等文豪寫作據點，一樓俄式麵包房與二樓優雅歐風沙龍對日本文化深度客與港澳旅人極具魅力。',
+    keywords: ['明星咖啡館', 'astoria cafe', '明星西點', 'アストリア'],
+    googleQuery: '明星咖啡館 Astoria Cafe 台北',
+    igTag: '明星咖啡館',
+    naverQuery: '타이베이 아스토리아 카페',
+    tabelogQuery: '明星咖啡館 台北'
+  },
+  {
+    id: 'shop-san-formosan',
+    name: '森高砂咖啡館（大稻埕台灣產區精品豆）',
+    enName: 'San Formosan Coffee',
+    category: 'cafe',
+    categoryLabel: '☕ 台灣原生豆專賣',
+    city: '台北市',
+    region: 'north',
+    area: '大同區延平北路二段（大稻埕黑美人大酒家舊址）',
+    station: '捷運北門站／大橋頭站（步行 8 分）',
+    countries: ['JP', 'US', 'KR', 'HK'],
+    flags: ['🇯🇵', '🇺🇸', '🇰🇷', '🇭🇰'],
+    signature: '阿里山／古坑／花蓮瑞穗台灣莊園手沖咖啡、濾掛禮盒',
+    priceHint: 'NT$ 200–360',
+    peakHours: '13:00–18:00',
+    whyForeignersLove: '專賣 100% 台灣本土各產區精品咖啡豆，坐落於 1930 年代大稻埕巴洛克建築內，日歐美旅人常順手採購台灣豆當伴手禮。',
+    keywords: ['森高砂咖啡', '森高砂', 'san formosan'],
+    googleQuery: '森高砂咖啡館 大稻埕',
+    igTag: '森高砂咖啡館',
+    naverQuery: '타이베이 산포모산 커피',
+    tabelogQuery: '森高砂咖啡館 台北'
+  },
+  {
+    id: 'shop-cafe-in',
+    name: 'CAFE!N 硬咖啡（衡陽／民權潮流旗艦）',
+    enName: 'CAFE!N',
+    category: 'cafe',
+    categoryLabel: '☕ 潮牌極簡咖啡',
+    city: '台北市',
+    region: 'north',
+    area: '中正區衡陽路／中山區民權西路',
+    station: '捷運西門站／民權西路站（步行 3 分）',
+    countries: ['KR', 'HK', 'SEA', 'JP'],
+    flags: ['🇰🇷', '🇭🇰', '🇹🇭', '🇯🇵'],
+    signature: '冠軍黑咖啡、燕麥拿鐵、蜷尾家聯名吐司與跨界潮牌聯名杯',
+    priceHint: 'NT$ 95–180',
+    peakHours: '09:00–15:00',
+    whyForeignersLove: '純白極簡空間結合三麗鷗／國際插畫家限定聯名，韓國、港澳與泰國年輕旅人最愛早上外帶拍 IG 限動。',
+    keywords: ['cafe!n', 'cafein', '硬咖啡'],
+    googleQuery: 'CAFE!N 硬咖啡 台北',
+    igTag: 'cafeintw',
+    naverQuery: '타이베이 카페인 커피',
+    tabelogQuery: 'CAFE!N 台北'
+  },
+  {
+    id: 'shop-qingtian76',
+    name: '青田七六（大安區昭和日式古蹟咖啡茶屋）',
+    enName: 'Qingtian 76',
+    category: 'cafe',
+    categoryLabel: '☕ 日式古蹟老宅',
+    city: '台北市',
+    region: 'north',
+    area: '大安區青田街 7 巷 6 號（近永康街）',
+    station: '捷運東門站／大安森林公園站（步行 9 分）',
+    countries: ['JP', 'HK', 'US', 'KR'],
+    flags: ['🇯🇵', '🇭🇰', '🇺🇸', '🇰🇷'],
+    signature: '日式庭園午茶、台灣茶與手沖咖啡、和洋定食（入內須著襪）',
+    priceHint: 'NT$ 250–500',
+    peakHours: '11:30–16:30（建議提前預約）',
+    whyForeignersLove: '1931 年台北帝國大學教授宿舍改建，綠意庭院與榻榻米陽光廊道離永康街僅幾步之遙，極受日港歐美慢旅客青睞。',
+    keywords: ['青田七六', '青田街', 'qingtian 76', 'qingtian76'],
+    googleQuery: '青田七六 台北',
+    igTag: '青田七六',
+    naverQuery: '타이베이 칭티엔76',
+    tabelogQuery: '青田七六 台北'
+  },
+  {
+    id: 'shop-narrow-door-tainan',
+    name: '窄門咖啡（台南孔廟 38 公分秘境老屋）',
+    enName: 'Narrow Door Cafe',
+    category: 'cafe',
+    categoryLabel: '☕ 秘境老宅咖啡',
+    city: '台南市',
+    region: 'south',
+    area: '中西區南門路（孔廟正對面）',
+    station: '台鐵台南站轉公車／步行 15 分',
+    countries: ['JP', 'HK', 'US', 'SEA'],
+    flags: ['🇯🇵', '🇭🇰', '🇺🇸', '🇸🇬'],
+    signature: '窄門特調咖啡、老屋二樓窗邊俯瞰孔廟樹蔭',
+    priceHint: 'NT$ 160–280',
+    peakHours: '13:00–17:30',
+    whyForeignersLove: '須側身穿越僅 38 公分寬的紅磚窄巷才能登上二樓百年老宅，是日本旅遊雜誌《るるぶ／HANAKO》介紹台南的定番名店。',
+    keywords: ['窄門咖啡', 'narrow door cafe', '窄門'],
+    googleQuery: '窄門咖啡 台南',
+    igTag: '窄門咖啡',
+    naverQuery: '타이난 좁은문 카페',
+    tabelogQuery: '窄門咖啡 台南'
+  },
+  {
+    id: 'shop-takao-ginza',
+    name: '銀座聚場 House of Takao（高雄鹽埕昭和商場咖啡）',
+    enName: 'House of Takao',
+    category: 'cafe',
+    categoryLabel: '☕ 老商場預約咖啡',
+    city: '高雄市',
+    region: 'south',
+    area: '鹽埕區五福四路（高雄銀座國際商場內）',
+    station: '高捷鹽埕埔站 2 號出口（步行 4 分）',
+    countries: ['JP', 'HK', 'US'],
+    flags: ['🇯🇵', '🇭🇰', '🇺🇸'],
+    signature: '手沖單品咖啡、手作肉桂捲與老拱廊建築空間',
+    priceHint: 'NT$ 200–320（採預約制為主）',
+    peakHours: '13:00–18:00（週五至週日）',
+    whyForeignersLove: '藏身 1936 年高雄第一座百貨拱廊商場內，近年屢登日本與港澳設計媒體，是造訪駁二與鹽埕的必訪特色秘境店。',
+    keywords: ['銀座聚場', 'house of takao', '高雄銀座'],
+    googleQuery: '銀座聚場 高雄鹽埕',
+    igTag: '銀座聚場',
+    naverQuery: '가오슝 긴자 찻집 카페',
+    tabelogQuery: '銀座聚場 高雄'
+  },
+
+  // ---------- 🍵 台灣茶樓 ＆ 百年茶行 (6 間) ----------
+  {
+    id: 'shop-amei-teahouse',
+    name: '九份阿妹茶樓（山海燈籠地標茶館）',
+    enName: 'A-MEI Tea House',
+    category: 'tea',
+    categoryLabel: '🍵 景觀茶樓',
+    city: '新北市',
+    region: 'north',
+    area: '瑞芳區九份豎崎路 20 號',
+    station: '台鐵瑞芳站轉公車 788/965 至九份老街',
+    countries: ['JP', 'KR', 'US', 'HK', 'SEA'],
+    flags: ['🇯🇵', '🇰🇷', '🇺🇸', '🇹🇭'],
+    signature: '台灣高山烏龍熱茶組（附茶梅、綠豆糕、芝麻酥）',
+    priceHint: 'NT$ 300／人',
+    peakHours: '16:30–20:00（點燈夜景尖峰）',
+    whyForeignersLove: '紅燈籠木造階梯建築享譽全球，是日韓歐美與東南亞旅客造訪九份必拍與體驗台灣功夫茶的第一名地標茶館。',
+    keywords: ['阿妹茶樓', 'a-mei tea', 'amei tea', '阿妹茶酒館', '아메이찻집', 'あめおちゃ'],
+    googleQuery: '阿妹茶樓 九份',
+    igTag: 'ameiteahouse',
+    naverQuery: '지우펀 아메이찻집',
+    tabelogQuery: '阿妹茶樓 九份'
+  },
+  {
+    id: 'shop-yonshin-tea',
+    name: '永心鳳茶（微風信義／中山新台式茶沙龍）',
+    enName: 'Yonshin Tea & Cake',
+    category: 'tea',
+    categoryLabel: '🍵 時髦台茶餐酒',
+    city: '台北市',
+    region: 'north',
+    area: '信義區微風信義 3F ／ 中山新光南西',
+    station: '捷運市政府站 3 號出口／中山站',
+    countries: ['JP', 'HK', 'KR', 'US'],
+    flags: ['🇯🇵', '🇭🇰', '🇰🇷', '🇺🇸'],
+    signature: '高腳杯冷泡紅玉／金萱茶、剝皮辣椒雞湯、台茶千層蛋糕',
+    priceHint: 'NT$ 350–550',
+    peakHours: '12:00–14:30 ＆ 18:00–20:30',
+    whyForeignersLove: '用香檳高腳杯喝台灣頂級冷泡茶配時髦台菜與千層蛋糕，復古洋派空間深獲日本女性旅人與港澳潮客喜愛。',
+    keywords: ['永心鳳茶', 'yonshin tea', 'yonshin'],
+    googleQuery: '永心鳳茶 微風信義',
+    igTag: 'yonshintea',
+    naverQuery: '타이베이 영심봉차',
+    tabelogQuery: '永心鳳茶 台北'
+  },
+  {
+    id: 'shop-chun-shui-tang',
+    name: '春水堂創始店（台中四維街珍珠奶茶發源地）',
+    enName: 'Chun Shui Tang Original Store',
+    category: 'tea',
+    categoryLabel: '🍵 珍奶發源名店',
+    city: '台中市',
+    region: 'central',
+    area: '西區四維街 30 號（台北多區亦有分店）',
+    station: '台鐵台中站轉公車 10 分（近台中州廳）',
+    countries: ['JP', 'US', 'KR', 'HK', 'SEA'],
+    flags: ['🇯🇵', '🇺🇸', '🇰🇷', '🇭🇰'],
+    signature: '元祖冰珍珠奶茶、功夫麵、頂級烏魚子／招牌滷豆干',
+    priceHint: 'NT$ 200–380',
+    peakHours: '11:30–14:30 ＆ 17:30–20:00',
+    whyForeignersLove: '全球公認珍珠奶茶發源地，日本與歐美旅客專程赴台中創始店朝聖「世界第一杯珍珠奶茶」的歷史起點。',
+    keywords: ['春水堂', 'chun shui tang', '春水堂創始店', '춘수당'],
+    googleQuery: '春水堂 創始店 台中四維街',
+    igTag: 'chunshuitang',
+    naverQuery: '타이중 춘수당 본점',
+    tabelogQuery: '春水堂 台中'
+  },
+  {
+    id: 'shop-lin-hua-tai',
+    name: '林華泰茶行（大稻埕 1883 百年批發茶行）',
+    enName: 'Lin Hua Tai Tea Co.',
+    category: 'tea',
+    categoryLabel: '🍵 百年老字號茶行',
+    city: '台北市',
+    region: 'north',
+    area: '大同區重慶北路二段 193 號',
+    station: '捷運大橋頭站 1 號出口（步行 5 分）',
+    countries: ['JP', 'HK', 'US', 'KR'],
+    flags: ['🇯🇵', '🇭🇰', '🇺🇸', '🇰🇷'],
+    signature: '凍頂烏龍、東方美人茶、文山包種茶、蜜香紅茶（依價位秤重現包）',
+    priceHint: 'NT$ 300–1,200／罐（批發實惠價）',
+    peakHours: '10:00–17:30',
+    whyForeignersLove: '1883 年創立至今的台北最老茶行，成排大鋁桶茶葉香氣撲鼻、價格公開透明且支援日英語接待，日客買茶首選。',
+    keywords: ['林華泰茶行', '林華泰', 'lin hua tai', 'リンホアタイ'],
+    googleQuery: '林華泰茶行 台北',
+    igTag: '林華泰茶行',
+    naverQuery: '타이베이 린화타이 차',
+    tabelogQuery: '林華泰茶行 台北'
+  },
+  {
+    id: 'shop-yao-yang-tea',
+    name: '嶢陽茶行（百年精裝台灣茶名店）',
+    enName: 'Yao Yang Tea',
+    category: 'tea',
+    categoryLabel: '🍵 精品伴手禮茶行',
+    city: '台北市',
+    region: 'north',
+    area: '中山區長春路旗艦店 ／ 台北 101 專櫃',
+    station: '捷運中山站／松江南京站（步行 7 分）',
+    countries: ['JP', 'US', 'HK', 'SEA'],
+    flags: ['🇯🇵', '🇺🇸', '🇭🇰', '🇸🇬'],
+    signature: '花罐精裝阿里山烏龍、桂花烏龍、炭焙鐵觀音禮盒',
+    priceHint: 'NT$ 450–1,500',
+    peakHours: '11:00–19:00',
+    whyForeignersLove: '精緻東方花卉鐵罐包裝搭配試飲服務，深獲日本商務客與歐美旅人購買高質感台灣茶禮盒。',
+    keywords: ['嶢陽茶行', '嶢陽', 'yao yang tea'],
+    googleQuery: '嶢陽茶行 長春旗艦店',
+    igTag: '嶢陽茶行',
+    naverQuery: '타이베이 야오양 차',
+    tabelogQuery: '嶢陽茶行 台北'
+  },
+  {
+    id: 'shop-maokong-yaoyue',
+    name: '貓空邀月茶坊（24 小時山林夜景茶館）',
+    enName: 'Yao Yue Teahouse Maokong',
+    category: 'tea',
+    categoryLabel: '🍵 山景茶館',
+    city: '台北市',
+    region: 'north',
+    area: '文山區指南路三段（貓空纜車山區）',
+    station: '貓空纜車貓空站（步行／小公車約 10 分）',
+    countries: ['US', 'HK', 'JP', 'SEA'],
+    flags: ['🇺🇸', '🇭🇰', '🇯🇵', '🇸🇬'],
+    signature: '木柵正欉鐵觀音現泡茶具組、茶葉炒飯、茶油麵線',
+    priceHint: 'NT$ 250–450',
+    peakHours: '17:00–23:00（看夕陽與台北盆地夜景）',
+    whyForeignersLove: '全年無休 24 小時營業的茶園露天茶席，歐美背包客與港澳自由行最愛搭水晶貓纜上山徹夜泡茶賞夜景。',
+    keywords: ['邀月茶坊', '貓空茶館', 'yao yue', 'maokong tea'],
+    googleQuery: '邀月茶坊 貓空',
+    igTag: '邀月茶坊',
+    naverQuery: '타이베이 마오콩 야오웨 찻집',
+    tabelogQuery: '邀月茶坊 貓空'
+  },
+
+  // ---------- 🛍️ 文創選物 ＆ 特色必逛名店 (8 間) ----------
+  {
+    id: 'shop-lai-hao',
+    name: '來好 LAI HAO（永康街台灣風格禮物選物店）',
+    enName: 'LAI HAO Taiwan Gift Shop',
+    category: 'select',
+    categoryLabel: '🛍️ 台灣文創選物',
+    city: '台北市',
+    region: 'north',
+    area: '大安區永康街 6 巷 11 號（鄰近鼎泰豐）',
+    station: '捷運東門站 5 號出口（步行 3 分）',
+    countries: ['JP', 'KR', 'HK', 'US', 'SEA'],
+    flags: ['🇯🇵', '🇰🇷', '🇭🇰', '🇺🇸'],
+    signature: '台灣花磚杯墊、茄芷袋設計款、台灣啤酒造型襪、茶葉禮盒',
+    priceHint: 'NT$ 150–1,000（支援滿 NT$2,000 退稅）',
+    peakHours: '12:00–20:30（日韓客密度最高）',
+    whyForeignersLove: '被日韓旅遊書譽為「台北最好買的台灣味選物店」，集結全台原創設計師雜貨與質感伴手禮，語言友善好逛。',
+    keywords: ['來好', 'lai hao', 'laihao', 'ライハオ', '라이하오'],
+    googleQuery: '來好 LAI HAO 永康街',
+    igTag: 'laihao_tw',
+    naverQuery: '타이베이 라이하오 기념품',
+    tabelogQuery: '來好 LAI HAO 台北'
+  },
+  {
+    id: 'shop-gaojian-bucket',
+    name: '高建桶店（迪化街茄芷袋 ＆ 百年竹木器具名店）',
+    enName: 'Gao Jian Bucket Shop',
+    category: 'select',
+    categoryLabel: '🛍️ 迪化街必逛名店',
+    city: '台北市',
+    region: 'north',
+    area: '大同區迪化街一段 204 號',
+    station: '捷運大橋頭站 1 號出口（步行 7 分）',
+    countries: ['JP', 'KR', 'HK', 'US'],
+    flags: ['🇯🇵', '🇰🇷', '🇭🇰', '🇺🇸'],
+    signature: '台灣 LV「漁師網茄芷袋」（全尺寸色系）、手工蒸籠與竹編籃',
+    priceHint: 'NT$ 40–350',
+    peakHours: '10:30–17:30（日本觀光客排隊熱區）',
+    whyForeignersLove: '日本旅遊界稱為「漁師網バッグ（漁夫網袋）」聖地，門口掛滿繽紛台式茄芷袋與蒸籠，幾乎每位日客都會帶 3–5 個回國。',
+    keywords: ['高建桶店', '茄芷袋', '漁師網', 'gao jian', '高建'],
+    googleQuery: '高建桶店 迪化街',
+    igTag: '高建桶店',
+    naverQuery: '타이베이 디화제 가오젠',
+    tabelogQuery: '高建桶店 台北'
+  },
+  {
+    id: 'shop-good-chos',
+    name: '好丘 Good Cho\'s（四四南村眷村貝果 ＆ 台灣好物）',
+    enName: 'Good Cho\'s Four Four South Village',
+    category: 'select',
+    categoryLabel: '🛍️ 眷村選物＆貝果',
+    city: '台北市',
+    region: 'north',
+    area: '信義區松勤街 54 號（四四南村內）',
+    station: '捷運台北 101／世貿站 2 號出口（步行 4 分）',
+    countries: ['JP', 'HK', 'US', 'KR'],
+    flags: ['🇯🇵', '🇭🇰', '🇺🇸', '🇰🇷'],
+    signature: '地瓜乳酪／桂花紫薯手工貝果、台灣在地文創選物與老眷村拍台北 101',
+    priceHint: 'NT$ 80–320',
+    peakHours: '11:00–17:30（週末創意市集最熱鬧）',
+    whyForeignersLove: '緊鄰台北 101 的歷史紅磚眷村，結合台灣特色食材手工貝果與嚴選在地選物店，拍完 101 必順遊。',
+    keywords: ['好丘', 'good cho', '四四南村'],
+    googleQuery: '好丘 Good Chos 四四南村',
+    igTag: 'goodchos_tw',
+    naverQuery: '타이베이 사사남촌 굿초스',
+    tabelogQuery: '好丘 台北'
+  },
+  {
+    id: 'shop-vvg-something',
+    name: '好樣本事 VVG Something（東區全球最美 20 書店）',
+    enName: 'VVG Something',
+    category: 'select',
+    categoryLabel: '🛍️ 獨立書店＆古董選物',
+    city: '台北市',
+    region: 'north',
+    area: '大安區忠孝東路四段 181 巷 40 弄',
+    station: '捷運忠孝敦化站 1 號出口（步行 4 分）',
+    countries: ['JP', 'US', 'HK'],
+    flags: ['🇯🇵', '🇺🇸', '🇭🇰'],
+    signature: '歐日絕版設計書、復古生活器物、手工文具與咖啡選物',
+    priceHint: '免費參觀 ‧ 選物 NT$ 200 起',
+    peakHours: '13:00–19:00',
+    whyForeignersLove: '獲選美國 Flavorwire 全球最美 20 間書店之一，小巧復古的赤紅大門與藏書陳列吸引無數歐美與日本文青朝聖。',
+    keywords: ['好樣本事', 'vvg something', 'vvg'],
+    googleQuery: '好樣本事 VVG Something 台北',
+    igTag: 'vvgtaipei',
+    naverQuery: '타이베이 VVG 서점',
+    tabelogQuery: '好樣本事 台北'
+  },
+  {
+    id: 'shop-xiaoqi-chifeng',
+    name: '小器生活道具（赤峰街質感器物選物名店）',
+    enName: 'Xiaoqi +g Chifeng',
+    category: 'select',
+    categoryLabel: '🛍️ 生活器物選物',
+    city: '台北市',
+    region: 'north',
+    area: '大同區赤峰街 29 號（中山南西商圈）',
+    station: '捷運中山站 4 號出口（步行 4 分）',
+    countries: ['JP', 'HK', 'KR'],
+    flags: ['🇯🇵', '🇭🇰', '🇰🇷'],
+    signature: '台灣原創啤酒玻璃杯、日本工藝餐具與赤峰街老宅文青選物',
+    priceHint: 'NT$ 250–1,200',
+    peakHours: '13:00–20:00',
+    whyForeignersLove: '赤峰街文青商圈最具代表性的器物選物店，搭配周邊古著店、獨立書店與咖啡館，是港澳日韓青年必逛街區。',
+    keywords: ['小器生活', '小器', '赤峰街', 'xiaoqi', 'chifeng'],
+    googleQuery: '小器生活道具 赤峰街',
+    igTag: 'xiaoqi_life',
+    naverQuery: '타이베이 중산 치펑제 소품샵',
+    tabelogQuery: '小器生活 台北'
+  },
+  {
+    id: 'shop-eslite-songyan',
+    name: '誠品生活松菸（24 小時旗艦書店 ＆ 台灣設計品牌）',
+    enName: 'Eslite Spectrum Songyan 24H',
+    category: 'select',
+    categoryLabel: '🛍️ 24H 書店＆文創',
+    city: '台北市',
+    region: 'north',
+    area: '信義區菸廠路 88 號（松山文創園區內）',
+    station: '捷運國父紀念館站 5 號出口（步行 7 分）',
+    countries: ['HK', 'JP', 'US', 'KR', 'SEA'],
+    flags: ['🇭🇰', '🇯🇵', '🇺🇸', '🇸🇬'],
+    signature: '24 小時不打烊誠品書店、黑膠音樂館、手作吹玻璃與台灣原創設計服飾',
+    priceHint: '全館多店支援外籍退稅',
+    peakHours: '14:00–22:00（深夜 24H 書店亦多外籍旅人）',
+    whyForeignersLove: '伊東豊雄設計建築，接棒 24 小時誠品書店地標，能一次買齊台灣文創、黑膠、茶具與設計服飾並享受雨天室內漫遊。',
+    keywords: ['誠品松菸', '誠品生活松菸', 'eslite songyan', 'eslite'],
+    googleQuery: '誠品生活松菸 24小時',
+    igTag: 'eslitespectrum',
+    naverQuery: '타이베이 성품서점 송산',
+    tabelogQuery: '誠品生活松菸 台北'
+  },
+  {
+    id: 'shop-inblooom',
+    name: '印花樂 inBlooom（大稻埕台灣老花布設計名店）',
+    enName: 'inBlooom Dadaocheng',
+    category: 'select',
+    categoryLabel: '🛍️ 台灣印花設計店',
+    city: '台北市',
+    region: 'north',
+    area: '大同區民樂街 28 號（迪化街旁）',
+    station: '捷運北門站 3 號出口（步行 8 分）',
+    countries: ['JP', 'HK', 'US', 'SEA'],
+    flags: ['🇯🇵', '🇭🇰', '🇺🇸', '🇸🇬'],
+    signature: '台灣八哥／老磁磚／海棠花窗印花帆布包、餐墊與手作絹印 DIY',
+    priceHint: 'NT$ 250–1,200',
+    peakHours: '11:00–18:00',
+    whyForeignersLove: '把台灣老花磚、鐵窗花與台灣八哥轉化為高質感布包與杯袋，連年入選日本與香港大稻埕必逛選物清單。',
+    keywords: ['印花樂', 'inblooom'],
+    googleQuery: '印花樂 大稻埕',
+    igTag: 'inblooom',
+    naverQuery: '타이베이 인블룸 디화제',
+    tabelogQuery: '印花樂 台北'
+  },
+  {
+    id: 'shop-hayashi-tainan',
+    name: '台南林百貨（1932 昭和復古文創百貨 ＆ 頂樓神社）',
+    enName: 'Hayashi Department Store',
+    category: 'select',
+    categoryLabel: '🛍️ 古蹟文創百貨',
+    city: '台南市',
+    region: 'south',
+    area: '中西區忠義路二段 63 號',
+    station: '台鐵台南站（步行 15 分或搭公車 5 分）',
+    countries: ['JP', 'HK', 'US', 'KR'],
+    flags: ['🇯🇵', '🇭🇰', '🇺🇸', '🇰🇷'],
+    signature: '台南限定文創選物、指針式古董電梯、頂樓昭和鳥居神社與奉茶伴手禮',
+    priceHint: '免費入館 ‧ 館內支援退稅',
+    peakHours: '13:00–20:00',
+    whyForeignersLove: '台灣僅存最古老的昭和摩登百貨，保留二次大戰彈孔與頂樓神社，集結台南最精選工藝與特色伴手禮。',
+    keywords: ['林百貨', 'hayashi department', 'ハヤシ百貨店'],
+    googleQuery: '林百貨 台南',
+    igTag: 'hayashidepartmentstore',
+    naverQuery: '타이난 하야시 백화점',
+    tabelogQuery: '林百貨 台南'
+  },
+
+  // ---------- 🥐 排隊甜點、冰品 ＆ 伴手禮名店 (7 間) ----------
+  {
+    id: 'shop-latelier-lotus',
+    name: '甜滿 L\'Atelier Lotus（永康街韓客最狂排隊牛軋餅）',
+    enName: 'L\'Atelier Lotus Nougat Cracker',
+    category: 'bakery',
+    categoryLabel: '🥐 韓客瘋搶名店',
+    city: '台北市',
+    region: 'north',
+    area: '大安區永康街 31 巷 10 號',
+    station: '捷運東門站 5 號出口（步行 4 分）',
+    countries: ['KR', 'HK', 'JP', 'SEA'],
+    flags: ['🇰🇷', '🇭🇰', '🇯🇵', '🇸🇬'],
+    signature: '香蔥牛軋餅（手工現夾不黏牙，上午常開門即完售）',
+    priceHint: 'NT$ 200／盒（現場限購）',
+    peakHours: '08:30–10:30（開門前即大排長龍）',
+    whyForeignersLove: '韓國 Naver 與 YouTube 譽為「來台北一定要搶到的第一名牛軋餅」，每天早上店門口九成以上都是韓國與港澳旅客。',
+    keywords: ['甜滿', 'atelier lotus', '拉提耶', '라뜰리에 루터스', '누가크래커'],
+    googleQuery: '甜滿 L Atelier Lotus 永康街',
+    igTag: 'latelierlotus',
+    naverQuery: '타이베이 라뜰리에 루터스 누가크래커',
+    tabelogQuery: 'L Atelier Lotus 台北'
+  },
+  {
+    id: 'shop-chiate-bakery',
+    name: '佳德鳳梨酥（南京三民排隊始祖名店）',
+    enName: 'Chia Te Bakery',
+    category: 'bakery',
+    categoryLabel: '🥐 排隊伴手禮',
+    city: '台北市',
+    region: 'north',
+    area: '松山區南京東路五段 88 號',
+    station: '捷運南京三民站 2 號出口（步行 3 分）',
+    countries: ['KR', 'HK', 'JP', 'SEA', 'US'],
+    flags: ['🇰🇷', '🇭🇰', '🇯🇵', '🇸🇬'],
+    signature: '原味鳳梨酥、蔓越莓鳳梨酥、蔥軋餅、太陽餅',
+    priceHint: 'NT$ 432–864／盒',
+    peakHours: '09:30–18:00（全日排隊不斷）',
+    whyForeignersLove: '台北鳳梨酥金賞始祖，外皮奶香酥鬆、內餡香甜不膩，是韓國、港澳與星馬旅客扛整箱回國的定番名店。',
+    keywords: ['佳德鳳梨酥', '佳德', 'chia te', 'chiate', '치아더'],
+    googleQuery: '佳德鳳梨酥 台北南京東路',
+    igTag: 'chiatebakery',
+    naverQuery: '타이베이 치아더 펑리수',
+    tabelogQuery: '佳德鳳梨酥 台北'
+  },
+  {
+    id: 'shop-sunnyhills',
+    name: '微熱山丘 SunnyHills（民生公園奉茶土鳳梨酥體驗店）',
+    enName: 'SunnyHills Taipei',
+    category: 'bakery',
+    categoryLabel: '🥐 奉茶名店',
+    city: '台北市',
+    region: 'north',
+    area: '松山區民生東路五段 36 巷（富錦街綠蔭帶）',
+    station: '捷運南京三民站／松山機場站（步行 12 分）',
+    countries: ['JP', 'US', 'HK', 'SEA'],
+    flags: ['🇯🇵', '🇺🇸', '🇭🇰', '🇸🇬'],
+    signature: '免費招待一整顆土鳳梨酥＋現泡烏龍茶、蘋果酥',
+    priceHint: 'NT$ 500／10入禮盒',
+    peakHours: '11:00–17:00',
+    whyForeignersLove: '進店即免費奉上一整塊土鳳梨酥與熱烏龍茶的台灣待客款待體驗，讓日本與歐美旅人讚不絕口並順遊富錦街咖啡圈。',
+    keywords: ['微熱山丘', 'sunnyhills', 'サニーヒルズ', '써니힐'],
+    googleQuery: '微熱山丘 SunnyHills 台北民生公園',
+    igTag: 'sunnyhills_tw',
+    naverQuery: '타이베이 써니힐 펑리수',
+    tabelogQuery: '微熱山丘 台北'
+  },
+  {
+    id: 'shop-okura-the-nine',
+    name: '大倉久和 The Nine 烘焙坊（日客指定復古牛軋糖）',
+    enName: 'The Nine Bakery Okura Prestige',
+    category: 'bakery',
+    categoryLabel: '🥐 飯店精品伴手禮',
+    city: '台北市',
+    region: 'north',
+    area: '中山區南京東路一段 9 號 1 樓',
+    station: '捷運中山站 3 號出口（步行 4 分）',
+    countries: ['JP', 'HK', 'KR'],
+    flags: ['🇯🇵', '🇭🇰', '🇰🇷'],
+    signature: '復古花紋單顆包裝牛奶／抹茶／夏威夷豆牛軋糖、鳳梨酥禮盒',
+    priceHint: 'NT$ 520–850／盒',
+    peakHours: '10:30–18:30',
+    whyForeignersLove: '每個牛軋糖皆有不同復古台灣圖騰包裝紙，顏值與奶香兼具，長年在日本「台北お土産排行榜」穩居前三名。',
+    keywords: ['大倉久和', 'the nine', 'okura nougat', 'オークラ ヌガー'],
+    googleQuery: '大倉久和 The Nine 烘焙坊',
+    igTag: 'okuraprestigetaipei',
+    naverQuery: '타이베이 오쿠라 호텔 누가',
+    tabelogQuery: '大倉久和 The Nine 台北'
+  },
+  {
+    id: 'shop-pinzan-mango',
+    name: '冰讚 Pinzan（雙連站季節限定新鮮愛文芒果雪花冰）',
+    enName: 'Pinzan Mango Shaved Ice',
+    category: 'bakery',
+    categoryLabel: '🥐 傳奇排隊冰店',
+    city: '台北市',
+    region: 'north',
+    area: '大同區雙連街 2 號（寧夏夜市旁）',
+    station: '捷運雙連站 2 號出口（步行 3 分）',
+    countries: ['JP', 'KR', 'HK', 'SEA'],
+    flags: ['🇯🇵', '🇰🇷', '🇭🇰', '🇸🇬'],
+    signature: '新鮮現切愛文芒果雪花冰（僅每年 4–10 月產季營業）＋手工布丁',
+    priceHint: 'NT$ 190–220',
+    peakHours: '12:00–17:30（產季大排長龍）',
+    whyForeignersLove: '堅持只在台灣愛文芒果產季開業，店內超過八成客人是日本與韓國自由行旅人，被譽為台北第一名芒果冰。',
+    keywords: ['冰讚', 'pinzan', 'ピンザン', '빙잔'],
+    googleQuery: '冰讚 Pinzan 雙連',
+    igTag: '冰讚',
+    naverQuery: '타이베이 빙잔 망고빙수',
+    tabelogQuery: '冰讚 台北'
+  },
+  {
+    id: 'shop-miyahara-taichung',
+    name: '宮原眼科 Miyahara（台中百年紅磚銀行冰淇淋 ＆ 糕餅）',
+    enName: 'Miyahara Taichung',
+    category: 'bakery',
+    categoryLabel: '🥐 台中必訪地標店',
+    city: '台中市',
+    region: 'central',
+    area: '中區中山路 20 號（台中車站前）',
+    station: '台鐵台中站（步行 3 分）',
+    countries: ['JP', 'KR', 'HK', 'US', 'SEA'],
+    flags: ['🇯🇵', '🇰🇷', '🇭🇰', '🇸🇬'],
+    signature: '60 種口味台灣茶／巧克力冰淇淋＋整塊乳酪蛋糕配料、唱片書本包裝鳳梨酥',
+    priceHint: 'NT$ 180–450',
+    peakHours: '11:00–19:00',
+    whyForeignersLove: '1927 年日治眼科診所改造成哈利波特風格挑高圖書館空間，是外國旅客造訪台中辨識度最高的排隊名店。',
+    keywords: ['宮原眼科', 'miyahara', '미야하라', '宮原'],
+    googleQuery: '宮原眼科 台中',
+    igTag: 'miyahara1927',
+    naverQuery: '타이중 미야하라 아이스크림',
+    tabelogQuery: '宮原眼科 台中'
+  },
+  {
+    id: 'shop-ninao-tainan',
+    name: '蜷尾家甘味処 NINAO（台南正興街世界獎項霜淇淋）',
+    enName: 'NINAO Gelato Tainan',
+    category: 'bakery',
+    categoryLabel: '🥐 台南人氣霜淇淋',
+    city: '台南市',
+    region: 'south',
+    area: '中西區正興街 92 號',
+    station: '台鐵台南站轉公車（國華正興商圈）',
+    countries: ['JP', 'HK', 'KR', 'SEA'],
+    flags: ['🇯🇵', '🇭🇰', '🇰🇷', '🇸🇬'],
+    signature: '每日限定 2 種台灣味霜淇淋（麵茶、鐵觀音、日月潭紅茶、海鹽牛乳）',
+    priceHint: 'NT$ 100–130',
+    peakHours: '13:00–18:30（抽號碼牌）',
+    whyForeignersLove: '曾獲世界義式冰淇淋大賽亞軍並紅回東京設點，老木屋立食街景與台灣茶口味是台南散策必拍甜品店。',
+    keywords: ['蜷尾家', 'ninao', 'ニナオ'],
+    googleQuery: '蜷尾家 台南正興街',
+    igTag: 'ninaogelato',
+    naverQuery: '타이난 니나오 아이스크림',
+    tabelogQuery: '蜷尾家 台南'
+  }
+];
+
+function buildForeignerFavoriteShops(posts = []) {
+  const safePosts = Array.isArray(posts) ? posts : [];
+  return FOREIGNER_FAVORITE_SHOPS.map((shop) => {
+    const matchedPostIds = [];
+    const seenAuthors = new Set();
+    for (const p of safePosts) {
+      const hay = `${p.title || ''} ${p.text || ''} ${p.translatedText || ''}`;
+      const hayLow = hay.toLowerCase();
+      let hit = false;
+      for (const kw of shop.keywords || []) {
+        const kLow = String(kw || '').toLowerCase();
+        if (!kLow) continue;
+        if (/^[a-z0-9\s!'.-]+$/i.test(kLow)) {
+          const esc = kLow.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          if (new RegExp(`\\b${esc}\\b`, 'i').test(hayLow)) { hit = true; break; }
+        } else if (hayLow.includes(kLow)) {
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        const aKey = String(p.author?.id || p.author?.handle || p.id || '').toLowerCase();
+        if (aKey && seenAuthors.has(aKey)) continue;
+        if (aKey) seenAuthors.add(aKey);
+        if (p.id) matchedPostIds.push(p.id);
+      }
+    }
+    return {
+      ...shop,
+      liveMentions: matchedPostIds.length,
+      matchedPostIds: matchedPostIds.slice(0, 6)
+    };
+  });
+}
+
+// ============================================================================
 // 六、主整合函式 (buildForeignPulseIntel) 與 HTTP Handler (handleIntelApi)
 // ============================================================================
 
@@ -4049,6 +5299,7 @@ async function buildForeignPulseIntel(options = {}) {
   const northernHub = buildNorthernHub(flights, taipeiWeather, posts, spots, activeSlot);
   const stayZones = enrichStayZones(posts, spots);
   const foodHotspots = enrichFoodHotspots(posts, spots);
+  const favoriteShops = buildForeignerFavoriteShops(posts);
   const nowAndNext = buildNowAndNext({
     taiwanHour,
     activeSlot,
@@ -4084,6 +5335,7 @@ async function buildForeignPulseIntel(options = {}) {
     northernHub,
     stayZones,
     foodHotspots,
+    favoriteShops,
     deepTaiwan
   };
 }

@@ -146,8 +146,9 @@ function slimIntel(intel) {
         outboundCount: Number(intel.flights.outboundCount || 0),
         ...(intel.flights.byAirport ? { byAirport: intel.flights.byAirport } : {}),
         byCountry: (Array.isArray(intel.flights.byCountry) ? intel.flights.byCountry : []).slice(0, 18),
-        inboundList: (Array.isArray(intel.flights.inboundList) ? intel.flights.inboundList : []).slice(0, 24),
-        outboundList: (Array.isArray(intel.flights.outboundList) ? intel.flights.outboundList : []).slice(0, 20),
+        inboundList: (Array.isArray(intel.flights.inboundList) ? intel.flights.inboundList : []).slice(0, 34),
+        outboundList: (Array.isArray(intel.flights.outboundList) ? intel.flights.outboundList : []).slice(0, 28),
+        ...(Array.isArray(intel.flights.upcomingTimeline) ? { upcomingTimeline: intel.flights.upcomingTimeline.slice(0, 12) } : {}),
         airportTransitSurge: Array.isArray(intel.flights.airportTransitSurge) ? intel.flights.airportTransitSurge.slice(0, 5) : []
       }
     : null;
@@ -184,6 +185,7 @@ function slimIntel(intel) {
     northernHub: intel.northernHub || null,
     stayZones: (Array.isArray(intel.stayZones) ? intel.stayZones : []).slice(0, 12),
     foodHotspots: (Array.isArray(intel.foodHotspots) ? intel.foodHotspots : []).slice(0, 12),
+    ...(Array.isArray(intel.favoriteShops) ? { favoriteShops: intel.favoriteShops.slice(0, 36) } : {}),
     ...(intel.deepTaiwan ? { deepTaiwan: intel.deepTaiwan } : {})
   };
 }

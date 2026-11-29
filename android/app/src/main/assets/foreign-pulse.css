@@ -5454,3 +5454,434 @@ html[data-theme="light"] .fp-sentiment-col.is-pain {
     text-align: center;
   }
 }
+
+/* ============================================================================
+ * 十六、V7 即時航班起降時刻看板 ＆ 外國人最愛咖啡廳／特色名店直達榜（深／亮雙主題）
+ * ============================================================================ */
+
+/* 首頁「未來 2–6 小時」內嵌即時航班起降時刻小看板 */
+.fp-nn-flight-ticker {
+  margin: 10px 0 6px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.52);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fp-nn-ticker-title {
+  font-size: 0.73rem;
+  font-weight: 800;
+  color: var(--fp-accent);
+  letter-spacing: 0.02em;
+}
+.fp-nn-ticker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.fp-nn-ticker-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.56);
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+.fp-nn-dir {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.67rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.fp-nn-dir.is-in {
+  background: rgba(14, 165, 233, 0.2);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+}
+.fp-nn-dir.is-out {
+  background: rgba(249, 115, 22, 0.2);
+  color: #fb923c;
+  border: 1px solid rgba(251, 146, 60, 0.42);
+}
+.fp-nn-time {
+  font-family: var(--font-mono);
+  font-weight: 900;
+  font-size: 0.84rem;
+  color: var(--text-main);
+  flex-shrink: 0;
+}
+.fp-nn-flt {
+  color: var(--text-secondary);
+  flex: 1 1 180px;
+  min-width: 0;
+  word-break: break-word;
+}
+.fp-nn-flt strong {
+  color: var(--text-main);
+  font-family: var(--font-mono);
+}
+.fp-nn-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.fp-nn-meta small {
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  color: var(--text-muted);
+}
+.fp-radar-dot {
+  font-size: 0.72rem;
+}
+
+/* 航班頁專業表定 vs 預估／實際起降時刻列與狀態徽章 */
+.fp-flt-ac {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: rgba(148, 163, 184, 0.14);
+  padding: 1px 6px;
+  border-radius: 6px;
+  margin-left: 4px;
+}
+.fp-flight-time-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  margin: 4px 0;
+  border-radius: 10px;
+  background: rgba(14, 165, 233, 0.09);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+}
+.fp-flight-time-strip.is-out {
+  background: rgba(249, 115, 22, 0.09);
+  border-color: rgba(251, 146, 60, 0.26);
+}
+.fp-flt-clock-block {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.fp-flt-clock-label {
+  font-size: 0.69rem;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+.fp-flt-clock-main {
+  font-family: var(--font-mono);
+  font-size: 1.08rem;
+  font-weight: 900;
+  color: var(--fp-accent);
+  letter-spacing: 0.02em;
+}
+.fp-flight-time-strip.is-out .fp-flt-clock-main {
+  color: #fb923c;
+}
+.fp-flt-clock-sched {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+.fp-flt-clock-sched.is-diff {
+  text-decoration: line-through;
+  opacity: 0.85;
+}
+.fp-flt-status-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.fp-flt-status-chip {
+  font-size: 0.69rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-main);
+}
+.fp-flt-delay {
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+.fp-flt-delay.is-ontime {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+}
+.fp-flt-delay.is-early {
+  background: rgba(56, 189, 248, 0.18);
+  color: #38bdf8;
+}
+.fp-flt-delay.is-late {
+  background: rgba(244, 63, 94, 0.2);
+  color: #fb7185;
+}
+.fp-flt-src {
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.fp-flt-src.is-radar {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+}
+.fp-flt-src.is-official {
+  background: rgba(99, 102, 241, 0.16);
+  color: #a5b4fc;
+  border: 1px solid rgba(129, 140, 248, 0.35);
+}
+.fp-flight-meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+/* 搜尋與預測分頁：未來 4 小時起降國際班機即時時間軸 */
+.fp-timeline-flight-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.fp-tl-flight-card {
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: 13px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.fp-tl-flight-card.is-in {
+  border-left: 3px solid #38bdf8;
+}
+.fp-tl-flight-card.is-out {
+  border-left: 3px solid #fb923c;
+}
+.fp-tl-flight-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fp-tl-clock-group {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.fp-tl-clock-main {
+  font-family: var(--font-mono);
+  font-size: 1.02rem;
+  font-weight: 900;
+  color: var(--text-main);
+}
+.fp-tl-flight-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--text-main);
+}
+.fp-tl-flight-route {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--fp-accent);
+}
+.fp-tl-flight-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.fp-tl-gate {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: var(--text-secondary);
+  background: rgba(148, 163, 184, 0.12);
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.fp-tl-mrt-hint {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  padding-top: 4px;
+  border-top: 1px dashed var(--fp-hairline);
+}
+
+/* 外國人最愛咖啡廳 ＆ 特色名店直達榜（32 間精準店名） */
+.fp-shop-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+}
+.fp-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.fp-shop-card {
+  background: var(--fp-card);
+  border: 1px solid var(--fp-hairline-strong);
+  border-radius: 14px;
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  transition: transform 0.14s ease, border-color 0.16s ease;
+}
+.fp-shop-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(56, 189, 248, 0.56);
+}
+.fp-shop-card.is-cat-cafe { border-top: 3px solid #38bdf8; }
+.fp-shop-card.is-cat-tea { border-top: 3px solid #10b981; }
+.fp-shop-card.is-cat-select { border-top: 3px solid #a78bfa; }
+.fp-shop-card.is-cat-bakery { border-top: 3px solid #fb923c; }
+.fp-shop-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.fp-shop-name {
+  font-size: 0.94rem;
+  font-weight: 900;
+  color: var(--text-main);
+  line-height: 1.35;
+  word-break: break-word;
+}
+.fp-shop-en {
+  font-size: 0.73rem;
+  font-weight: 700;
+  color: var(--fp-accent);
+  margin-top: 2px;
+}
+.fp-shop-flags {
+  font-size: 0.82rem;
+  letter-spacing: 1px;
+}
+.fp-shop-loc {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  line-height: 1.42;
+}
+.fp-shop-sig {
+  font-size: 0.77rem;
+  color: var(--text-main);
+  background: rgba(251, 146, 60, 0.1);
+  border: 1px solid rgba(251, 146, 60, 0.25);
+  border-radius: 9px;
+  padding: 6px 9px;
+  line-height: 1.48;
+}
+.fp-shop-why {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.fp-shop-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  padding-top: 4px;
+  border-top: 1px dashed var(--fp-hairline);
+}
+
+/* Light Mode V7 高對比適配 */
+html[data-theme="light"] .fp-nn-flight-ticker {
+  background: #f8fafc;
+  border-color: #bae6fd;
+}
+html[data-theme="light"] .fp-nn-ticker-row {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+html[data-theme="light"] .fp-nn-dir.is-in {
+  background: #e0f2fe;
+  color: #0369a1;
+  border-color: #7dd3fc;
+}
+html[data-theme="light"] .fp-nn-dir.is-out {
+  background: #ffedd5;
+  color: #c2410c;
+  border-color: #fdba74;
+}
+html[data-theme="light"] .fp-flight-time-strip {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+}
+html[data-theme="light"] .fp-flight-time-strip.is-out {
+  background: #fff7ed;
+  border-color: #fed7aa;
+}
+html[data-theme="light"] .fp-flight-time-strip.is-out .fp-flt-clock-main {
+  color: #c2410c;
+}
+html[data-theme="light"] .fp-flt-delay.is-ontime {
+  background: #d1fae5;
+  color: #065f46;
+}
+html[data-theme="light"] .fp-flt-delay.is-early {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+html[data-theme="light"] .fp-flt-delay.is-late {
+  background: #ffe4e6;
+  color: #9f1239;
+}
+html[data-theme="light"] .fp-flt-src.is-radar {
+  background: #d1fae5;
+  color: #065f46;
+  border-color: #6ee7b7;
+}
+html[data-theme="light"] .fp-flt-src.is-official {
+  background: #e0e7ff;
+  color: #3730a3;
+  border-color: #a5b4fc;
+}
+html[data-theme="light"] .fp-shop-sig {
+  background: #fff7ed;
+  border-color: #fed7aa;
+}
+
+@media (max-width: 860px) {
+  .fp-timeline-flight-grid,
+  .fp-shop-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .fp-nn-meta {
+    margin-left: 0;
+  }
+}

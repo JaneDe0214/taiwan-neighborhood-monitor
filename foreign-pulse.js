@@ -430,7 +430,7 @@
     { id: 'overview', icon: '📡', label: '即時總覽',     shortLabel: '即時總覽' },
     { id: 'north',    icon: '🚇', label: '北部全維度',   shortLabel: '北部專區' },
     { id: 'flights',  icon: '✈️', label: '航班與機場',   shortLabel: '航班車站' },
-    { id: 'food',     icon: '🍜', label: '在台飲食',     shortLabel: '在台飲食' },
+    { id: 'food',     icon: '☕', label: '美食與名店',   shortLabel: '咖啡名店' },
     { id: 'stay',     icon: '🏨', label: '在台住宿',     shortLabel: '在台住宿' },
     { id: 'demand',   icon: '🔮', label: '搜尋與預測',   shortLabel: '需求預測' },
     { id: 'deep',     icon: '🧭', label: '在台深度情報', shortLabel: '深度情報' }
@@ -2789,6 +2789,8 @@
       const etaLabel = Number.isFinite(etaNum)
         ? (etaNum <= 2 ? '已落地／進場中' : `約 ${Math.round(etaNum)} 分落地`)
         : '';
+      const delayRaw = it.delayMin;
+      const delayMin = (delayRaw !== null && delayRaw !== undefined && Number.isFinite(Number(delayRaw))) ? Math.round(Number(delayRaw)) : null;
       return {
         flightNo: String(it.flightNo || it.flight || it.callsign || it.iata || 'INTL').trim(),
         airline: String(it.airline || it.carrier || '').trim(),
@@ -2798,7 +2800,20 @@
         countryCode: cc,
         countryName: String(it.countryName || cm.name),
         flag: String(it.flag || cm.flag),
-        timeStr: String(it.etaTaiwan || it.etdTaiwan || it.eta || it.etd || it.time || it.scheduledTime || etaLabel || '').trim(),
+        scheduledTime: String(it.scheduledTime || '').trim(),
+        estimatedTime: String(it.estimatedTime || it.etaTaiwan || it.etdTaiwan || '').trim(),
+        effectiveMs: Number.isFinite(Number(it.effectiveMs)) ? Number(it.effectiveMs) : null,
+        delayMin,
+        terminal: String(it.terminal || '').trim(),
+        gate: String(it.gate || '').trim(),
+        aircraft: String(it.aircraft || '').trim(),
+        baggageCarousel: String(it.baggageCarousel || '').trim(),
+        checkInCounter: String(it.checkInCounter || '').trim(),
+        altFt: Number.isFinite(Number(it.altFt)) ? Math.round(Number(it.altFt)) : 0,
+        etaMin: Number.isFinite(etaNum) ? Math.round(etaNum) : null,
+        radarLive: Boolean(it.radarLive),
+        dataSource: String(it.dataSource || (it.radarLive ? 'radar' : 'official')),
+        timeStr: String(it.estimatedTime || it.etaTaiwan || it.etdTaiwan || it.eta || it.etd || it.time || it.scheduledTime || etaLabel || '').trim(),
         status: String(it.statusText || it.status || (dir === 'in' ? '進場中' : '離場中')).trim(),
         mrtWindow: String(it.customsWindowLabel || it.mrtWindow || it.airportMrtWindow || it.transitWindow || '').trim(),
         taipeiWindow: String(it.cityArrivalLabel || it.taipeiWindow || it.taipeiArrivalWindow || it.cityWindow || '').trim()
@@ -2809,6 +2824,12 @@
       .map((x) => normFlightItem(x, 'in')).filter(Boolean);
     const departures = (Array.isArray(rawF.outboundList) ? rawF.outboundList : (Array.isArray(rawF.departures) ? rawF.departures : (Array.isArray(rawF.outbound) ? rawF.outbound : [])))
       .map((x) => normFlightItem(x, 'out')).filter(Boolean);
+    const rawTimeline = Array.isArray(rawF.upcomingTimeline) ? rawF.upcomingTimeline : [];
+    const upcomingTimeline = rawTimeline.map((x) => {
+      const dir = x.dir === 'out' ? 'out' : 'in';
+      const base = normFlightItem(x, dir);
+      return base ? { ...base, dir, remoteName: String(x.remoteName || base.city) } : null;
+    }).filter(Boolean);
     const flightsIsLive = Boolean(rawF.ok || rawF.isLive || arrivals.length > 0 || departures.length > 0);
 
     // 計算各國出入境分佈
@@ -3213,15 +3234,25 @@
           practicalGuide: []
         };
 
+    const favoriteShops = Array.isArray(src.favoriteShops) ? src.favoriteShops : [];
+    const flightTimeline = (Array.isArray(rawNN.flightTimeline) && rawNN.flightTimeline.length > 0)
+      ? rawNN.flightTimeline.map((x) => {
+          const dir = x.dir === 'out' ? 'out' : 'in';
+          const base = normFlightItem(x, dir);
+          return base ? { ...base, dir, remoteName: String(x.remoteName || base.city) } : null;
+        }).filter(Boolean)
+      : upcomingTimeline;
+
     return {
       hasBackendIntel: Boolean(rawIntel && Object.keys(rawIntel).length > 0),
       taipeiWeather,
       currentSlotId,
       currentSlotLabel: currentSlotObj.label,
-      nowAndNext: { nowHeadline, nowBullets, nextHeadline, nextBullets, forecastRows },
+      nowAndNext: { nowHeadline, nowBullets, nextHeadline, nextBullets, forecastRows, flightTimeline },
       northernHub: { stations, mobilityRoutes },
-      flights: { summary: flightSummary, airportTransitSurge, byCountry: flightByCountry, arrivals, departures },
+      flights: { summary: flightSummary, airportTransitSurge, byCountry: flightByCountry, arrivals, departures, upcomingTimeline },
       foodZones,
+      favoriteShops,
       stayZones,
       searchDemand: { googleSuggest, suggestIsLive, wikiTrends, upcomingHolidays },
       deepTaiwan
@@ -3263,6 +3294,8 @@
       this.flightAirport = 'all';
       this.foodRegion = 'all';
       this.foodCountry = 'all';
+      this.shopCategory = 'all';
+      this.shopQuery = '';
       this.stayRegion = 'all';
       this.stayCountry = 'all';
       this.demandCountry = 'all';
@@ -3824,6 +3857,9 @@
             this.deepFxForeignAmt = raw;
             this._updateDeepFxValuesInPlace();
           }
+        } else if (t.id === 'fpShopSearchInput') {
+          this.shopQuery = String(t.value || '');
+          this._updateFavoriteShopsInPlace();
         }
       });
       root.addEventListener('change', (ev) => {
@@ -4082,6 +4118,43 @@
           this.foodCountry = el.getAttribute('data-val') || 'all';
           this._renderFoodView();
           break;
+        case 'shop-category':
+          this.shopCategory = el.getAttribute('data-val') || 'all';
+          this._renderFoodView();
+          break;
+        case 'shop-clear-search': {
+          this.shopQuery = '';
+          const sinp = document.getElementById('fpShopSearchInput');
+          if (sinp) sinp.value = '';
+          this._updateFavoriteShopsInPlace();
+          break;
+        }
+        case 'shop-jump-posts': {
+          const kw = el.getAttribute('data-kw') || '';
+          this.searchQuery = kw;
+          this.selectedSpotId = 'all';
+          this.selectedRegion = 'all';
+          this.selectedLang = 'all';
+          this.selectedCategory = 'all';
+          const inp = document.getElementById('fpSearchInput');
+          if (inp) inp.value = kw;
+          const clr = document.getElementById('fpSearchClear');
+          if (clr) clr.hidden = !kw;
+          this.switchSubView('overview');
+          this._renderFilterBar();
+          this._renderFeed();
+          const feedEl = document.getElementById('fpFeedGrid');
+          if (feedEl) feedEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          break;
+        }
+        case 'jump-favorite-shops': {
+          this.switchSubView('food');
+          setTimeout(() => {
+            const sec = document.getElementById('fpFavShopsSection');
+            if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 80);
+          break;
+        }
         case 'stay-region':
           this.stayRegion = el.getAttribute('data-val') || 'all';
           this._renderStayView();
@@ -6973,18 +7046,29 @@
       };
       const intel = this.intel || normalizeIntelPayload(null, this.posts, this.spotStatsMap);
       const fl = intel.flights.summary;
-      const foodCnt = this.posts.filter((p) => p.category === 'food').length;
+      const shopCnt = Array.isArray(intel.favoriteShops) && intel.favoriteShops.length > 0 ? intel.favoriteShops.length : 32;
       const stayCnt = this.posts.filter((p) => p.category === 'stay').length;
       const wikiCnt = intel.searchDemand.wikiTrends.length;
 
       setB('overview', `${this.posts.length}`);
       setB('north', `${intel.northernHub.stations.length} 站`);
-      setB('flights', fl.isLive ? `${fl.arrivalsCount + fl.departuresCount} 班` : 'TPE/TSA');
-      setB('food', foodCnt > 0 ? `${foodCnt} 則` : '12 區');
+      setB('flights', fl.isLive ? `${fl.arrivalsCount + fl.departuresCount} 班` : '4 機場');
+      setB('food', `${shopCnt} 名店`);
       setB('stay', stayCnt > 0 ? `${stayCnt} 則` : '12 區');
-      setB('demand', wikiCnt > 0 ? `${wikiCnt} 榜` : '5 國');
+      setB('demand', wikiCnt > 0 ? `${wikiCnt} 榜` : '8 國');
       const nbCnt = (intel.deepTaiwan && Array.isArray(intel.deepTaiwan.expatNeighborhoods) && intel.deepTaiwan.expatNeighborhoods.length) || 14;
       setB('deep', `${nbCnt} 圈`);
+    }
+
+    _formatFlightDelayPill(delayMin, statusText) {
+      if (Number.isFinite(Number(delayMin))) {
+        const d = Number(delayMin);
+        if (d >= 10) return `<span class="fp-flt-delay is-late">延誤 +${d}分</span>`;
+        if (d <= -5) return `<span class="fp-flt-delay is-early">提前 ${Math.abs(d)}分</span>`;
+        return `<span class="fp-flt-delay is-ontime">準點</span>`;
+      }
+      if (/延誤|時間更改/.test(statusText || '')) return `<span class="fp-flt-delay is-late">${escapeHtml(statusText)}</span>`;
+      return '';
     }
 
     _renderOverviewTopCards() {
@@ -6997,6 +7081,12 @@
         const weatherChip = w && w.tempC !== null
           ? `<span class="fp-nownext-weather-chip">${escapeHtml(w.icon || '🌤️')} 台北 ${escapeHtml(String(w.tempC))}°C ‧ ${escapeHtml(w.label)}（降雨 ${w.rainProb !== null ? `${w.rainProb}%` : '--'}）</span>`
           : `<span class="fp-nownext-weather-chip">🕒 台灣時段 ${escapeHtml(intel.currentSlotLabel)}</span>`;
+        const rawTl = Array.isArray(intel.nowAndNext.flightTimeline) ? intel.nowAndNext.flightTimeline : [];
+        const tlIn = rawTl.filter((x) => x.dir !== 'out');
+        const tlOut = rawTl.filter((x) => x.dir === 'out');
+        const liveTicker = (tlIn.length > 0 && tlOut.length > 0)
+          ? [...tlIn.slice(0, 3), ...tlOut.slice(0, 2)].sort((a, b) => (Number(a.effectiveMs || 0) - Number(b.effectiveMs || 0)))
+          : rawTl.slice(0, 5);
         nnGrid.innerHTML = `
           <article class="fp-nownext-card is-now">
             <div class="fp-nownext-head">
@@ -7008,22 +7098,55 @@
               ${intel.nowAndNext.nowBullets.slice(0, 3).map((b) => `<li>${escapeHtml(b)}</li>`).join('')}
             </ul>
             <div class="fp-nownext-footer">
-              <span>整合：即時 TPE/TSA 航班 × 台北天氣 × 純旅遊實拍</span>
-              <button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="switch-subview" data-view="flights">✈️ 看即時航班推算 →</button>
+              <span>整合：官方機場班表 × 即時雷達 × 台北天氣</span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="jump-favorite-shops">☕ 32 間外國人最愛名店 →</button>
+                <button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="switch-subview" data-view="flights">✈️ 看完整起降時刻 →</button>
+              </div>
             </div>
           </article>
 
           <article class="fp-nownext-card is-next">
             <div class="fp-nownext-head">
               <span class="fp-nownext-eyebrow">🔮 未來 2–6 小時外國人接下來會去哪</span>
-              <span class="fp-nownext-weather-chip">📍 北部 16 大車站即時推演</span>
+              <span class="fp-nownext-weather-chip">⏱️ 官方起降時刻 × 北部 16 站推演</span>
             </div>
             <div class="fp-nownext-headline">${escapeHtml(intel.nowAndNext.nextHeadline)}</div>
             <ul class="fp-nownext-list">
               ${intel.nowAndNext.nextBullets.slice(0, 3).map((b) => `<li>${escapeHtml(b)}</li>`).join('')}
             </ul>
+            ${liveTicker.length > 0 ? `
+              <div class="fp-nn-flight-ticker" aria-label="最即時起降國際航班時刻">
+                <div class="fp-nn-ticker-title">⏱️ 最即時國際班機起降時刻（表定 ➔ 預估／實際）</div>
+                <div class="fp-nn-ticker-list">
+                  ${liveTicker.map((ft) => {
+                    const isIn = ft.dir !== 'out';
+                    const mainTime = ft.estimatedTime || ft.scheduledTime || ft.timeStr || '--:--';
+                    const schedNote = ft.scheduledTime && ft.estimatedTime && ft.scheduledTime !== ft.estimatedTime
+                      ? `表定 ${ft.scheduledTime}`
+                      : (ft.scheduledTime ? '表定準點' : '');
+                    const routeTxt = isIn
+                      ? `${ft.remoteName || ft.city} ➔ ${ft.twAirport}`
+                      : `${ft.twAirport} ➔ ${ft.remoteName || ft.city}`;
+                    const gateTxt = [ft.terminal, ft.gate ? `${ft.gate}門` : ''].filter(Boolean).join(' ');
+                    return `
+                      <div class="fp-nn-ticker-row">
+                        <span class="fp-nn-dir ${isIn ? 'is-in' : 'is-out'}">${isIn ? '🛬 落地' : '🛫 起飛'}</span>
+                        <span class="fp-nn-time">${escapeHtml(mainTime)}</span>
+                        <span class="fp-nn-flt">${escapeHtml(ft.flag)} <strong>${escapeHtml(ft.flightNo)}</strong> ${escapeHtml(ft.airline)} ‧ ${escapeHtml(routeTxt)}${gateTxt ? ` (${escapeHtml(gateTxt)})` : ''}</span>
+                        <span class="fp-nn-meta">
+                          ${schedNote ? `<small>${escapeHtml(schedNote)}</small>` : ''}
+                          ${this._formatFlightDelayPill(ft.delayMin, ft.status)}
+                          ${ft.radarLive ? '<span class="fp-radar-dot" title="ADS-B 空中雷達即時鎖定">📡</span>' : ''}
+                        </span>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            ` : ''}
             <div class="fp-nownext-footer">
-              <span>依落地國別＋天候＋多語搜尋飆升綜合推算</span>
+              <span>依真實起降時刻＋落地國別＋天候綜合推算</span>
               <button type="button" class="fp-btn fp-btn-sm fp-focusable" tabindex="0" data-fp-action="switch-subview" data-view="north">🚇 看北部車站時段雷達 →</button>
             </div>
           </article>
@@ -7636,25 +7759,50 @@
             <div class="fp-panel-header">
               <div>
                 <div class="fp-panel-title">🛬 即時入境進場班機（${filteredIn.length} 班）</div>
-                <div class="fp-panel-sub">含推算落地 ETA、出關搭機捷／高捷時窗與抵市區時窗</div>
+                <div class="fp-panel-sub">融合官方機場班表與空中雷達：表定／預估落地時刻、航廈登機門、機型、行李轉盤與精準出關鐘點</div>
               </div>
             </div>
             <div class="fp-flight-list-body">
-              ${filteredIn.length > 0 ? filteredIn.map((f) => `
-                <div class="fp-flight-item">
-                  <div class="fp-flight-item-top">
-                    <span class="fp-flight-code">${escapeHtml(f.flag)} ${escapeHtml(f.flightNo)} ${escapeHtml(f.airline)}</span>
-                    <span class="fp-airport-pill ${apPillCls(f.twAirport)}">${escapeHtml(f.remoteAirport || f.city)} ➔ ${escapeHtml(f.twAirport)}</span>
+              ${filteredIn.length > 0 ? filteredIn.map((f) => {
+                const estTime = f.estimatedTime || f.timeStr || '--:--';
+                const schedTime = f.scheduledTime || '';
+                const hasTimeDiff = schedTime && estTime && schedTime !== estTime;
+                const delayBadge = this._formatFlightDelayPill(f.delayMin, f.status);
+                const srcTag = f.radarLive
+                  ? `<span class="fp-flt-src is-radar">📡 雷達即時${f.altFt > 0 ? ` ‧ ${f.altFt.toLocaleString()} ft` : ''}</span>`
+                  : `<span class="fp-flt-src is-official">📋 官方班表</span>`;
+                return `
+                  <div class="fp-flight-item">
+                    <div class="fp-flight-item-top">
+                      <span class="fp-flight-code">${escapeHtml(f.flag)} ${escapeHtml(f.flightNo)} ${escapeHtml(f.airline)}${f.aircraft ? ` <small class="fp-flt-ac">${escapeHtml(f.aircraft)}</small>` : ''}</span>
+                      <span class="fp-airport-pill ${apPillCls(f.twAirport)}">${escapeHtml(f.remoteAirport || f.city)} ➔ ${escapeHtml(f.twAirport)}</span>
+                    </div>
+                    <div class="fp-flight-time-strip">
+                      <div class="fp-flt-clock-block">
+                        <span class="fp-flt-clock-label">${/已落地|已降落/.test(f.status) ? '實際落地' : '預估落地'}</span>
+                        <strong class="fp-flt-clock-main">${escapeHtml(estTime)}</strong>
+                        ${schedTime ? `<span class="fp-flt-clock-sched ${hasTimeDiff ? 'is-diff' : ''}">表定 ${escapeHtml(schedTime)}</span>` : ''}
+                      </div>
+                      <div class="fp-flt-status-group">
+                        <span class="fp-flt-status-chip">${escapeHtml(f.status)}</span>
+                        ${delayBadge}
+                        ${srcTag}
+                      </div>
+                    </div>
+                    <div class="fp-flight-meta-pills">
+                      <span>🌍 出發：${escapeHtml(f.city)}（${escapeHtml(f.countryName)}）</span>
+                      ${f.terminal ? `<span>🏢 ${escapeHtml(f.terminal)}</span>` : ''}
+                      ${f.gate ? `<span>🚪 ${escapeHtml(f.gate)} 登機門</span>` : ''}
+                      ${f.baggageCarousel ? `<span>🧳 ${escapeHtml(f.baggageCarousel)} 號轉盤</span>` : ''}
+                      ${f.radarLive && Number.isFinite(Number(f.etaMin)) && Number(f.etaMin) > 0 ? `<span>⏳ 約 ${f.etaMin} 分落地</span>` : ''}
+                    </div>
+                    <div class="fp-flight-windows">
+                      ${f.mrtWindow ? `<span>🚇 ${escapeHtml(f.mrtWindow)}</span>` : ''}
+                      ${f.taipeiWindow ? `<span>🏙️ ${escapeHtml(f.taipeiWindow)}</span>` : ''}
+                    </div>
                   </div>
-                  <div style="font-size:0.78rem;color:var(--text-secondary);">
-                    出發：${escapeHtml(f.city)}（${escapeHtml(f.countryName)}） ‧ 狀態：<strong>${escapeHtml(f.status)}</strong> ${f.timeStr ? `‧ ${escapeHtml(f.timeStr)}` : ''}
-                  </div>
-                  <div class="fp-flight-windows">
-                    ${f.mrtWindow ? `<span>🚇 ${escapeHtml(f.mrtWindow)}</span>` : ''}
-                    ${f.taipeiWindow ? `<span>🏙️ ${escapeHtml(f.taipeiWindow)}</span>` : ''}
-                  </div>
-                </div>
-              `).join('') : '<div class="fp-honest-note">目前所選機場／國家篩選條件下無正在進場之國際班機（註：松山 TSA／小港 KHH／台中 RMQ 夜間宵禁時段通常無國際線）。</div>'}
+                `;
+              }).join('') : '<div class="fp-honest-note">目前所選機場／國家篩選條件下無正在進場之國際班機（註：松山 TSA／台中 RMQ 夜間宵禁時段通常無國際線）。</div>'}
             </div>
           </div>
 
@@ -7662,31 +7810,145 @@
             <div class="fp-panel-header">
               <div>
                 <div class="fp-panel-title">🛫 即時出境離場班機（${filteredOut.length} 班）</div>
-                <div class="fp-panel-sub">反映過去 2–3 小時各機場離境客源國分布</div>
+                <div class="fp-panel-sub">顯示官方表定與實際／預估起飛時刻、航廈登機門、報到櫃檯與離台客源國分布</div>
               </div>
             </div>
             <div class="fp-flight-list-body">
-              ${filteredOut.length > 0 ? filteredOut.map((f) => `
-                <div class="fp-flight-item">
-                  <div class="fp-flight-item-top">
-                    <span class="fp-flight-code">${escapeHtml(f.flag)} ${escapeHtml(f.flightNo)} ${escapeHtml(f.airline)}</span>
-                    <span class="fp-airport-pill ${apPillCls(f.twAirport)}">${escapeHtml(f.twAirport)} ➔ ${escapeHtml(f.remoteAirport || f.city)}</span>
+              ${filteredOut.length > 0 ? filteredOut.map((f) => {
+                const estTime = f.estimatedTime || f.timeStr || '--:--';
+                const schedTime = f.scheduledTime || '';
+                const hasTimeDiff = schedTime && estTime && schedTime !== estTime;
+                const delayBadge = this._formatFlightDelayPill(f.delayMin, f.status);
+                const srcTag = f.radarLive
+                  ? `<span class="fp-flt-src is-radar">📡 雷達即時${f.altFt > 0 ? ` ‧ ${f.altFt.toLocaleString()} ft` : ''}</span>`
+                  : `<span class="fp-flt-src is-official">📋 官方班表</span>`;
+                return `
+                  <div class="fp-flight-item">
+                    <div class="fp-flight-item-top">
+                      <span class="fp-flight-code">${escapeHtml(f.flag)} ${escapeHtml(f.flightNo)} ${escapeHtml(f.airline)}${f.aircraft ? ` <small class="fp-flt-ac">${escapeHtml(f.aircraft)}</small>` : ''}</span>
+                      <span class="fp-airport-pill ${apPillCls(f.twAirport)}">${escapeHtml(f.twAirport)} ➔ ${escapeHtml(f.remoteAirport || f.city)}</span>
+                    </div>
+                    <div class="fp-flight-time-strip is-out">
+                      <div class="fp-flt-clock-block">
+                        <span class="fp-flt-clock-label">${/已起飛|爬升/.test(f.status) ? '實際起飛' : '預估起飛'}</span>
+                        <strong class="fp-flt-clock-main">${escapeHtml(estTime)}</strong>
+                        ${schedTime ? `<span class="fp-flt-clock-sched ${hasTimeDiff ? 'is-diff' : ''}">表定 ${escapeHtml(schedTime)}</span>` : ''}
+                      </div>
+                      <div class="fp-flt-status-group">
+                        <span class="fp-flt-status-chip">${escapeHtml(f.status)}</span>
+                        ${delayBadge}
+                        ${srcTag}
+                      </div>
+                    </div>
+                    <div class="fp-flight-meta-pills">
+                      <span>🌍 飛往：${escapeHtml(f.city)}（${escapeHtml(f.countryName)}）</span>
+                      ${f.terminal ? `<span>🏢 ${escapeHtml(f.terminal)}</span>` : ''}
+                      ${f.gate ? `<span>🚪 ${escapeHtml(f.gate)} 登機門</span>` : ''}
+                      ${f.checkInCounter ? `<span>🎫 ${escapeHtml(f.checkInCounter)} 報到櫃檯</span>` : ''}
+                    </div>
                   </div>
-                  <div style="font-size:0.78rem;color:var(--text-secondary);">
-                    飛往：${escapeHtml(f.city)}（${escapeHtml(f.countryName)}） ‧ 狀態：<strong>${escapeHtml(f.status)}</strong>
-                  </div>
-                </div>
-              `).join('') : '<div class="fp-honest-note">目前所選機場／國家篩選條件下無正在離場之國際班機。</div>'}
+                `;
+              }).join('') : '<div class="fp-honest-note">目前所選機場／國家篩選條件下無正在離場之國際班機。</div>'}
             </div>
           </div>
         </section>
       `;
     }
 
-    /* ---------------- 子分頁 4：在台飲食即時情報 ---------------- */
+    /* ---------------- 子分頁 4：外國人最愛咖啡廳、特色名店 ＆ 在台飲食情報 ---------------- */
+    _getFilteredFavoriteShops() {
+      const allShops = Array.isArray(this.intel?.favoriteShops) ? this.intel.favoriteShops : [];
+      const q = String(this.shopQuery || '').trim().toLowerCase();
+      return allShops
+        .filter((s) => {
+          if (this.foodRegion === 'north' && s.region !== 'north') return false;
+          if (this.foodRegion === 'central_south' && s.region === 'north') return false;
+          if (this.foodCountry !== 'all' && !(s.countries || []).includes(this.foodCountry)) return false;
+          if (this.shopCategory !== 'all' && s.category !== this.shopCategory) return false;
+          if (q) {
+            const hay = `${s.name} ${s.enName} ${s.city} ${s.area} ${s.station} ${s.signature} ${s.whyForeignersLove} ${(s.keywords || []).join(' ')}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => (Number(b.liveMentions || 0) - Number(a.liveMentions || 0)));
+    }
+
+    _renderFavoriteShopCardsHtml(shops) {
+      if (!shops || shops.length === 0) {
+        return '<div class="fp-honest-note">找不到符合條件的名店，請清除搜尋字詞或切換上方分類／地區篩選。</div>';
+      }
+      return shops.map((s) => {
+        const gm = sanitizeHttpUrl(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.googleQuery || s.name)}`);
+        const ig = sanitizeHttpUrl(`https://www.instagram.com/explore/tags/${encodeURIComponent(s.igTag || s.name)}/`);
+        const naver = sanitizeHttpUrl(`https://search.naver.com/search.naver?query=${encodeURIComponent(s.naverQuery || s.name)}`);
+        const tabelog = sanitizeHttpUrl(`https://www.google.com/search?q=${encodeURIComponent('site:tabelog.com ' + (s.tabelogQuery || s.name))}`);
+        const liveCnt = Number(s.liveMentions || 0);
+        const searchKw = (s.keywords && s.keywords[0]) || s.name.split('（')[0];
+        return `
+          <article class="fp-shop-card is-cat-${escapeHtml(s.category || 'cafe')}">
+            <div class="fp-shop-head">
+              <div style="min-width:0;flex:1;">
+                <div class="fp-shop-name">${escapeHtml(s.name)}</div>
+                <div class="fp-shop-en">${escapeHtml(s.enName || '')}</div>
+              </div>
+              <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
+                <span class="fp-zone-tag is-${s.category === 'cafe' || s.category === 'tea' ? 'stay' : 'food'}">${escapeHtml(s.categoryLabel || '特色名店')}</span>
+                ${liveCnt > 0
+                  ? `<button type="button" class="fp-heat-badge is-hot fp-focusable" tabindex="0" data-fp-action="shop-jump-posts" data-kw="${escapeHtml(searchKw)}" title="點擊查看站內外國人討論此店的貼文">🔥 本輪點名 ${liveCnt} 則 →</button>`
+                  : `<span class="fp-shop-flags">${(s.flags || []).join(' ')}</span>`}
+              </div>
+            </div>
+            <div class="fp-shop-loc">📍 ${escapeHtml(s.city)} ‧ ${escapeHtml(s.area)}</div>
+            <div class="fp-shop-loc">🚇 ${escapeHtml(s.station)}</div>
+            <div class="fp-shop-sig"><strong>✨ 必點／必買：</strong>${escapeHtml(s.signature)}</div>
+            <div class="fp-shop-why">${escapeHtml(s.whyForeignersLove)}</div>
+            <div class="fp-shop-meta">
+              <span>💰 ${escapeHtml(s.priceHint || '現場計價')}</span>
+              <span>⏰ ${escapeHtml(s.peakHours || '')}</span>
+            </div>
+            <div class="fp-zone-links">
+              <a class="fp-zone-link is-live" href="${escapeHtml(gm)}" target="_blank" rel="noopener noreferrer">🗺️ Google 評論</a>
+              <a class="fp-zone-link" href="${escapeHtml(ig)}" target="_blank" rel="noopener noreferrer">📷 IG 實拍</a>
+              <a class="fp-zone-link" href="${escapeHtml(naver)}" target="_blank" rel="noopener noreferrer">🇰🇷 Naver</a>
+              <a class="fp-zone-link" href="${escapeHtml(tabelog)}" target="_blank" rel="noopener noreferrer">🇯🇵 Tabelog</a>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    _updateFavoriteShopsInPlace() {
+      const grid = document.getElementById('fpFavShopsGrid');
+      const cntEl = document.getElementById('fpFavShopsCount');
+      const clrBtn = document.getElementById('fpShopSearchClear');
+      const allShops = Array.isArray(this.intel?.favoriteShops) ? this.intel.favoriteShops : [];
+      const filtered = this._getFilteredFavoriteShops();
+      if (grid) grid.innerHTML = this._renderFavoriteShopCardsHtml(filtered);
+      if (cntEl) cntEl.textContent = `顯示 ${filtered.length} / ${allShops.length} 間名店`;
+      if (clrBtn) clrBtn.hidden = !String(this.shopQuery || '').trim();
+    }
+
     _renderFoodView() {
       const container = document.getElementById('fpSubView_food');
       if (!container) return;
+      const allShops = Array.isArray(this.intel?.favoriteShops) ? this.intel.favoriteShops : [];
+      const filteredShops = this._getFilteredFavoriteShops();
+      const countByCat = (cat) => allShops.filter((s) => {
+        if (this.foodRegion === 'north' && s.region !== 'north') return false;
+        if (this.foodRegion === 'central_south' && s.region === 'north') return false;
+        if (this.foodCountry !== 'all' && !(s.countries || []).includes(this.foodCountry)) return false;
+        return cat === 'all' || s.category === cat;
+      }).length;
+
+      const shopCatTabs = [
+        { id: 'all', label: `🌐 全部名店 (${countByCat('all')})` },
+        { id: 'cafe', label: `☕ 冠軍與老宅咖啡廳 (${countByCat('cafe')})` },
+        { id: 'tea', label: `🍵 台灣茶樓與百年茶行 (${countByCat('tea')})` },
+        { id: 'select', label: `🛍️ 文創選物特色店 (${countByCat('select')})` },
+        { id: 'bakery', label: `🥐 排隊甜點冰品伴手禮 (${countByCat('bakery')})` }
+      ];
+
       const zones = (this.intel.foodZones || []).filter((z) => {
         if (this.foodRegion === 'north' && z.region !== 'north') return false;
         if (this.foodRegion === 'central_south' && z.region === 'north') return false;
@@ -7727,16 +7989,16 @@
         <div class="fp-subview-banner">
           <div class="fp-subview-banner-top">
             <div>
-              <div class="fp-subview-heading">🍜 外國人在台飲食與夜市即時情報（12 大美食聚落 × 最新實拍評論）</div>
-              <div class="fp-subview-desc">整合北部 11 大美食夜市與中南部指標食圈，涵蓋各國必吃榜、最近捷運／台鐵步行時間、一鍵直達 Google 地圖／IG／Naver／Tabelog 美食評價與本站最新外國人美食實拍。</div>
+              <div class="fp-subview-heading">☕ 外國人最愛咖啡廳、特色名店直達榜（${allShops.length} 間真實店名）× 12 大美食夜市</div>
+              <div class="fp-subview-desc">直接列出外國自由行與在台外僑最常朝聖的<strong>冠軍咖啡館、昭和老宅咖啡、景觀茶樓、百年茶行、文創選物店與排隊甜點名店精準店名</strong>，附必點清單、最近車站步行時間、站內即時點名與 Google／IG／Naver／Tabelog 直達評論。</div>
             </div>
           </div>
           <div class="fp-filter-row">
             <span class="fp-filter-row-label">📍 地區篩選</span>
             <div class="fp-pill-strip">
-              <button type="button" class="fp-pill fp-focusable ${this.foodRegion === 'all' ? 'active' : ''}" tabindex="0" data-fp-action="food-region" data-val="all">全台灣 (12)</button>
-              <button type="button" class="fp-pill fp-focusable ${this.foodRegion === 'north' ? 'active' : ''}" tabindex="0" data-fp-action="food-region" data-val="north">北部重點美食圈 (11)</button>
-              <button type="button" class="fp-pill fp-focusable ${this.foodRegion === 'central_south' ? 'active' : ''}" tabindex="0" data-fp-action="food-region" data-val="central_south">中南部美食之都</button>
+              <button type="button" class="fp-pill fp-focusable ${this.foodRegion === 'all' ? 'active' : ''}" tabindex="0" data-fp-action="food-region" data-val="all">全台灣</button>
+              <button type="button" class="fp-pill fp-focusable ${this.foodRegion === 'north' ? 'active' : ''}" tabindex="0" data-fp-action="food-region" data-val="north">北部（台北／新北九份）</button>
+              <button type="button" class="fp-pill fp-focusable ${this.foodRegion === 'central_south' ? 'active' : ''}" tabindex="0" data-fp-action="food-region" data-val="central_south">中南部（台中／台南／高雄）</button>
             </div>
           </div>
           <div class="fp-filter-row">
@@ -7750,6 +8012,42 @@
           </div>
         </div>
 
+        <!-- 全新區塊：外國人最愛咖啡廳 ＆ 特色名店（直接店名） -->
+        <div class="fp-subview-banner" id="fpFavShopsSection" style="margin-bottom:12px;">
+          <div class="fp-subview-banner-top">
+            <div>
+              <div class="fp-feed-title">☕ 外國人最愛台灣咖啡廳 ＆ 特色名店清單（直接店名）</div>
+              <div class="fp-panel-sub">自動掃描本輪真實貼文置頂「🔥 本輪點名」名店；支援即時搜尋店名、必買品項或捷運站</div>
+            </div>
+            <span class="fp-feed-count-badge" id="fpFavShopsCount">顯示 ${filteredShops.length} / ${allShops.length} 間名店</span>
+          </div>
+          <div class="fp-filter-row">
+            <span class="fp-filter-row-label">🏷️ 名店類型</span>
+            <div class="fp-pill-strip">
+              ${shopCatTabs.map((ct) => `
+                <button type="button" class="fp-pill fp-focusable ${this.shopCategory === ct.id ? 'active' : ''}" tabindex="0"
+                  data-fp-action="shop-category" data-val="${ct.id}">${escapeHtml(ct.label)}</button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="fp-shop-search-wrap">
+            <span class="fp-search-icon" aria-hidden="true">🔍</span>
+            <input type="search" id="fpShopSearchInput" class="fp-search-input fp-focusable" tabindex="0"
+              value="${escapeHtml(this.shopQuery || '')}"
+              placeholder="搜尋店名／品項／捷運站（例：興波、茄芷袋、甜滿、阿妹）"
+              aria-label="搜尋外國人最愛咖啡廳與特色店名" />
+            <button type="button" id="fpShopSearchClear" class="fp-search-clear fp-focusable" tabindex="0"
+              data-fp-action="shop-clear-search" aria-label="清除名店搜尋" ${this.shopQuery ? '' : 'hidden'}>&times;</button>
+          </div>
+        </div>
+        <section class="fp-shop-grid" id="fpFavShopsGrid" style="margin-bottom:22px;">
+          ${this._renderFavoriteShopCardsHtml(filteredShops)}
+        </section>
+
+        <div class="fp-section-heading-row">
+          <div class="fp-feed-title">🏮 全台 12 大外國人熱門美食商圈與夜市聚落</div>
+          <div class="fp-panel-sub">涵蓋必吃清單、最近捷運步行時間與 4 國評論平台直達</div>
+        </div>
         <section class="fp-zone-grid">
           ${zones.map((z) => {
             const gm = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(z.googleQuery || z.name)}`;
@@ -8103,9 +8401,50 @@
           }).join('') : '<div class="fp-honest-note">正在載入 Wikimedia Pageviews 多語真實搜尋流量...</div>'}
         </section>
 
+        ${(this.intel.nowAndNext.flightTimeline || []).length > 0 ? `
+          <div class="fp-section-heading-row">
+            <div class="fp-feed-title">✈️ 即時起降國際班機時間軸（接下來即將落地／起飛 ‧ 官方班表 × 空中雷達）</div>
+            <div class="fp-panel-sub">精準顯示表定 vs 預估／實際起降鐘點、航廈登機門、機型與預估出關搭機捷／高捷時間</div>
+          </div>
+          <section class="fp-timeline-flight-grid" style="margin-bottom:18px;">
+            ${this.intel.nowAndNext.flightTimeline.slice(0, 10).map((ft) => {
+              const isIn = ft.dir !== 'out';
+              const estTime = ft.estimatedTime || ft.timeStr || '--:--';
+              const schedTime = ft.scheduledTime || '';
+              const hasDiff = schedTime && estTime && schedTime !== estTime;
+              const routeTxt = isIn
+                ? `${ft.remoteAirport || ''} ${ft.remoteName || ft.city} ➔ ${ft.twAirport}`
+                : `${ft.twAirport} ➔ ${ft.remoteAirport || ''} ${ft.remoteName || ft.city}`;
+              const gatePart = [ft.terminal, ft.gate ? `${ft.gate}門` : '', ft.aircraft].filter(Boolean).join(' ‧ ');
+              return `
+                <article class="fp-tl-flight-card ${isIn ? 'is-in' : 'is-out'}">
+                  <div class="fp-tl-flight-top">
+                    <span class="fp-nn-dir ${isIn ? 'is-in' : 'is-out'}">${isIn ? '🛬 入境落地' : '🛫 出境起飛'}</span>
+                    <div class="fp-tl-clock-group">
+                      <strong class="fp-tl-clock-main">${escapeHtml(estTime)}</strong>
+                      ${schedTime ? `<span class="fp-flt-clock-sched ${hasDiff ? 'is-diff' : ''}">表定 ${escapeHtml(schedTime)}</span>` : ''}
+                    </div>
+                  </div>
+                  <div class="fp-tl-flight-main">
+                    <strong>${escapeHtml(ft.flag)} ${escapeHtml(ft.flightNo)} ${escapeHtml(ft.airline)}</strong>
+                    <span class="fp-tl-flight-route">${escapeHtml(routeTxt)}</span>
+                  </div>
+                  <div class="fp-tl-flight-badges">
+                    <span class="fp-flt-status-chip">${escapeHtml(ft.status)}</span>
+                    ${this._formatFlightDelayPill(ft.delayMin, ft.status)}
+                    ${gatePart ? `<span class="fp-tl-gate">${escapeHtml(gatePart)}</span>` : ''}
+                    ${ft.radarLive ? '<span class="fp-flt-src is-radar">📡 雷達鎖定</span>' : '<span class="fp-flt-src is-official">📋 官方班表</span>'}
+                  </div>
+                  ${ft.mrtWindow ? `<div class="fp-tl-mrt-hint">🚇 ${escapeHtml(ft.mrtWindow)}</div>` : ''}
+                </article>
+              `;
+            }).join('')}
+          </section>
+        ` : ''}
+
         <div class="fp-section-heading-row">
           <div class="fp-feed-title">🧭 「現在正在發生 ➔ 未來 2–6 小時預測動向」因果推演表</div>
-          <div class="fp-panel-sub">結合即時航班進場、台北天氣、搜尋動能與分時觀光節律</div>
+          <div class="fp-panel-sub">結合即時航班表定／實際起降時刻、台北天氣、搜尋動能與分時觀光節律</div>
         </div>
         <div class="fp-forecast-table-wrap">
           <table class="fp-forecast-table">
