@@ -33,7 +33,7 @@ function parseCliArgs(argv) {
   for (const raw of argv.slice(2)) {
     const m = String(raw).match(/^--translate-limit=(\d+)$/);
     if (m) {
-      preTranslateLimit = Math.max(0, Math.min(120, parseInt(m[1], 10)));
+      preTranslateLimit = Math.max(0, Math.min(180, parseInt(m[1], 10)));
     }
   }
   return { force, preTranslateLimit };

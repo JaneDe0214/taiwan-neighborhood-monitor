@@ -19157,15 +19157,13 @@ class WeatherEnvironmentMonitor {
       'https://raw.githubusercontent.com/JaneDe0214/taiwan-neighborhood-monitor/main/data/youbike.json'
     ];
 
-    // 本機代理端點 (僅真正的本機 Node.js 環境啟用)
+    // 本機代理端點 (僅真正的本機 Node.js 環境啟用，採用相對路徑自動適配任意連接埠)
     const ntpcEndpoints = isLocalNodeServer ? [
-      '/api/youbike/ntpc',
-      'http://127.0.0.1:3000/api/youbike/ntpc'
+      '/api/youbike/ntpc'
     ] : [];
 
     const tycgEndpoints = isLocalNodeServer ? [
-      '/api/youbike/tycg',
-      'http://127.0.0.1:3000/api/youbike/tycg'
+      '/api/youbike/tycg'
     ] : [];
 
     // 安全取得 JSON 函式 (支援快取破除時間戳與 3000ms 快速容錯，零 Preflight 負擔)

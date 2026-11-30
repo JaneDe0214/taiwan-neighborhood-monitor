@@ -518,7 +518,7 @@ const CARGO_AIRLINE_CODES = new Set([
   'FDX', 'FX', 'UPS', '5X', 'CLX', 'CV', 'GTI', '5Y', 'PAC', 'PO', 'CKS', 'K4',
   'NCA', 'KZ', 'BOX', '3S', 'DHK', 'D0', 'ABW', 'RU', 'SQC', 'AHK', 'LD',
   'KZR', 'ATN', '8C', 'GEC', 'QY', 'MPH', 'MP', 'AZG', '7L', 'CKK', 'CK',
-  'YZR', 'Y8', 'CSS', 'O3', 'CAO', 'CJT', 'W8'
+  'YZR', 'Y8', 'CSS', 'O3', 'CAO', 'CJT', 'W8', 'RH', 'HKC', 'KJ', 'AIH'
 ]);
 
 const CARGO_AIRCRAFT_RE = /^(B74F|B77F|B77L|B76F|B75F|B73F|A33F|A306|MD1F|MD11|DC10|B744F|B748F|A30F)$/i;
@@ -1541,13 +1541,24 @@ function buildIndoorShiftHint(tempC, rainProb, isRainy, taiwanHour = null) {
   if (isRainy) {
     return '台北降雨機率偏高，外籍旅客傾向轉往台北101觀景商場、中山誠品、華山文創、國立故宮與西門商圈等室內動線，九份／淡水人流略受影響';
   }
+  const hNum = Number.isFinite(Number(taiwanHour)) ? Number(taiwanHour) : 12;
+  const isCloudy = Number.isFinite(Number(rainProb)) ? false : false;
+  const skyDesc = Number.isFinite(Number(tempC)) && tempC <= 18 ? '涼爽舒適' : '天氣穩定舒適';
+  if (hNum >= 6 && hNum < 10) {
+    return `台北清晨${skyDesc}無雨，外籍旅客正陸續走出飯店體驗傳統早餐（阜杭豆漿／永和豆漿）並搭機捷／北捷出發前往故宮、九份或淡水`;
+  }
   if (Number.isFinite(tempC) && tempC >= 32) {
     return '台北體感偏熱，午後室內商場、冰品（永康街芒果冰）與咖啡館人潮顯著增加，戶外行程集中於傍晚夕照與夜市時段';
   }
-  if (Number.isFinite(tempC) && tempC <= 16) {
-    return '台北氣溫微涼舒適，北投溫泉泡湯、熱騰騰牛肉麵／藥燉排骨夜市與淡水山城漫步意願高';
+  if (hNum >= 17 && hNum < 23) {
+    return Number.isFinite(tempC) && tempC <= 18
+      ? '台北傍晚微涼無雨，極適合北投溫泉泡湯、饒河／寧夏／士林夜市熱食與九份點燈夜景散策'
+      : '台北夜間乾爽宜人，外籍旅客高度集中於饒河／士林／寧夏夜市、西門町與台北 101 夜景商圈';
   }
-  return '天氣晴朗舒適，戶外山城（九份/淡水/象山）與夜市步行意願高';
+  if (Number.isFinite(tempC) && tempC <= 17) {
+    return '台北日間微涼無雨，北投溫泉泡湯、大稻埕老街漫步與九份／淡水山城出行意願高';
+  }
+  return '台北日間乾爽舒適無雨，戶外山城（九份／淡水／象山）與市區文化散策出行意願高';
 }
 
 const TAIWAN_WEATHER_REGIONS = [
@@ -1559,9 +1570,19 @@ const TAIWAN_WEATHER_REGIONS = [
   { id: 'islands', regionName: '離島海灣', city: '澎湖', lat: 23.5712, lon: 119.5793, spotsHint: '馬公老街／澎湖花火／七美跳島' }
 ];
 
-function mapWmoWeatherIcon(code, taiwanHour = null) {
+function parseHmToMins(hm) {
+  const m = String(hm || '').match(/^(\d{1,2}):(\d{2})$/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+function mapWmoWeatherIcon(code, taiwanHour = null, sunriseHm = '', sunsetHm = '', nowMins = null) {
   const c = Number(code);
-  const isNight = Number.isFinite(Number(taiwanHour)) && (Number(taiwanHour) >= 18 || Number(taiwanHour) < 6);
+  let isNight = Number.isFinite(Number(taiwanHour)) && (Number(taiwanHour) >= 18 || Number(taiwanHour) < 6);
+  const srM = parseHmToMins(sunriseHm);
+  const ssM = parseHmToMins(sunsetHm);
+  if (srM !== null && ssM !== null && Number.isFinite(Number(nowMins))) {
+    isNight = Number(nowMins) < srM || Number(nowMins) >= ssM;
+  }
   if (c === 0) return isNight ? '🌙' : '☀️';
   if (c === 1 || c === 2) return isNight ? '🌙' : '⛅';
   if (c === 3 || c === 45 || c === 48) return '☁️';
@@ -1652,8 +1673,15 @@ async function fetchTaipeiWeather(opts = {}) {
         if (Number.isFinite(Number(chosenProb))) {
           rainProb = clamp(Math.round(Number(chosenProb)), 0, 100);
         }
+        const dailySunrise = Array.isArray(json?.daily?.sunrise) ? json.daily.sunrise : [];
+        const dailySunset = Array.isArray(json?.daily?.sunset) ? json.daily.sunset : [];
+        const dailyUvMax = Array.isArray(json?.daily?.uv_index_max) ? json.daily.uv_index_max : [];
+        const todaySunriseHm = formatHmFromIsoLocal(dailySunrise[0]);
+        const todaySunsetHm = formatHmFromIsoLocal(dailySunset[0]);
+        const twNow = new Date(Date.now() + 8 * 3600 * 1000);
+        const nowTwMins = twNow.getUTCHours() * 60 + twNow.getUTCMinutes();
         const conditionLabel = weatherCode !== null ? mapWmoWeatherCode(weatherCode) : '多雲時晴';
-        const icon = weatherCode !== null ? mapWmoWeatherIcon(weatherCode, taiwanHour) : (taiwanHour >= 18 || taiwanHour < 6 ? '🌙' : '🌤️');
+        const icon = weatherCode !== null ? mapWmoWeatherIcon(weatherCode, taiwanHour, todaySunriseHm, todaySunsetHm, nowTwMins) : (taiwanHour >= 18 || taiwanHour < 6 ? '🌙' : '🌤️');
         const isRainy = (weatherCode !== null && weatherCode >= 51) || (rainProb !== null && rainProb >= 55);
 
         const dailyTimes = Array.isArray(json?.daily?.time) ? json.daily.time : [];
@@ -1661,9 +1689,6 @@ async function fetchTaipeiWeather(opts = {}) {
         const dailyMax = Array.isArray(json?.daily?.temperature_2m_max) ? json.daily.temperature_2m_max : [];
         const dailyMin = Array.isArray(json?.daily?.temperature_2m_min) ? json.daily.temperature_2m_min : [];
         const dailyRain = Array.isArray(json?.daily?.precipitation_probability_max) ? json.daily.precipitation_probability_max : [];
-        const dailySunrise = Array.isArray(json?.daily?.sunrise) ? json.daily.sunrise : [];
-        const dailySunset = Array.isArray(json?.daily?.sunset) ? json.daily.sunset : [];
-        const dailyUvMax = Array.isArray(json?.daily?.uv_index_max) ? json.daily.uv_index_max : [];
 
         const forecast3d = dailyTimes.slice(0, 3).map((d, di) => {
           const dc = Number(dailyCodes[di]);
@@ -1783,22 +1808,24 @@ function summarizeTopCountries(flightList, maxItems = 4) {
     .slice(0, maxItems);
 }
 
-// 台灣主要軌道運輸真實營運時段判斷（UTC+8，避免深夜停駛時誤報機捷／北捷／高鐵高峰）
+// 台灣主要軌道運輸真實營運時段判斷（UTC+8，避免深夜停駛時誤報機捷／北捷／高鐵／台鐵高峰）
 function getTaiwanTransitOps(ms = Date.now()) {
   const tw = new Date(ms + 8 * 3600 * 1000);
   const mins = tw.getUTCHours() * 60 + tw.getUTCMinutes();
-  const airportMrtOpen = mins >= (5 * 60 + 55) && mins <= (23 * 60 + 35); // 桃園機捷約 05:55–23:35
+  const airportMrtOpen = mins >= (5 * 60 + 55) && mins <= (23 * 60 + 35); // 桃園機捷 A12/A13 往返約 05:55–23:35（A1 首班直達 05:30）
   const inTownCheckInOpen = mins >= (6 * 60) && mins <= (21 * 60 + 30);  // A1 市區預辦登機 06:00–21:30
   const taipeiMrtOpen = mins >= (6 * 60) || mins <= 35;                  // 台北捷運約 06:00–00:35
-  const thsrOpen = mins >= (6 * 60 + 15) && mins <= (23 * 60 + 35);      // 台灣高鐵桃園站約 06:15–23:35
+  const thsrOpen = mins >= (6 * 60 + 49) && mins <= (22 * 60 + 35);      // 台灣高鐵桃園站南下首末班約 06:49–22:35（北上末班至 23:35）
+  const traOpen = mins >= (5 * 60 + 30) && mins <= (23 * 60 + 45);       // 台鐵宜蘭線／平溪線約 05:30–23:45
   const khhMrtOpen = mins >= (5 * 60 + 55) || mins <= 15;                // 高雄捷運約 05:55–00:15
-  const khhAirportCurfew = mins < (6 * 60 + 25);                         // 小港機場國際線深夜宵禁約 00:00–06:25
+  const khhAirportCurfew = mins < (6 * 60 + 30);                         // 小港機場國際線深夜宵禁 00:00–06:30
   return {
     mins,
     airportMrtOpen,
     inTownCheckInOpen,
     taipeiMrtOpen,
     thsrOpen,
+    traOpen,
     khhMrtOpen,
     khhAirportCurfew
   };
@@ -1973,10 +2000,17 @@ function buildAirportTransitSurge(inboundList, outboundList, nowMs = Date.now())
   } else {
     const khhLevel = southImmediate >= 6 ? 'high' : southImmediate >= 2 ? 'medium' : 'low';
     const khhLabel = khhLevel === 'high' ? '中南門戶活躍高峰' : khhLevel === 'medium' ? '中南國際線接駁中' : '中南門戶平順';
+    const southInCount = khhIn.length + rmqIn.length;
+    const southOutCount = khhOut.length + rmqOut.length;
+    const southDirHint = southOutCount > southInCount * 2
+      ? '以離境赴機場報到為主，高捷紅線往 R4 小港機場與台中機場專車人潮升溫'
+      : (southInCount > southOutCount
+          ? '旅客出關後直搭高捷紅線往美麗島／駁二／墾丁快線或進台中逢甲商圈'
+          : '高捷紅線 R4 站雙向進出與台中機場市區接駁穩定活躍');
     khhCard = {
       hubId: 'khh_rmq_gateways',
       hubName: '高雄小港 KHH（高捷 R4）＆ 台中清泉崗 RMQ',
-      direction: '中南部直飛國際門戶',
+      direction: southOutCount > southInCount * 2 ? '中南門戶早班離境波' : '中南部直飛國際門戶',
       window: '即時追蹤（未來 30–75 分鐘）',
       surgeLevel: khhLevel,
       surgeLabel: khhLabel,
@@ -1984,7 +2018,7 @@ function buildAirportTransitSurge(inboundList, outboundList, nowMs = Date.now())
       topCountries: khhRmqCountries,
       detail:
         southImmediate > 0
-          ? `近 2 小時高雄小港入境 ${khhIn.length}／出境 ${khhOut.length} 班、台中清泉崗入境 ${rmqIn.length}／出境 ${rmqOut.length} 班：${fmtCountryNames(khhRmqCountries)}旅客出關後直搭高捷紅線往美麗島／駁二／墾丁快線或進台中逢甲商圈`
+          ? `近 2 小時高雄小港入境 ${khhIn.length}／出境 ${khhOut.length} 班、台中清泉崗入境 ${rmqIn.length}／出境 ${rmqOut.length} 班：${fmtCountryNames(khhRmqCountries)}航線${southDirHint}`
           : '目前高雄小港與台中清泉崗近 2 小時國際客機較少，高捷 R4 站與中台灣接駁順暢'
     };
   }
@@ -2564,9 +2598,13 @@ async function fetchLiveTaiwanFlights(opts = {}) {
 
       const selectBalancedFlights = (list, limit, getGw) => {
         if (list.length <= limit) return list;
-        const nonTpe = list.filter((f) => getGw(f) !== 'TPE').slice(0, 10);
+        // 優先保留即將起降或剛起降 15 分鐘內的最新班次，避免早班尖峰已起飛舊班機擠掉未來班次
+        const upcoming = list.filter((f) => Number(f.effectiveMs || Infinity) >= now - 15 * 60000);
+        const past = list.filter((f) => Number(f.effectiveMs || Infinity) < now - 15 * 60000).reverse();
+        const prioritized = [...upcoming, ...past];
+        const nonTpe = prioritized.filter((f) => getGw(f) !== 'TPE').slice(0, 10);
         const nonTpeSet = new Set(nonTpe);
-        const tpe = list.filter((f) => !nonTpeSet.has(f)).slice(0, Math.max(0, limit - nonTpe.length));
+        const tpe = prioritized.filter((f) => !nonTpeSet.has(f)).slice(0, Math.max(0, limit - nonTpe.length));
         return [...tpe, ...nonTpe].sort((a, b) => (Number(a.effectiveMs || Infinity) - Number(b.effectiveMs || Infinity)));
       };
 
@@ -2591,11 +2629,13 @@ async function fetchLiveTaiwanFlights(opts = {}) {
           delayMin: Number.isFinite(Number(f.delayMin)) ? Number(f.delayMin) : null,
           terminal: f.terminal || '',
           gate: f.gate || '',
+          baggageCarousel: f.baggageCarousel || '',
           aircraft: f.aircraft || '',
           statusText: f.statusText,
           radarLive: Boolean(f.radarLive),
           etaMin: Number.isFinite(Number(f.etaMin)) ? Number(f.etaMin) : null,
-          customsWindowLabel: f.customsWindowLabel || ''
+          customsWindowLabel: f.customsWindowLabel || '',
+          cityArrivalLabel: f.cityArrivalLabel || ''
         })),
         ...outboundList.map((f) => ({
           dir: 'out',
@@ -2613,11 +2653,13 @@ async function fetchLiveTaiwanFlights(opts = {}) {
           delayMin: Number.isFinite(Number(f.delayMin)) ? Number(f.delayMin) : null,
           terminal: f.terminal || '',
           gate: f.gate || '',
+          checkInCounter: f.checkInCounter || '',
           aircraft: f.aircraft || '',
           statusText: f.statusText,
           radarLive: Boolean(f.radarLive),
           etaMin: null,
-          customsWindowLabel: ''
+          customsWindowLabel: '',
+          cityArrivalLabel: ''
         }))
       ];
 
@@ -3363,10 +3405,11 @@ function buildNorthernHub(flights, weather, posts, spots, activeSlot, nowMs = Da
       livePostCount += spotPostCounts.get(sid) || 0;
     }
 
-    // 判斷該車站所屬軌道系統此刻是否處於深夜停駛時段
+    // 判斷該車站所屬軌道系統此刻是否處於深夜停駛時段（含機捷、高鐵、北捷、台鐵／平溪公車）
     const isAirportMrtStation = st.systemType === 'airport_mrt';
-    const isThsrStation = st.id === 'st-a18' || st.systemType === 'hsr_hub';
+    const isThsrStation = st.id === 'st-a18' || st.systemType === 'hsr' || st.systemType === 'hsr_hub';
     const isMrtStation = st.systemType === 'mrt' || st.systemType === 'hub';
+    const isTraStation = st.systemType === 'tra' || st.systemType === 'tra_bus';
     let isRailOpenNow = true;
     let railStatusLabel = '';
     if (isAirportMrtStation && !ops.airportMrtOpen) {
@@ -3374,10 +3417,13 @@ function buildNorthernHub(flights, weather, posts, spots, activeSlot, nowMs = Da
       railStatusLabel = '🌙 機捷已收班（05:57 首班 ‧ 24H 客運接駁）';
     } else if (isThsrStation && (!ops.thsrOpen || !ops.airportMrtOpen)) {
       isRailOpenNow = false;
-      railStatusLabel = '🌙 高鐵＆機捷已收班（06:15 首班）';
+      railStatusLabel = '🌙 高鐵＆機捷已收班（南下 06:49 首班）';
     } else if (isMrtStation && !ops.taipeiMrtOpen) {
       isRailOpenNow = false;
       railStatusLabel = '🌙 捷運已收班（06:00 首班）';
+    } else if (isTraStation && !ops.traOpen) {
+      isRailOpenNow = false;
+      railStatusLabel = '🌙 台鐵／山城公車已收班（05:30 首班）';
     }
 
     // 機場與 A1/A18 樞紐受即時雷達航班波段直接驅動；但若深夜軌道已停駛則不對軌道站強行加權
@@ -3565,7 +3611,7 @@ function formatFlightBriefLine(f, dir) {
   return `${f.flag || '✈️'} ${f.airline} ${f.flightNo}（${loc}${gatePart ? ` ${gatePart}` : ''}，${timePart}）`;
 }
 
-function buildNowAndNext({ taiwanHour, activeSlot, weather, flights, searchDemand, posts, spots, northernHub }) {
+function buildNowAndNext({ taiwanHour, activeSlot, weather, flights, searchDemand, posts, spots, northernHub, nowMs = Date.now() }) {
   const happeningNow = [];
   const nextSteps = [];
 
@@ -3576,8 +3622,12 @@ function buildNowAndNext({ taiwanHour, activeSlot, weather, flights, searchDeman
   const flightTimeline = Array.isArray(flights?.upcomingTimeline) ? flights.upcomingTimeline.slice(0, 10) : [];
 
   if (flights && flights.ok && (flights.inboundCount > 0 || flights.outboundCount > 0)) {
-    const nextIn = (flights.inboundList || []).find((f) => Number(f.effectiveMs || 0) >= Date.now() - 10 * 60000) || (flights.inboundList || [])[0];
-    const nextOut = (flights.outboundList || []).find((f) => Number(f.effectiveMs || 0) >= Date.now() - 10 * 60000) || (flights.outboundList || [])[0];
+    const nextIn = flightTimeline.find((f) => f.dir === 'in' && Number(f.effectiveMs || 0) >= nowMs - 15 * 60000)
+      || (flights.inboundList || []).find((f) => Number(f.effectiveMs || 0) >= nowMs - 15 * 60000)
+      || (flights.inboundList || [])[0];
+    const nextOut = flightTimeline.find((f) => f.dir === 'out' && Number(f.effectiveMs || 0) >= nowMs - 15 * 60000)
+      || (flights.outboundList || []).find((f) => Number(f.effectiveMs || 0) >= nowMs - 15 * 60000)
+      || (flights.outboundList || [])[0];
     const parts = [];
     if (nextIn) parts.push(`最快進場：${formatFlightBriefLine(nextIn, 'in')}`);
     if (nextOut) parts.push(`最近起飛：${formatFlightBriefLine(nextOut, 'out')}`);
@@ -3641,17 +3691,18 @@ function buildNowAndNext({ taiwanHour, activeSlot, weather, flights, searchDeman
   }
 
   // ---------------- Next Steps（未來 1–4 小時推演，融合具體起降時間與軌道真實營運時段） ----------------
-  const nowOps = getTaiwanTransitOps(Date.now());
+  const nowOps = getTaiwanTransitOps(nowMs);
 
   // 推演 1：機場進城波段（附真實即將落地班號、精準表定／預估時刻與深夜停駛替代運具）
   if (flights && flights.ok && flights.inboundCount > 0) {
-    const inboundCountries = summarizeTopCountries(flights.inboundList, 3);
+    const soonIns = (flights.inboundList || [])
+      .filter((f) => Number(f.effectiveMs || 0) >= nowMs - 15 * 60000)
+      .slice(0, 3);
+    const activeInPool = soonIns.length > 0 ? soonIns : (flights.inboundList || []).slice(0, 3);
+    const inboundCountries = summarizeTopCountries(activeInPool, 3);
     const inCodes = inboundCountries.map((c) => c.code);
     const inNames = inboundCountries.map((c) => c.name).join('、') || '國際';
-    const soonIns = (flights.inboundList || [])
-      .filter((f) => Number(f.effectiveMs || 0) >= Date.now() - 15 * 60000)
-      .slice(0, 3);
-    const sampleIns = (soonIns.length > 0 ? soonIns : (flights.inboundList || []).slice(0, 2))
+    const sampleIns = activeInPool
       .map((f) => `${f.flag}${f.flightNo}(${f.originName}→${f.destIata} ${f.estimatedTime || f.scheduledTime || ''})`)
       .join('、');
     if (!nowOps.airportMrtOpen) {
@@ -3677,15 +3728,16 @@ function buildNowAndNext({ taiwanHour, activeSlot, weather, flights, searchDeman
     }
   }
 
-  // 推演 1.5：近期離境出關波段（依機捷與 A1 預辦登機是否營運切換真實動線說明）
+  // 推演 1.5：近期離境出關波段（優先從 upcomingTimeline 與未來出境班機抓即將起飛班次，絕不誤報已起飛舊班機）
   if (flights && flights.ok && flights.outboundCount > 0) {
-    const soonOuts = (flights.outboundList || [])
-      .filter((f) => Number(f.effectiveMs || 0) >= Date.now() - 10 * 60000)
-      .slice(0, 3);
-    const sampleOuts = (soonOuts.length > 0 ? soonOuts : (flights.outboundList || []).slice(0, 2))
-      .map((f) => `${f.flag}${f.flightNo}(${f.originIata}${f.terminal ? ' ' + f.terminal : ''}→${f.destName} 起飛 ${f.estimatedTime || f.scheduledTime || ''})`)
+    const tlOuts = flightTimeline.filter((f) => f.dir === 'out' && Number(f.effectiveMs || 0) >= nowMs - 10 * 60000);
+    const listOuts = (flights.outboundList || []).filter((f) => Number(f.effectiveMs || 0) >= nowMs - 10 * 60000);
+    const soonOuts = (listOuts.length > 0 ? listOuts : tlOuts).slice(0, 3);
+    const activeOutPool = soonOuts.length > 0 ? soonOuts : (flights.outboundList || []).slice(-2);
+    const sampleOuts = activeOutPool
+      .map((f) => `${f.flag}${f.flightNo}(${f.originIata || f.twAirport}${f.terminal ? ' ' + f.terminal : ''}→${f.destName || f.remoteName || ''} 起飛 ${f.estimatedTime || f.scheduledTime || ''})`)
       .join('、');
-    const outCountries = summarizeTopCountries(flights.outboundList, 3);
+    const outCountries = summarizeTopCountries(activeOutPool, 3);
     if (!nowOps.airportMrtOpen) {
       nextSteps.push({
         horizon: '未來 1–3 小時（深夜離境起飛波）',
@@ -5417,7 +5469,7 @@ function buildForeignerFavoriteShops(posts = []) {
     const matchedPostIds = [];
     const seenAuthors = new Set();
     for (const p of safePosts) {
-      const hay = `${p.title || ''} ${p.text || ''} ${p.translatedText || ''}`;
+      const hay = `${p.title || ''} ${p.matchText || p.text || ''} ${p.translatedText || ''}`;
       const hayLow = hay.toLowerCase();
       let hit = false;
       for (const kw of shop.keywords || []) {
@@ -5467,9 +5519,9 @@ const FOREIGNER_HOTEL_SHOWCASE = [
     ratingBenchmark: 'Agoda 9.0+ ‧ Booking 9.0 ‧ Google 4.6★',
     countries: ['JP', 'KR', 'HK', 'SEA'],
     flags: ['🇯🇵', '🇰🇷', '🇭🇰', '🇸🇬'],
-    whyForeignersLove: '2023 年全新開幕的日本西鐵集團飯店，大廳位於高樓層、房間隔音優異且附免費自助洗衣機，是日韓與港澳自由行指名率飆升最快的西門新王牌。',
-    praisePoints: ['高樓層大廳落地窗與免費迎賓咖啡茶飲', '全館配備 TOTO 免治馬桶與乾濕分離衛浴', '多語櫃檯（日／英／韓溝通無礙）且免費提供製冰機與洗衣設備'],
-    watchoutPoints: ['熱門連假與週末房價漲幅較大，建議提早 30 天比價預訂', '部分標準雙人房走道空間較緊湊，同時攤開兩咖 28 吋行李箱須收折'],
+    whyForeignersLove: '2023 年全新開幕的日本西鐵集團飯店，6 樓大廳視野佳、房間隔音優異並附 6 樓自助洗衣烘衣房與免費製冰機，是日韓與港澳自由行指名率飆升最快的西門新王牌。',
+    praisePoints: ['6 樓挑高大廳落地窗與免費迎賓咖啡茶飲、自助行李寄放空間寬敞', '全館配備 TOTO 免治馬桶與乾濕分離衛浴', '多語櫃檯（日／英／韓溝通無礙），6 樓設有投幣自助洗衣烘衣機與免費製冰機'],
+    watchoutPoints: ['自助洗衣機與烘衣機為投幣付費（洗衣約 NT$ 50／烘衣約 NT$ 10）；熱門連假房價漲幅較大', '部分標準雙人房走道空間較緊湊，同時攤開兩咖 28 吋行李箱須收折'],
     roomTips: '優先挑選 14 樓以上「面中華路高樓層景觀房」，採光佳且遠離西門徒步區低樓層人聲。',
     keywords: ['索拉利亞', 'solaria', 'nishitetsu', 'ソラリア', '솔라리아']
   },
@@ -5489,8 +5541,8 @@ const FOREIGNER_HOTEL_SHOWCASE = [
     ratingBenchmark: 'Agoda 9.1 ‧ Booking 9.1 ‧ Google 4.6★',
     countries: ['JP', 'KR', 'HK', 'SEA'],
     flags: ['🇯🇵', '🇰🇷', '🇭🇰', '🇸🇬'],
-    whyForeignersLove: '2024 年開幕即橫掃 Agoda 與日本樂天好評，全館導入日本良水工房淨水系統、自助報到機與免費備品吧，出捷運 3 號出口 1 分鐘到門口。',
-    praisePoints: ['出捷運站 1 分鐘即達且免過馬路，雨天拖行李超輕鬆', '全館採用良水工房過濾水，洗澡與刷牙水質細滑深受日韓客好評', '備品自助吧齊全（含泡澡粉、面膜、茶包）且有連通房適合親子'],
+    whyForeignersLove: '2024 年開幕即橫掃 Agoda 與日本樂天好評，全館導入日本良水工房淨水系統與自助報到機，出捷運 3 號出口 1 分鐘到門口。',
+    praisePoints: ['出捷運站 1 分鐘即達且免過馬路，雨天拖行李超輕鬆', '全館採用良水工房過濾水，洗澡與刷牙水質細滑深受日韓客好評', '大廳備有茶包、咖啡與保養品自助區且設有連通房適合親子（註：配合台灣 2025 減塑法規不主動提供一次性牙刷牙膏）'],
     watchoutPoints: ['自助退房尖峰（10:30–11:00）電梯偶爾需候梯 3–5 分鐘', '部分房型僅設淋浴間無浴缸，想泡澡須指定豪華房以上'],
     roomTips: '家庭或 3 人同行直接鎖定「連通房（Connecting Room）」或高樓層邊間雙床房，空間最寬敞。',
     keywords: ['相鐵', 'sotetsu', 'grand fresa', '相鉄', '소테츠']
@@ -5581,7 +5633,7 @@ const FOREIGNER_HOTEL_SHOWCASE = [
     praisePoints: ['M6 出口直接搭電梯上大廳，台北雨季完全不淋雨，帶長輩與小孩最省心', '步行 3 分鐘即達 24H 國光 1819 機場客運站，搭紅眼班機超方便', '樓下就是美食街與南陽街小吃圈，轉搭高鐵南下台中高雄最快'],
     watchoutPoints: ['屬經典老字號飯店，部分未翻新樓層裝潢較傳統、插座配置偏少', '台北車站地下街出口眾多，初次入住建議直接認明「M6 出口」指標'],
     roomTips: '預訂時優先指定「翻新綺幻／站前套房」或高樓層房型，硬體新穎度明顯更佳。',
-    keywords: ['台北凱撒', 'caesar park taipei', 'シーザーパーク', '시저 파크']
+    keywords: ['台北凱撒', '凱撒大飯店', 'caesar park taipei', 'シーザーパーク', '시저 파크']
   },
   {
     id: 'hotel-palais-de-chine',
@@ -5599,11 +5651,11 @@ const FOREIGNER_HOTEL_SHOWCASE = [
     ratingBenchmark: 'Agoda 8.9 ‧ Booking 8.8 ‧ Google 4.4★',
     countries: ['HK', 'SEA', 'JP', 'US'],
     flags: ['🇭🇰', '🇸🇬', '🇯🇵', '🇺🇸'],
-    whyForeignersLove: '歐式古典暗黑美學五星酒店，樓下直通京站百貨與台北轉運站，館內坐擁米其林三星「頤宮」與超高人氣雲軒自助早餐，港澳與星馬高端客最愛。',
+    whyForeignersLove: '歐式古典暗黑美學五星飯店，樓下直通京站百貨與台北轉運站，館內坐擁米其林三星「頤宮」與超高人氣雲軒自助早餐，港澳與星馬高端客最愛。',
     praisePoints: ['直結京站百貨與轉運站，搭高鐵、機捷或長途客運去日月潭／宜蘭一站搞定', '雲軒西餐廳早餐結合台灣名店小點，在港澳與星馬住客評分極高', '館內「頤宮」連年榮獲米其林三星，許多海外饕客專程入住朝聖'],
     watchoutPoints: ['全館走低調奢華暗色燈光風格，習慣超明亮商務照明的旅客可能需適應', '週末房價偏高，建議搭配易遊網或 Agoda 會員早鳥方案'],
     roomTips: '若想品嚐頤宮烤鴨，建議訂房確認後立即請禮賓部代訂 1–2 個月後席次。',
-    keywords: ['君品酒店', 'palais de chine', 'パレデシン', '팔레 드 신']
+    keywords: ['君品酒店', '君品', 'palais de chine', 'パレデシン', '팔레 드 신', '팔레드쉰', '팔레 드 쉰', 'pale de xin']
   },
   {
     id: 'hotel-star-hostel',
@@ -5647,7 +5699,7 @@ const FOREIGNER_HOTEL_SHOWCASE = [
     praisePoints: ['服務細緻周到（日英多語禮賓頂尖），頂樓露天恆溫泳池與沐蘭 SPA 評價極高', '柏麗廳自助早餐與晶華冠軍清燉／紅燒牛肉麵幾乎是日客必吃清單', '步行即可逛中山南西商圈、赤峰街選物店與欣葉台菜'],
     watchoutPoints: ['距捷運中山站步行約 6–7 分鐘，提重行李建議直接搭計程車往返北車或機場', '熱門展期（如 COMPUTEX）房價翻倍，務必提早鎖房'],
     roomTips: '升等「大班廊（Tai Pan）行政樓層」可享私人管家、全日茶點與傍晚雞尾酒時光。',
-    keywords: ['晶華酒店', 'regent taipei', 'リージェント台北', '리젠트 타이베이']
+    keywords: ['晶華酒店', '晶華', 'regent taipei', 'リージェント台北', '리젠트 타이베이']
   },
   {
     id: 'hotel-okura-prestige',
@@ -5735,7 +5787,7 @@ const FOREIGNER_HOTEL_SHOWCASE = [
     praisePoints: ['每日 17:30–18:30 免費 Social Hour 紅白酒與下酒小點，住客互動氛圍極佳', '隱身大安巷弄安靜高雅，步行 4 分到忠孝復興 SOGO 與東區精品咖啡圈', '免費借用設計感單車漫遊台北，對寵物與國際旅客極度友善'],
     watchoutPoints: ['無附設大型泳池，主打精品設計、餐酒與靜謐街區質感', '12 樓 The Tavernist 餐廳晚餐熱門，建議入住前先訂位'],
     roomTips: '推薦預訂「附陽台豪華房」，早晨可在大安綠意陽台喝手沖咖啡。',
-    keywords: ['金普頓大安', 'kimpton da an', 'キンプトン大安', '킴튼 다안']
+    keywords: ['金普頓大安', '金普頓', 'kimpton da an', 'キンプトン大安', '킴튼 다안']
   },
   {
     id: 'hotel-w-taipei',
@@ -5753,11 +5805,11 @@ const FOREIGNER_HOTEL_SHOWCASE = [
     ratingBenchmark: 'Agoda 8.8 ‧ Booking 8.7 ‧ Google 4.4★',
     countries: ['US', 'HK', 'SEA', 'KR'],
     flags: ['🇺🇸', '🇭🇰', '🇸🇬', '🇰🇷'],
-    whyForeignersLove: '信義計畫區夜生活與奢華潮流核心，直通統一時代百貨與市府轉運站，10 樓 WET 恆溫池畔酒吧與壯闊 101 景觀房是歐美與星馬潮客的最愛。',
-    praisePoints: ['捷運市政府站 2 號出口直達，下樓即微風信義、BELLAVITA 與新光三越百貨群', '10 樓露天恆溫泳池＋WOOBAR 氣氛絕佳，週末 DJ 派對吸引全球旅人', '奇妙 101 景觀房視野震撼，萬豪旅享家會員回訪率極高'],
-    watchoutPoints: ['房價屬台北頂規區間，且週末 10 樓酒吧區較熱鬧', '2024–2025 分階段翻新客房，建議備註優先安排已翻新樓層'],
+    whyForeignersLove: '信義計畫區夜生活與奢華潮流核心，全館 405 間客房已於 2025 年 1 月全面翻新完工，直通統一時代百貨，10 樓 WET 恆溫池畔酒吧與壯闊 101 景觀房是歐美與星馬潮客最愛。',
+    praisePoints: ['捷運市政府站 2 號出口直達，下樓即微風信義、BELLAVITA 與新光三越百貨群', '全館客房已全面完成設計翻新，10 樓露天恆溫泳池＋WOOBAR 週末氣氛絕佳', '壯美 101 景觀房視野震撼，萬豪旅享家會員回訪率極高'],
+    watchoutPoints: ['房價屬台北頂規區間，且週末 10 樓酒吧區較熱鬧', '跨年與國際大型展期房價攀升幅度大，建議提早鎖定早鳥方案'],
     roomTips: '預算允許必選「壯美 101 景觀房（Spectacular Room）」，夜晚在房內獨享 101 夜景。',
-    keywords: ['w taipei', 'w 飯店', 'w酒店', 'w台北', 'w 타이베이']
+    keywords: ['w taipei', '台北w飯店', 'w 飯店', 'w酒店', 'w台北', 'w 타이베이']
   },
   {
     id: 'hotel-grand-hyatt',
@@ -5779,7 +5831,7 @@ const FOREIGNER_HOTEL_SHOWCASE = [
     praisePoints: ['走出大門過馬路即達台北 101 觀景台與鼎泰豐 101 店，地段無可取代', '具清真友善餐食服務，東南亞馬來西亞與印尼高端商旅入住比例極高', '戶外溫水泳池寬敞，凱菲屋自助餐與漂亮廣式海鮮餐廳評價穩定'],
     watchoutPoints: ['館體規模大，大型國際會議期間大廳辦理入住與早餐區較忙碌', '跨年 12/31 面 101 煙火房通常半年內即秒殺且價格高昂'],
     roomTips: '選訂「101 景觀房」或加購「嘉賓軒（Grand Club）」避開 1 樓早餐排隊人潮。',
-    keywords: ['台北君悅', 'grand hyatt taipei', 'グランドハイアット台北', '그랜드 하얏트 타이베이']
+    keywords: ['台北君悅', '君悅', 'grand hyatt taipei', 'グランドハイアット台北', '그랜드 하얏트 타이베이']
   },
   {
     id: 'hotel-citizenm-beimen',
@@ -5791,17 +5843,17 @@ const FOREIGNER_HOTEL_SHOWCASE = [
     city: '台北市',
     region: 'north',
     address: '中正區中華路一段 3 號',
-    station: '機捷 A1 台北車站步行 4 分 ‧ 捷運北門站步行 3 分',
-    airportRoute: '日間：機捷 A1 直達車 35 分＋步行 4 分即到｜深夜：國光 1819 北車下車步行 6 分',
+    station: '捷運北門站 2 號出口步行 3 分 ‧ 機捷 A1 台北車站步行約 5–8 分',
+    airportRoute: '日間：機捷 A1 直達車 35 分＋步行約 5–8 分即到｜深夜：國光 1819 北車下車步行 8 分',
     priceRangeTwd: 'NT$ 3,400–5,900／晚',
     ratingBenchmark: 'Agoda 8.8 ‧ Booking 8.8 ‧ Google 4.5★',
     countries: ['US', 'EU', 'HK', 'SEA'],
     flags: ['🇺🇸', '🇳🇱', '🇬🇧', '🇭🇰'],
-    whyForeignersLove: '荷蘭前衛科技潮牌亞洲首店！步行 4 分直通機捷 A1 與大稻埕／西門町交界，整片落地觀景窗＋全室 iPad 智慧調光＋24H 酒吧，歐美獨旅與數位遊牧最愛。',
-    praisePoints: ['距離機捷 A1 僅步行 4 分鐘，又能同時步行串聯西門町與大稻埕迪化街', '超高 CP 值大片落地窗河景／北門古蹟夜景，King Size 靠窗大床拍照超美', '全房透過 iPad 控制窗簾、燈色與冷氣，2 樓客廳風格交誼區適合遠距工作'],
+    whyForeignersLove: '荷蘭前衛科技潮牌亞洲首店！鄰近捷運北門站 2 號出口、機捷 A1 與大稻埕／西門町交界，整片落地觀景窗＋全室 iPad 智慧調光＋24H 酒吧，歐美獨旅與數位遊牧最愛。',
+    praisePoints: ['距捷運北門站 2 號出口僅 3 分鐘，步行 5–8 分直達機捷 A1 並串聯西門町與大稻埕', '超高 CP 值大片落地窗河景／北門古蹟夜景，King Size 靠窗大床拍照超美', '全房透過 iPad 控制窗簾、燈色與冷氣，2 樓客廳風格交誼區適合遠距工作'],
     watchoutPoints: ['品牌特色為「單一精巧房型（僅約 15 平方公尺）」，最多限住 2 位成人無法加床', '淋浴與洗手間採半透明霧面玻璃圓艙設計，較適合情侶或獨旅'],
     roomTips: '自助報到機可自選樓層與朝向，強烈推薦挑選「20 樓以上面淡水河夕陽景觀房」。',
-    keywords: ['世民酒店', '北門世民', 'citizenm', 'シチズンm', '시티즌m']
+    keywords: ['世民酒店', '北門世民', 'citizenm', 'シチズンm', '시티즌m', '시티즌엠']
   },
   {
     id: 'hotel-dg-dadaocheng',
@@ -5845,7 +5897,7 @@ const FOREIGNER_HOTEL_SHOWCASE = [
     praisePoints: ['每間客房皆附寬敞冷熱雙池觀音石原湯泡湯池與陽台山景', '露天大眾風呂採挑高石板與原木設計，泉質乳白滑順且私密感極高', '半自助式台式／西式早餐水準頂尖，北投捷運站免費定時接駁超貼心'],
     watchoutPoints: ['屬高單價頂級溫泉度假村，秋冬泡湯旺季週末常一房難求', '位處北投半山腰，晚餐建議直接於館內雍翠庭或歐陸餐廳享用'],
     roomTips: '不住宿也可預約「獨立湯屋」或「露天風呂＋下午茶」，入住則大推雅緻山景房。',
-    keywords: ['北投麗禧', 'grand view resort beitou', 'グランドビューリゾート北投']
+    keywords: ['北投麗禧', '麗禧酒店', '麗禧溫泉', '麗和大飯店', 'grand view resort beitou', 'グランドビューリゾート北投']
   },
   {
     id: 'hotel-kagaya-beitou',
@@ -5887,7 +5939,7 @@ const FOREIGNER_HOTEL_SHOWCASE = [
     flags: ['🇯🇵', '🇰🇷', '🇺🇸', '🇭🇰'],
     whyForeignersLove: '九份老街評分最高的頂級景觀民宿！獨享頂樓絕美基隆嶼海景露台、24H 免費膠囊咖啡與手工餅乾，讓外國旅人在夜間遊客散去後獨享靜謐紅燈籠山城。',
     praisePoints: ['房內大片海景窗與頂樓觀景露台可一次收盡九份夕陽、漁火與清晨雲海', '入住即可避開白天觀光團人潮，享受清晨 07:00 無人的豎崎路紅燈籠階梯', '24H 免費迷你吧咖啡點心與細緻管家服務，Google 評價近滿分 4.9★'],
-    watchoutPoints: ['僅接待 12 歲以上房客（成人靜謐定位），且全館無電梯、位於老街階梯上段', '房數極少，建議提早 1–2 個月預訂，攜帶大行李建議先寄放台北車站／瑞芳站'],
+    watchoutPoints: ['部分特定景觀房型（如沐暮／逸隱／沐月等）不接待 12 歲（含）以下孩童，訂房前請確認房型年齡限制；全館無電梯且位於老街階梯上段', '房數極少，建議提早 1–2 個月預訂，攜帶大行李建議先寄放台北車站／瑞芳站'],
     roomTips: '首選「漫步／沐光海景陽台雙人房」，輕裝帶過夜小包上山最愜意。',
     keywords: ['山城逸境', 'something easy inn', '九份民宿', '九份住宿']
   },
@@ -5908,14 +5960,14 @@ const FOREIGNER_HOTEL_SHOWCASE = [
     countries: ['HK', 'SEA', 'JP', 'US'],
     flags: ['🇭🇰', '🇸🇬', '🇲🇾', '🇯🇵'],
     whyForeignersLove: '搭早班機或紅眼落地旅客的第一選擇！海洋主題設計連通日本橫濱八景島 Xpark 水族館、新光影城與華泰名品城 Outlet，回國前最後一晚瘋狂掃貨超順路。',
-    praisePoints: ['距桃園機場僅 15 分車程，紅眼班機落地免奔波進台北就能立刻舒眠', '室內空橋直通 Xpark 水族館與華泰名品城 Outlet，親子與購物族零耗時', '房間寬敞新穎、附獨立浴缸，還有船艙風格逸・市集自助餐與夜宿水族館企劃'],
-    watchoutPoints: ['離台北市區需搭高鐵 19 分或機捷 50 分，較適合首晚／末晚過境或桃園深度遊', '假日自助早餐人潮多，建議錯峰用餐'],
+    praisePoints: ['距桃園機場僅 15 分車程，紅眼班機落地免奔波進台北就能立刻舒眠', '日間空橋直通 Xpark 水族館與露天華泰名品城 Outlet，親子與購物族零耗時', '房間寬敞新穎、附獨立浴缸，還有船艙風格逸・市集自助餐與夜宿水族館企劃'],
+    watchoutPoints: ['離台北市區需搭高鐵 19 分或機捷 50 分；連通空橋有開放時段（平日 11:00–21:00／假日 11:00–22:00），紅眼深夜須改走地面道路', '假日自助早餐人潮多，建議錯峰用餐'],
     roomTips: '安排「回國前一晚入住」：白天逛華泰名品城＋Xpark，隔天早上 15 分鐘直奔桃園機場！',
-    keywords: ['和逸飯店桃園', 'cozzi blu', 'コッツィブルー', '코지 블루']
+    keywords: ['和逸飯店桃園', '和逸桃園', 'cozzi blu', 'コッツィブルー', '코지 블루']
   },
   {
     id: 'hotel-beacon-taichung',
-    name: '逢甲碧根行館',
+    name: '碧根逢甲酒店（原逢甲碧根行館）',
     enName: 'Beacon Hotel Taichung',
     tier: 'value_biz',
     tierLabel: '🍢 逢甲夜市正門口',
@@ -5933,7 +5985,7 @@ const FOREIGNER_HOTEL_SHOWCASE = [
     praisePoints: ['座落逢甲夜市第一排黃金地段，下樓 30 秒開吃明倫蛋餅與官芝霖大腸包小腸', '免費提供自助咖啡點心與貼心行李寄放，對星馬港自由行極友善', '房內空間方正明亮，CP 值遠勝同級市區商旅'],
     watchoutPoints: ['週末夜晚樓下逢甲商圈熱鬧非凡，淺眠者建議備註高樓層非臨路房', '離台中火車站約 20 分車程，前往日月潭建議搭高鐵站台灣好行'],
     roomTips: '預訂時備註「10 樓以上安靜房型」，既享夜市零距離又一夜好眠。',
-    keywords: ['碧根行館', 'beacon hotel taichung', '逢甲住宿']
+    keywords: ['碧根逢甲', '碧根行館', 'beacon hotel taichung', '逢甲住宿']
   },
   {
     id: 'hotel-uij-tainan',
@@ -5946,16 +5998,16 @@ const FOREIGNER_HOTEL_SHOWCASE = [
     region: 'south',
     address: '中西區友愛街 115 巷 5 號',
     station: '台鐵台南站計程車 8 分 ‧ 步行 3 分即達國華街與美術館二館',
-    airportRoute: '高鐵台南站轉免費高鐵快捷 H31 至建興國中站步行 5 分',
+    airportRoute: '高鐵台南站轉免費高鐵快捷 H31 至建興國中（孔廟）站步行約 8–9 分',
     priceRangeTwd: 'NT$ 1,200（青旅）–5,800（設計房）／晚',
     ratingBenchmark: 'Agoda 9.3 ‧ Booking 9.4 ‧ Google 4.7★',
     countries: ['JP', 'US', 'HK', 'EU'],
     flags: ['🇯🇵', '🇺🇸', '🇭🇰', '🇪🇺'],
-    whyForeignersLove: '日本雜誌《BRUTUS》與歐美設計媒體爭相報導的台南必住潮旅！結合 24H 粅粅書房、黑膠唱片室、工業風露台廚房與 Aesop 沐浴備品，走 3 分鐘就是國華街美食天堂。',
-    praisePoints: ['每間客房皆配黑膠唱盤與精選唱片＋Aesop 備品，質感完勝國際連鎖五星', '3 樓大共享廚房與露天陽台氣氛超棒，同時提供背包客床位與獨立客房', '下樓步行 3 分即達台南美術館二館、林百貨、友愛街牛肉湯與國華街小吃'],
-    watchoutPoints: ['週末與連假極難訂房，建議提早 1–2 個月透過 Agoda／易遊網／官網比價', '部分經典房型不含早餐，但台南正門外就是滿滿牛肉湯與鹹粥早餐戰區'],
-    roomTips: '入住時別忘了去 1 樓 24H 書房挑選喜歡的黑膠回房播放，並預留清晨去喝牛肉湯！',
-    keywords: ['友愛街旅館', 'u.i.j', 'uij hotel', '友愛街ホテル']
+    whyForeignersLove: '日本雜誌《BRUTUS》與歐美設計媒體爭相報導的台南必住潮旅！結合 24H 粅粅書房、指定房型黑膠唱盤、工業風露台廚房與質感沐浴備品，走 3 分鐘就是國華街美食天堂。',
+    praisePoints: ['友樂／友愛等高階房型配備黑膠唱盤與精選唱片，館內並選用 Aesop／(MALIN+GOETZ) 等質感備品', '3 樓大共享廚房與露天陽台氣氛超棒，同時提供背包客床位與獨立客房', '下樓步行 3 分即達台南美術館二館、林百貨、友愛街牛肉湯與國華街小吃'],
+    watchoutPoints: ['基本「友緻客房」與青旅床位未配置房內黑膠唱盤，黑膠控請指定友樂／友愛房型；週末常提早售罄', '部分經典房型不含早餐，但台南正門外就是滿滿牛肉湯與鹹粥早餐戰區'],
+    roomTips: '入住友樂／友愛房型別忘了去 1 樓 24H 書房挑選黑膠回房播放，並預留清晨去喝牛肉湯！',
+    keywords: ['友愛街旅館', '友愛街', 'u.i.j', 'uij hotel', '友愛街ホテル']
   },
   {
     id: 'hotel-intercontinental-kaohsiung',
@@ -5973,8 +6025,8 @@ const FOREIGNER_HOTEL_SHOWCASE = [
     ratingBenchmark: 'Agoda 9.2 ‧ Booking 9.2 ‧ Google 4.6★',
     countries: ['HK', 'SEA', 'JP', 'US'],
     flags: ['🇭🇰', '🇸🇬', '🇯🇵', '🇺🇸'],
-    whyForeignersLove: 'IHG 集團在南台灣的奢華地標，距離高雄小港機場搭紅線捷運僅 15 分鐘！客房配備小美犀智慧語音、Byredo 備品與高雄港灣高空景觀，演唱會與星馬港澳客首選。',
-    praisePoints: ['小港機場 KHH 紅線 4 站免換車直達三多商圈，國際班機進出高雄最省時', '全室 Byredo 頂級備品、Dyson 吹風機與智慧語音管家，硬體規格全台前段班', '步行搭輕軌 10 分直達駁二藝術特區與大港橋，館內湛露中餐廳與 SEEDS 早餐大獲好評'],
+    whyForeignersLove: 'IHG 集團在南台灣的奢華地標，距離高雄小港機場搭紅線捷運僅 5 站免換車（約 15 分鐘）！客房配備小美犀智慧語音、Byredo 備品與高雄港灣高空景觀，演唱會與星馬港澳客首選。',
+    praisePoints: ['小港機場 KHH 紅線 5 站（R4→R8）免換車直達三多商圈，國際班機進出高雄最省時', '全室 Byredo 頂級備品、Dyson 吹風機與智慧語音管家，硬體規格全台前段班', '步行搭輕軌 10 分直達駁二藝術特區與大港橋，館內湛露中餐廳與 SEEDS 早餐大獲好評'],
     watchoutPoints: ['高雄世運主場館舉辦國際巨星演唱會週末一房難求且房價倍增', '港景視野集中於高樓層，建議預訂豪華港景房'],
     roomTips: '從香港／日本／新加坡直飛小港機場（KHH）時入住此館，下機 30 分內就能開泡港景浴缸！',
     keywords: ['高雄洲際', 'intercontinental kaohsiung', 'インターコンチネンタル高雄']
@@ -5982,14 +6034,15 @@ const FOREIGNER_HOTEL_SHOWCASE = [
 ];
 
 function buildHotelOtaLinks(h) {
-  const qZh = `${h.name} ${h.city}`;
+  const cleanName = String(h.name || '').replace(/（.*?）/g, '').trim();
+  const qZh = `${cleanName} ${h.city}`;
   const qEn = `${h.enName} ${h.city === '台北市' ? 'Taipei' : h.city}`;
   return {
-    agoda: `https://www.agoda.com/zh-tw/search?textToSearch=${encodeURIComponent(h.enName || h.name)}`,
-    eztravel: `https://hotel.eztravel.com.tw/domestic/keywords?keywords=${encodeURIComponent(h.name)}`,
+    agoda: `https://www.google.com/search?q=${encodeURIComponent('site:agoda.com/zh-tw ' + (h.enName || cleanName))}`,
+    eztravel: `https://www.google.com/search?q=${encodeURIComponent('site:hotel.eztravel.com.tw ' + cleanName)}`,
     booking: `https://www.booking.com/searchresults.zh-tw.html?ss=${encodeURIComponent(qEn)}`,
-    trip: `https://tw.trip.com/hotels/list?keyword=${encodeURIComponent(h.name)}`,
-    rakuten: `https://www.google.com/search?q=${encodeURIComponent('site:travel.rakuten.co.jp ' + h.name)}`,
+    trip: `https://tw.trip.com/hotels/list?keyword=${encodeURIComponent(qZh)}`,
+    rakuten: `https://www.google.com/search?q=${encodeURIComponent('site:travel.rakuten.co.jp ' + cleanName)}`,
     googleMaps: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(qZh)}`
   };
 }
@@ -6000,7 +6053,7 @@ function buildHotelShowcase(posts = []) {
     const matchedPostIds = [];
     const seenAuthors = new Set();
     for (const p of safePosts) {
-      const hay = `${p.title || ''} ${p.text || ''} ${p.translatedText || ''}`.toLowerCase();
+      const hay = `${p.title || ''} ${p.matchText || p.text || ''} ${p.translatedText || ''}`.toLowerCase();
       const hit = (h.keywords || []).some((kw) => kw && hay.includes(String(kw).toLowerCase()));
       if (hit) {
         const aKey = String(p.author?.id || p.author?.handle || p.id || '').toLowerCase();
@@ -6031,7 +6084,7 @@ function buildOtaReviewPulse(posts = [], hotelShowcase = []) {
       strength: '日／韓／東南亞自由行住客評價最海量，即時降價與無窗房提醒最透明',
       liveCount: countMatch(/agoda|아고다/i),
       url: 'https://www.agoda.com/zh-tw/city/taipei-tw.html',
-      searchPrefix: 'https://www.agoda.com/zh-tw/search?textToSearch='
+      searchPrefix: 'https://www.google.com/search?q=site:agoda.com/zh-tw+'
     },
     {
       id: 'eztravel',
@@ -6039,8 +6092,8 @@ function buildOtaReviewPulse(posts = [], hotelShowcase = []) {
       icon: '✈️',
       strength: '台灣年度「最美飯店」票選、高鐵聯票加購與在地星級飯店早鳥專案最齊全',
       liveCount: countMatch(/易遊網|eztravel/i),
-      url: 'https://hotel.eztravel.com.tw/domestic',
-      searchPrefix: 'https://hotel.eztravel.com.tw/domestic/keywords?keywords='
+      url: 'https://hotel.eztravel.com.tw/',
+      searchPrefix: 'https://www.google.com/search?q=site:hotel.eztravel.com.tw+'
     },
     {
       id: 'booking',
@@ -6066,7 +6119,7 @@ function buildOtaReviewPulse(posts = [], hotelShowcase = []) {
       icon: '🏮',
       strength: '日本旅客對免治馬桶、浴缸、日語櫃檯、插座與早餐水準的極致挑剔實測報告',
       liveCount: countMatch(/楽天|樂天|note\.com.*ホテル|台北飯店實住/i),
-      url: 'https://travel.rakuten.co.jp/kaigai/taiwan/taipei/',
+      url: 'https://travel.rakuten.co.jp/kaigai/area/taiwan/',
       searchPrefix: 'https://www.google.com/search?q=site:travel.rakuten.co.jp+'
     },
     {
@@ -6198,7 +6251,8 @@ async function buildForeignPulseIntel(options = {}) {
     searchDemand,
     posts,
     spots,
-    northernHub
+    northernHub,
+    nowMs
   });
 
   const liveFx = fxRes.status === 'fulfilled' ? fxRes.value : { ok: false, items: [] };
