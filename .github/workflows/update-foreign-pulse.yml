@@ -30,21 +30,23 @@ jobs:
         with:
           node-version: 24
 
-      - name: 執行台灣在地外國人動態與熱門景點快照同步
-        run: node scripts/sync-foreign-pulse.js --force
+      - name: 執行台灣在地外國人動態與海空散場雷達快照同步
+        run: |
+          node scripts/sync-foreign-pulse.js --force
+          node scripts/sync-sky-pulse.js --force
 
-      - name: 提交並推送最新外籍旅遊動態快照至 GitHub Pages 同源資料庫
+      - name: 提交並推送最新外籍旅遊動態與海空雷達快照至 GitHub Pages 同源資料庫
         run: |
           set -euo pipefail
           git config --local user.name "github-actions[bot]"
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           for attempt in 1 2 3; do
-            git add data/foreign-pulse.json
+            git add data/foreign-pulse.json data/sky-pulse.json
             if git diff --cached --quiet; then
-              echo "無外籍動態資料異動，略過提交"
+              echo "無外籍動態或海空雷達資料異動，略過提交"
               exit 0
             fi
-            git commit -m "chore: 更新台灣在地外國人旅遊動態與熱門景點快照 [skip ci]"
+            git commit -m "chore: 更新台灣在地外國人旅遊動態與海空散場雷達快照 [skip ci]"
             if git push origin HEAD:main; then
               exit 0
             fi
@@ -52,5 +54,6 @@ jobs:
             git fetch origin main --depth=2
             git reset --hard origin/main
             node scripts/sync-foreign-pulse.js --force
+            node scripts/sync-sky-pulse.js --force
           done
           exit 1

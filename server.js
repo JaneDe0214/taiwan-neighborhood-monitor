@@ -4943,6 +4943,8 @@ const STATIC_ROOT_ALLOWMAP = new Map([
   ['manifest.json', 'manifest.json'],
   ['foreign-pulse.css', 'foreign-pulse.css'],
   ['foreign-pulse.js', 'foreign-pulse.js'],
+  ['sky-pulse.css', 'sky-pulse.css'],
+  ['sky-pulse.js', 'sky-pulse.js'],
   ['favicon.png', 'favicon.png'],
   ['dpulogo.jpg', 'dpuLogo.jpg'],
   ['dpulogo_icon.png', 'dpuLogo_icon.png']
@@ -5105,6 +5107,7 @@ async function handleSizenkenLiveProxy(req, res, parsedUrl) {
 }
 
 const foreignPulseEngine = require('./scripts/foreign-pulse-engine.js');
+const skyPulseEngine = require('./scripts/sky-pulse-engine.js');
 foreignPulseEngine.configure({
   isDisallowedRedirectHost,
   setBoundedMap,
@@ -5313,6 +5316,14 @@ const server = http.createServer((req, res) => {
   }
   if (pathname === '/api/foreign-pulse/image') {
     runAsyncRoute(foreignPulseEngine.handleImageProxy, req, res, parsedUrl);
+    return;
+  }
+  if (pathname === '/api/sky-pulse/overview') {
+    runAsyncRoute(skyPulseEngine.handleOverviewApi, req, res, parsedUrl);
+    return;
+  }
+  if (pathname === '/api/sky-pulse/aircraft') {
+    runAsyncRoute(skyPulseEngine.handleAircraftApi, req, res, parsedUrl);
     return;
   }
   if (pathname === '/api/bote/prewarm') {

@@ -50,6 +50,8 @@ val syncWebAssets = tasks.register<Copy>("syncWebAssets") {
             "manifest.json",
             "foreign-pulse.css",
             "foreign-pulse.js",
+            "sky-pulse.css",
+            "sky-pulse.js",
             "dpuLogo.jpg",
             "dpuLogo_icon.png",
             "favicon.png"

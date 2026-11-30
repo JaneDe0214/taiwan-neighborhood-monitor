@@ -65,6 +65,7 @@
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   </noscript>
   <link rel="stylesheet" href="foreign-pulse.css">
+  <link rel="stylesheet" href="sky-pulse.css">
 
   <!-- 雙埔生活 ‧ Obsidian Telemetry 主設計系統 -->
   <style>
@@ -11915,13 +11916,19 @@ html[data-theme="light"] .immersive-subtab-btn.active {
 body.mode-tw-foreign .top-nav-secondary,
 body.mode-tw-foreign .dashboard-container,
 body.mode-tw-foreign #btnToggleSidebar,
-body.mode-tw-foreign #btnCinemaMode {
+body.mode-tw-foreign #btnCinemaMode,
+body.mode-tw-radar .top-nav-secondary,
+body.mode-tw-radar .dashboard-container,
+body.mode-tw-radar #btnToggleSidebar,
+body.mode-tw-radar #btnCinemaMode {
   display: none !important;
 }
-body.mode-tw-foreign #foreignPulseSection {
+body.mode-tw-foreign #foreignPulseSection,
+body.mode-tw-radar #skyPulseSection {
   display: block;
 }
-#foreignPulseSection[hidden] {
+#foreignPulseSection[hidden],
+#skyPulseSection[hidden] {
   display: none !important;
 }
 
@@ -11938,7 +11945,7 @@ body.mode-tw-foreign #foreignPulseSection {
     max-width: 100%;
     box-sizing: border-box;
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
   }
   .domain-tab-btn {
     justify-content: center;
@@ -12916,7 +12923,7 @@ html[data-theme="light"] .wp-journey-pill.is-teleport {
         </div>
       </div>
 
-      <!-- 6 大核心領域切換膠囊 (清晰區隔日常通勤、台灣漫遊、國際旅人、世界之窗、自然療癒與專屬收藏) -->
+      <!-- 7 大核心領域切換膠囊 (日常通勤、台灣漫遊、國際旅人、海空散場、世界之窗、自然療癒與專屬收藏) -->
       <nav id="domainSwitchBar" class="domain-switch-bar" aria-label="主領域切換">
         <button type="button" class="domain-tab-btn active" data-domain-tab="taiwan" onclick="window.monitorApp?.switchDomain('taiwan')" title="日常通勤與生活監控：附近、雙埔、青埔、新埔">
           <i class="fa-solid fa-house-signal"></i>
@@ -12929,6 +12936,10 @@ html[data-theme="light"] .wp-journey-pill.is-teleport {
         <button type="button" class="domain-tab-btn" data-domain-tab="tw_foreign" onclick="window.monitorApp?.switchDomain('tw_foreign')" title="台灣在地外國人動態 × 即時台灣旅遊景點資訊瀏覽器：多國社群打卡、照片原文翻譯與旅人世界動向">
           <i class="fa-solid fa-earth-americas"></i>
           <span>國際旅人</span>
+        </button>
+        <button type="button" class="domain-tab-btn" data-domain-tab="tw_radar" onclick="window.monitorApp?.switchDomain('tw_radar')" title="台灣天空飛機雷達 × 臺灣港務公司國際郵輪靠港 × 演唱會大巨蛋散場爆量預警">
+          <i class="fa-solid fa-plane-up"></i>
+          <span>海空散場</span>
         </button>
         <button type="button" class="domain-tab-btn" data-domain-tab="world" onclick="window.monitorApp?.switchDomain('world')" title="世界之窗各大洲 4K 實況：全球4K、日本、韓國、亞太、歐洲、美洲">
           <i class="fa-solid fa-earth-asia"></i>
@@ -13636,6 +13647,9 @@ html[data-theme="light"] .wp-journey-pill.is-teleport {
 
   <!-- 🌍 台灣在地外國人動態 × 即時台灣旅遊景點資訊瀏覽器 (獨立全頁視圖) -->
   <section id="foreignPulseSection" class="fp-root-section" hidden aria-label="台灣在地外國人動態與即時旅遊景點資訊瀏覽器"></section>
+
+  <!-- ✈️ 台灣天空飛機 × 國際郵輪靠港 × 演唱會散場爆量預警雷達 (獨立全頁視圖) -->
+  <section id="skyPulseSection" class="sp-root-section" hidden aria-label="台灣天空飛機、國際郵輪與演唱會散場爆量預警雷達"></section>
 
   <!-- 🎬 劇院沉浸視窗模式：懸浮玻璃現場感知控制艙 (滑鼠閒置自動淡出，移動即喚醒) -->
   <div id="cinemaFloatingHud" class="cinema-floating-hud" style="display:none;" role="region" aria-label="劇院沉浸視窗懸浮控制列"></div>
@@ -55889,6 +55903,7 @@ class MonitorApp {
   }
 
   enterForeignPulseView() {
+    this.exitSkyPulseView();
     this.activeDomain = 'tw_foreign';
     if (this.isCinemaMode) {
       this.toggleCinemaMode(false);
@@ -55924,17 +55939,61 @@ class MonitorApp {
     }
   }
 
+  enterSkyPulseView(initialSub = '') {
+    this.exitForeignPulseView();
+    this.activeDomain = 'tw_radar';
+    if (this.isCinemaMode) {
+      this.toggleCinemaMode(false);
+    }
+    if (this.playerEngine && typeof this.playerEngine.destroyAllPlayers === 'function') {
+      try { this.playerEngine.destroyAllPlayers(); } catch (_) {}
+    }
+    if (typeof document !== 'undefined') {
+      document.body.classList.add('mode-tw-radar');
+      document.body.dataset.themeCenter = 'tw_radar';
+      document.querySelectorAll('.domain-tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.domainTab === 'tw_radar');
+      });
+      const spSec = document.getElementById('skyPulseSection');
+      if (spSec) spSec.hidden = false;
+    }
+    if (typeof window !== 'undefined' && window.SkyPulseApp && typeof window.SkyPulseApp.mount === 'function') {
+      window.SkyPulseApp.mount(initialSub);
+    } else if (typeof window !== 'undefined') {
+      window._pendingSkyPulseMount = true;
+      window._pendingSkyPulseSub = initialSub;
+    }
+    this.syncUrlQueryState();
+  }
+
+  exitSkyPulseView() {
+    if (typeof document !== 'undefined') {
+      document.body.classList.remove('mode-tw-radar');
+      const spSec = document.getElementById('skyPulseSection');
+      if (spSec) spSec.hidden = true;
+    }
+    if (typeof window !== 'undefined' && window.SkyPulseApp && typeof window.SkyPulseApp.unmount === 'function') {
+      try { window.SkyPulseApp.unmount(); } catch (_) {}
+    }
+  }
+
   switchDomain(domainId) {
     if (domainId === 'tw_foreign') {
       if (typeof window !== 'undefined' && typeof window.triggerHaptic === 'function') window.triggerHaptic();
       this.enterForeignPulseView();
       return;
     }
+    if (domainId === 'tw_radar') {
+      if (typeof window !== 'undefined' && typeof window.triggerHaptic === 'function') window.triggerHaptic();
+      this.enterSkyPulseView();
+      return;
+    }
     if (!['taiwan', 'tw_tour', 'world', 'nature', 'favorites'].includes(domainId)) return;
     if (typeof window !== 'undefined' && typeof window.triggerHaptic === 'function') window.triggerHaptic();
-    const wasForeign = typeof document !== 'undefined' && document.body.classList.contains('mode-tw-foreign');
-    if (wasForeign) {
+    const wasFullPage = typeof document !== 'undefined' && (document.body.classList.contains('mode-tw-foreign') || document.body.classList.contains('mode-tw-radar'));
+    if (wasFullPage) {
       this.exitForeignPulseView();
+      this.exitSkyPulseView();
     }
     if (!this._lastCenterByDomain) {
       this._lastCenterByDomain = { taiwan: 'dual', tw_tour: 'tourist', world: 'world', nature: 'polar', favorites: 'favorites' };
@@ -55942,7 +56001,7 @@ class MonitorApp {
     const fallbackMap = { taiwan: 'dual', tw_tour: 'tourist', world: 'world', nature: 'polar', favorites: 'favorites' };
     const targetCenter = this._lastCenterByDomain[domainId] || fallbackMap[domainId] || 'dual';
     this.syncDomainNavForCenter(targetCenter);
-    if (wasForeign || targetCenter !== this.currentCenterId) {
+    if (wasFullPage || targetCenter !== this.currentCenterId) {
       this.switchCenter(targetCenter);
     }
   }
@@ -56053,6 +56112,11 @@ class MonitorApp {
       this.syncDomainNavForCenter(bootCenter);
       this._suppressUrlSync = false;
       this.enterForeignPulseView();
+    } else if (!importedWall && bootView === 'tw_radar') {
+      const bootSub = (() => { try { return new URLSearchParams(window.location.search).get('sub') || ''; } catch (_) { return ''; } })();
+      this.syncDomainNavForCenter(bootCenter);
+      this._suppressUrlSync = false;
+      this.enterSkyPulseView(bootSub);
     } else {
       await this.switchCenter(bootCenter);
     }
@@ -56079,7 +56143,7 @@ class MonitorApp {
       if (sClr) sClr.classList.toggle('is-visible', true);
     }
     this._suppressUrlSync = false;
-    if (!importedWall && bootView !== 'tw_foreign') {
+    if (!importedWall && bootView !== 'tw_foreign' && bootView !== 'tw_radar') {
       if (validBootGrid || bootTag || bootQuery) {
         this.renderVideoMatrix();
       } else {
@@ -57527,6 +57591,7 @@ class MonitorApp {
     const q = rawQuery.toLowerCase();
 
     const centerItems = [
+      { title: '開啟「台灣海空飛機＆郵輪雷達 × 演唱會散場爆量預警」', sub: '台灣上空即時 ADS-B 航機、港務公司郵輪靠港、大巨蛋／小巨蛋／高雄世運／青埔 A19 散場預警 (flight cruise concert radar)', badge: '海空散場', icon: 'fa-plane-up', run: () => this.switchDomain('tw_radar') },
       { title: '開啟「台灣在地外國人動態 × 即時旅遊景點瀏覽器」', sub: '多國旅客打卡、照片原文繁中翻譯、熱門景點人潮與旅人世界動向航跡地圖 (foreign travel)', badge: '國際旅人', icon: 'fa-earth-americas', run: () => this.switchDomain('tw_foreign') },
       { title: '切換至「附近」生活圈', sub: 'GPS 自動距離排序鄰近監視器', badge: '區域中心', icon: 'fa-location-crosshairs', run: () => this.switchCenter('nearby') },
       { title: '切換至「雙埔」生活模式', sub: '青埔 × 新埔雙核心聯防與軌道走廊', badge: '區域中心', icon: 'fa-layer-group', run: () => this.switchCenter('dual') },
@@ -60733,6 +60798,14 @@ class MonitorApp {
         if (sub && sub !== 'overview') {
           params.set('sub', sub);
         }
+      } else if (this.activeDomain === 'tw_radar') {
+        params.set('view', 'tw_radar');
+        const sub = (window.SkyPulseApp && typeof window.SkyPulseApp.getActiveSubView === 'function')
+          ? window.SkyPulseApp.getActiveSubView()
+          : '';
+        if (sub && sub !== 'overview') {
+          params.set('sub', sub);
+        }
       } else {
         if (this.currentCenterId && this.currentCenterId !== 'dual') {
           params.set('center', this.currentCenterId);
@@ -60770,6 +60843,12 @@ class MonitorApp {
         ? window.ForeignPulseApp.getActiveSubView()
         : '';
       if (sub && sub !== 'overview') params.set('sub', sub);
+    } else if (!specificCamId && this.activeDomain === 'tw_radar') {
+      params.set('view', 'tw_radar');
+      const sub = (window.SkyPulseApp && typeof window.SkyPulseApp.getActiveSubView === 'function')
+        ? window.SkyPulseApp.getActiveSubView()
+        : '';
+      if (sub && sub !== 'overview') params.set('sub', sub);
     } else {
       if (this.currentCenterId) params.set('center', this.currentCenterId);
       if (specificCamId) {
@@ -60791,7 +60870,9 @@ class MonitorApp {
       ? `即時實況：${targetCam.name}`
       : (this.activeDomain === 'tw_foreign'
           ? '台灣在地外國人動態 × 即時旅遊景點瀏覽器'
-          : `雙埔生活 × 世界即時之窗（${this.currentCenterData?.name || this.currentCenterId}${this.filterTag && this.filterTag !== 'all' ? ' ‧ ' + this.filterTag : ''}）`);
+          : (this.activeDomain === 'tw_radar'
+              ? '台灣天空飛機 × 國際郵輪靠港 × 演唱會散場爆量預警'
+              : `雙埔生活 × 世界即時之窗（${this.currentCenterData?.name || this.currentCenterId}${this.filterTag && this.filterTag !== 'all' ? ' ‧ ' + this.filterTag : ''}）`));
 
     if (typeof window !== 'undefined' && window.AndroidBridge && typeof window.AndroidBridge.shareLink === 'function') {
       try {
@@ -61043,6 +61124,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
 </script>
 <script defer src="foreign-pulse.js"></script>
+<script defer src="sky-pulse.js"></script>
 
 </body>
 </html>
