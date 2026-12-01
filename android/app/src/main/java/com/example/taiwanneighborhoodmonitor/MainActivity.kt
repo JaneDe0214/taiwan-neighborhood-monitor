@@ -711,9 +711,16 @@ class MainActivity : ComponentActivity() {
                         document.documentElement.classList.add('$modeClass');
                         document.body.classList.add('$modeClass');
                         if ($isTvDevice) {
-                            // 電視版：調大字體與電視牆卡片比重，最佳化 3 公尺客廳視距，並聚焦導航列起點支援 D-Pad 移動
+                            // 電視版：調大字體與電視牆卡片比重，最佳化 3 公尺客廳視距，並依當前可見主域聚焦導航起點支援 D-Pad 移動
                             if (!document.activeElement || document.activeElement === document.body) {
-                                const firstFocus = document.querySelector('.center-btn.active') || document.querySelector('.center-btn');
+                                const candidates = [
+                                    document.querySelector('body.mode-tw-radar .sp-subnav-btn.active'),
+                                    document.querySelector('body.mode-tw-foreign .fp-subnav-btn.active'),
+                                    document.querySelector('.center-btn.active'),
+                                    document.querySelector('.center-btn'),
+                                    document.querySelector('.domain-tab-btn.active')
+                                ];
+                                const firstFocus = candidates.find(el => el && el.offsetParent !== null);
                                 if (firstFocus && typeof firstFocus.focus === 'function') firstFocus.focus();
                             }
                         } else {
@@ -1204,11 +1211,11 @@ class MainActivity : ComponentActivity() {
         if (isTvDevice && ::webView.isInitialized) {
             val tvJs = when (keyCode) {
                 KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_MEDIA_PREVIOUS ->
-                    "(function(){ const m=document.getElementById('cameraModal'); if(m&&m.classList.contains('active')&&window.monitorApp?.stepModalCamera){window.monitorApp.stepModalCamera(-1);}else if(window.monitorApp?.changePage){window.monitorApp.changePage(-1);} })();"
+                    "(function(){ const m=document.getElementById('cameraModal'); if(m&&m.classList.contains('active')&&window.monitorApp?.stepModalCamera){window.monitorApp.stepModalCamera(-1);}else if(document.body.classList.contains('mode-tw-radar')&&window.SkyPulseApp?.stepSubView){window.SkyPulseApp.stepSubView(-1);}else if(document.body.classList.contains('mode-tw-foreign')){return;}else if(window.monitorApp?.changePage){window.monitorApp.changePage(-1);} })();"
                 KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT ->
-                    "(function(){ const m=document.getElementById('cameraModal'); if(m&&m.classList.contains('active')&&window.monitorApp?.stepModalCamera){window.monitorApp.stepModalCamera(1);}else if(window.monitorApp?.changePage){window.monitorApp.changePage(1);} })();"
+                    "(function(){ const m=document.getElementById('cameraModal'); if(m&&m.classList.contains('active')&&window.monitorApp?.stepModalCamera){window.monitorApp.stepModalCamera(1);}else if(document.body.classList.contains('mode-tw-radar')&&window.SkyPulseApp?.stepSubView){window.SkyPulseApp.stepSubView(1);}else if(document.body.classList.contains('mode-tw-foreign')){return;}else if(window.monitorApp?.changePage){window.monitorApp.changePage(1);} })();"
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE ->
-                    "window.monitorApp && window.monitorApp.toggleAutoTour && window.monitorApp.toggleAutoTour();"
+                    "(function(){ if(document.body.classList.contains('mode-tw-radar')||document.body.classList.contains('mode-tw-foreign')) return; if(window.monitorApp&&window.monitorApp.toggleAutoTour) window.monitorApp.toggleAutoTour(); })();"
                 KeyEvent.KEYCODE_SEARCH ->
                     "window.monitorApp && window.monitorApp.openCommandPalette && window.monitorApp.openCommandPalette();"
                 else -> null
@@ -1242,6 +1249,20 @@ class MainActivity : ComponentActivity() {
         webView.evaluateJavascript(
             """
             (function() {
+                if (document.body.classList.contains('mode-tw-radar') && window.SkyPulseApp) {
+                    if ($force && typeof window.SkyPulseApp.loadData === 'function') {
+                        window.SkyPulseApp.loadData(true);
+                    } else if (typeof window.SkyPulseApp.onAppForeground === 'function') {
+                        window.SkyPulseApp.onAppForeground();
+                    }
+                    return;
+                }
+                if (document.body.classList.contains('mode-tw-foreign') && window.ForeignPulseApp) {
+                    if ($force && typeof window.ForeignPulseApp.loadData === 'function') {
+                        window.ForeignPulseApp.loadData(true);
+                    }
+                    return;
+                }
                 if (window.weatherMonitor && typeof window.weatherMonitor.triggerAutoRefresh === 'function') {
                     window.weatherMonitor.triggerAutoRefresh(true);
                 }

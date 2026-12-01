@@ -53,7 +53,7 @@ function decodeIpv4MappedIpv6(s) {
 }
 
 function isPrivateOrBlockedIp(ip) {
-  const s = String(ip || '').trim().toLowerCase();
+  const s = String(ip || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
   if (!s) return true;
   if (net.isIPv4(s)) {
     const p = s.split('.').map(Number);
@@ -68,7 +68,9 @@ function isPrivateOrBlockedIp(ip) {
   if (net.isIPv6(s)) {
     const mapped = decodeIpv4MappedIpv6(s);
     if (mapped) return isPrivateOrBlockedIp(mapped);
-    if (s === '::1' || s === '::' || s.startsWith('fe80:') || s.startsWith('fc') || s.startsWith('fd')) return true;
+    if (s === '::1' || s === '::') return true;
+    // 完整封鎖 IPv6 Link-Local (fe80::/10)、Unique Local (fc00::/7)、Multicast (ff00::/8)、NAT64 (64:ff9b::/96)、6to4 (2002::/16) 與展開式迴路/未指定位址
+    if (/^(fe[89ab][0-9a-f]:|f[cd][0-9a-f]{2}:|ff[0-9a-f]{2}:|64:ff9b:|2002:|0*:0*:0*:0*:0*:0*:0*:[01]$)/i.test(s)) return true;
     return false;
   }
   return true;
@@ -82,7 +84,8 @@ async function assertPublicHost(urlStr) {
   let u;
   try { u = new URL(urlStr); } catch (_) { throw new Error('無效網址'); }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('不支援的通訊協定');
-  const host = String(u.hostname || '').toLowerCase();
+  if (u.username || u.password) throw new Error('拒絕含認證憑證之網址');
+  const host = String(u.hostname || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
   if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
     throw new Error('拒絕存取本機主機');
   }
@@ -95,11 +98,17 @@ async function assertPublicHost(urlStr) {
   const cached = validatedHostCache.get(host);
   if (cached && now < cached.expireAt) return;
 
-  // 優先使用 IPv4 lookup + resolve4（避免無 AAAA 紀錄之台灣政府 CDN 觸發 getaddrinfo 逾時抖動）
+  // Dual-Stack 雙檢驗：同時檢查 A 與 AAAA（避免「公網 A + 私有 AAAA」繞過），同時對無 AAAA 的台灣政府 CDN 保持容錯
   let ips = [];
   const tryLookup = async () => {
-    const v4 = await dns.promises.resolve4(host).catch(() => []);
-    if (v4.length) return v4;
+    const [r4, r6] = await Promise.allSettled([
+      dns.promises.resolve4(host),
+      dns.promises.resolve6(host)
+    ]);
+    const list = [];
+    if (r4.status === 'fulfilled' && Array.isArray(r4.value)) list.push(...r4.value);
+    if (r6.status === 'fulfilled' && Array.isArray(r6.value)) list.push(...r6.value);
+    if (list.length) return list;
     const lk4 = await dns.promises.lookup(host, { all: true, family: 4 }).catch(() => []);
     if (lk4.length) return lk4.map((r) => r.address);
     const lkAll = await dns.promises.lookup(host, { all: true }).catch(() => []);
@@ -171,9 +180,9 @@ async function safeFetch(url, options = {}) {
         redirect: 'manual',
         signal: ctrl.signal
       });
-      clearTimeout(timer);
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get('location');
+        try { await res.body?.cancel(); } catch (_) {}
         if (!loc) return { ok: false, status: res.status, text: '' };
         const nextUrl = new URL(loc, currentUrl).toString();
         if (new URL(nextUrl).origin !== prevOrigin) {
@@ -188,11 +197,11 @@ async function safeFetch(url, options = {}) {
         currentUrl = nextUrl;
         continue;
       }
+      // 逾時保護涵蓋完整 Header + Body 串流讀取，防止 Slowloris 鎖死 Single-Flight
       const text = await readResponseTextWithLimit(res, MAX_FETCH_BYTES);
       return { ok: res.ok, status: res.status, text };
-    } catch (err) {
+    } finally {
       clearTimeout(timer);
-      throw err;
     }
   }
   throw new Error('轉址次數過多');
@@ -298,7 +307,7 @@ const TAIWAN_AIRPORTS = [
   { code: 'MFK', name: '馬祖北竿機場', shortName: '北竿 MFK', lat: 26.2242, lon: 120.0028, region: 'islands', camKeywords: ['馬祖', '基隆', '離島'] }
 ];
 
-// ICAO 3碼呼號 → 航空公司名稱、國旗與 IATA 2碼（已修正越南航空 HVN、AirJapan 並補齊常見貨機／公務機）
+// ICAO 3碼（含 2 碼德安 DA）呼號 → 航空公司名稱、國旗與 IATA 2碼（補齊德安、普萊米婭、星悅、天馬、首爾、越竹、越旅、捷星亞洲、菲航快運、嘉魯達、英航、郵政貨機等）
 const ICAO_AIRLINE_MAP = {
   EVA: { iata: 'BR', name: '長榮航空', flag: '🇹🇼', isTaiwan: true },
   CAL: { iata: 'CI', name: '中華航空', flag: '🇹🇼', isTaiwan: true },
@@ -306,13 +315,18 @@ const ICAO_AIRLINE_MAP = {
   TTW: { iata: 'IT', name: '台灣虎航', flag: '🇹🇼', isTaiwan: true },
   MDA: { iata: 'AE', name: '華信航空', flag: '🇹🇼', isTaiwan: true },
   UIA: { iata: 'B7', name: '立榮航空', flag: '🇹🇼', isTaiwan: true },
+  DAC: { iata: 'DA', name: '德安航空', flag: '🇹🇼', isTaiwan: true },
+  DA:  { iata: 'DA', name: '德安航空', flag: '🇹🇼', isTaiwan: true },
   GRA: { iata: '', name: '凌天航空（台灣直升機）', flag: '🚁', isTaiwan: true, isHeli: true },
   ANA: { iata: 'NH', name: '全日空 ANA', flag: '🇯🇵' },
   JAL: { iata: 'JL', name: '日本航空 JAL', flag: '🇯🇵' },
+  JTA: { iata: 'NU', name: '日本越洋航空', flag: '🇯🇵' },
   APJ: { iata: 'MM', name: '樂桃航空', flag: '🇯🇵' },
   JJP: { iata: 'GK', name: '捷星日本', flag: '🇯🇵' },
   AJX: { iata: 'NQ', name: 'AirJapan', flag: '🇯🇵' },
   TZP: { iata: 'ZG', name: 'ZIPAIR Tokyo', flag: '🇯🇵' },
+  SFJ: { iata: '7G', name: '星悅航空', flag: '🇯🇵' },
+  SKY: { iata: 'BC', name: '天馬航空', flag: '🇯🇵' },
   KAL: { iata: 'KE', name: '大韓航空', flag: '🇰🇷' },
   AAR: { iata: 'OZ', name: '韓亞航空', flag: '🇰🇷' },
   JJA: { iata: '7C', name: '濟州航空', flag: '🇰🇷' },
@@ -321,6 +335,8 @@ const ICAO_AIRLINE_MAP = {
   ABL: { iata: 'BX', name: '釜山航空', flag: '🇰🇷' },
   ESR: { iata: 'ZE', name: '易斯達航空', flag: '🇰🇷' },
   EOK: { iata: 'RF', name: '可依航空', flag: '🇰🇷' },
+  APZ: { iata: 'YP', name: '普萊米婭航空 Air Premia', flag: '🇰🇷' },
+  ASV: { iata: 'RS', name: '首爾航空', flag: '🇰🇷' },
   CPA: { iata: 'CX', name: '國泰航空', flag: '🇭🇰' },
   HKE: { iata: 'UO', name: '香港快運', flag: '🇭🇰' },
   CRK: { iata: 'HX', name: '香港航空', flag: '🇭🇰' },
@@ -328,20 +344,28 @@ const ICAO_AIRLINE_MAP = {
   AMU: { iata: 'NX', name: '澳門航空', flag: '🇲🇴' },
   SIA: { iata: 'SQ', name: '新加坡航空', flag: '🇸🇬' },
   TGW: { iata: 'TR', name: '酷航 Scoot', flag: '🇸🇬' },
+  JSA: { iata: '3K', name: '捷星亞洲', flag: '🇸🇬' },
   MAS: { iata: 'MH', name: '馬來西亞航空', flag: '🇲🇾' },
   AXM: { iata: 'AK', name: '亞洲航空 AirAsia', flag: '🇲🇾' },
   XAX: { iata: 'D7', name: '亞航長途', flag: '🇲🇾' },
   MXD: { iata: 'OD', name: '峇迪航空', flag: '🇲🇾' },
   THA: { iata: 'TG', name: '泰國國際航空', flag: '🇹🇭' },
   AIQ: { iata: 'FD', name: '泰國亞洲航空', flag: '🇹🇭' },
+  TAX: { iata: 'XJ', name: '泰亞航長途', flag: '🇹🇭' },
   TVJ: { iata: 'VZ', name: '泰越捷航空', flag: '🇹🇭' },
   TLM: { iata: 'SL', name: '泰國獅子航空', flag: '🇹🇭' },
+  BKP: { iata: 'PG', name: '曼谷航空', flag: '🇹🇭' },
+  NOK: { iata: 'DD', name: '酷鳥航空', flag: '🇹🇭' },
   HVN: { iata: 'VN', name: '越南航空', flag: '🇻🇳' },
   VJC: { iata: 'VJ', name: '越捷航空', flag: '🇻🇳' },
+  BAV: { iata: 'QH', name: '越竹航空', flag: '🇻🇳' },
+  VAG: { iata: 'VU', name: '越旅航空', flag: '🇻🇳' },
   PAL: { iata: 'PR', name: '菲律賓航空', flag: '🇵🇭' },
   CEB: { iata: '5J', name: '宿霧太平洋航空', flag: '🇵🇭' },
   APG: { iata: 'Z2', name: '菲亞航', flag: '🇵🇭' },
+  GAP: { iata: '2P', name: '菲航快運', flag: '🇵🇭' },
   RBA: { iata: 'BI', name: '汶萊皇家航空', flag: '🇧🇳' },
+  GIA: { iata: 'GA', name: '嘉魯達印尼航空', flag: '🇮🇩' },
   UAL: { iata: 'UA', name: '聯合航空', flag: '🇺🇸' },
   DAL: { iata: 'DL', name: '達美航空', flag: '🇺🇸' },
   AAL: { iata: 'AA', name: '美國航空', flag: '🇺🇸' },
@@ -349,6 +373,7 @@ const ICAO_AIRLINE_MAP = {
   KLM: { iata: 'KL', name: '荷蘭皇家航空', flag: '🇳🇱' },
   AFR: { iata: 'AF', name: '法國航空', flag: '🇫🇷' },
   DLH: { iata: 'LH', name: '漢莎航空', flag: '🇩🇪' },
+  BAW: { iata: 'BA', name: '英國航空', flag: '🇬🇧' },
   UAE: { iata: 'EK', name: '阿聯酋航空', flag: '🇦🇪' },
   ETD: { iata: 'EY', name: '阿提哈德航空', flag: '🇦🇪' },
   QTR: { iata: 'QR', name: '卡達航空', flag: '🇶🇦' },
@@ -365,6 +390,8 @@ const ICAO_AIRLINE_MAP = {
   DKH: { iata: 'HO', name: '吉祥航空', flag: '🇨🇳' },
   CSH: { iata: 'FM', name: '上海航空', flag: '🇨🇳' },
   CHH: { iata: 'HU', name: '海南航空', flag: '🇨🇳' },
+  CSC: { iata: '3U', name: '四川航空', flag: '🇨🇳' },
+  CDG: { iata: 'SC', name: '山東航空', flag: '🇨🇳' },
   FDX: { iata: 'FX', name: '聯邦快遞貨機', flag: '📦', isCargo: true },
   UPS: { iata: '5X', name: 'UPS 優比速貨機', flag: '📦', isCargo: true },
   GTI: { iata: '5Y', name: '亞特拉斯貨機', flag: '📦', isCargo: true },
@@ -380,11 +407,14 @@ const ICAO_AIRLINE_MAP = {
   SQC: { iata: 'SQ', name: '新加坡航空貨機', flag: '📦', isCargo: true },
   CKK: { iata: 'CK', name: '中國貨運航空', flag: '📦', isCargo: true },
   CAO: { iata: 'CA', name: '中國國際貨運', flag: '📦', isCargo: true },
+  CYZ: { iata: 'CF', name: '中國郵政航空貨機', flag: '📦', isCargo: true },
   GEC: { iata: 'LH', name: '漢莎貨運航空', flag: '📦', isCargo: true }
 };
 
 const CARGO_AIRCRAFT_TYPES = new Set(['B748', 'B744', 'B74F', 'B77L', 'B77F', 'B76F', 'MD11', 'A306', 'A33F']);
 const HELI_AIRCRAFT_TYPES = new Set(['B407', 'B412', 'B212', 'B206', 'AS65', 'AS50', 'UH60', 'H60', 'AW139', 'A139', 'S76', 'S70', 'EC35', 'EC45', 'EC55', 'BK17', 'R44', 'R66', 'H145', 'H135']);
+// 松山機場（TSA）受跑道長度限制無法起降之重型廣體／超大型機型
+const WIDEBODY_NO_TSA_TYPES = new Set(['A359', 'A35K', 'B77W', 'B773', 'B77L', 'B77F', 'B78X', 'B789', 'A388', 'B744', 'B748', 'B74F']);
 
 const AIRCRAFT_TYPE_MAP = {
   A359: 'Airbus A350-900 廣體客機',
@@ -399,6 +429,7 @@ const AIRCRAFT_TYPE_MAP = {
   A320: 'Airbus A320 客機',
   A319: 'Airbus A319 客機',
   B77W: 'Boeing 777-300ER 旗艦廣體機',
+  B773: 'Boeing 777-300 廣體客機',
   B77L: 'Boeing 777F 遠程貨機',
   B772: 'Boeing 777-200 廣體客機',
   B78X: 'Boeing 787-10 夢幻客機',
@@ -411,7 +442,15 @@ const AIRCRAFT_TYPE_MAP = {
   B38M: 'Boeing 737 MAX 8 客機',
   B39M: 'Boeing 737 MAX 9 客機',
   AT76: 'ATR 72-600 區域螺旋槳客機',
+  DHC6: 'DHC-6 雙水獺離島螺旋槳客機',
   E190: 'Embraer E190 區域客機',
+  BE40: 'Beechjet 400 商務噴射機',
+  B350: 'Beechcraft King Air 350 航遙測／公務機',
+  GL7T: 'Bombardier Global 7500 頂級商務機',
+  G650: 'Gulfstream G650 遠程商務機',
+  GLF6: 'Gulfstream G650ER 遠程商務機',
+  C56X: 'Cessna Citation Excel 商務噴射機',
+  FA7X: 'Dassault Falcon 7X 商務噴射機',
   B407: 'Bell 407 旋翼直升機',
   A139: 'Leonardo AW139 搜救／商務直升機',
   UH60: 'UH-60 黑鷹直升機'
@@ -519,7 +558,7 @@ const TAIWAN_CRUISE_PORTS = {
   }
 };
 
-// 真實來台國際郵輪噸位與標準／最大載客規模表（統一以官方滿載預估口徑並細分船型）
+// 真實來台國際郵輪噸位與官方載客規模表（依船公司公告雙人標準／滿載載客口徑細分船型）
 const CRUISE_SHIP_SPECS = [
   { re: /MSC\s*BELLISSIMA|地中海榮耀|榮耀號/i, tonnage: 171598, capacity: 5655, tier: 'mega', originHint: '台／日／韓／港澳主力母港巨輪', highlight: '亞洲最大級 17.2 萬噸巨輪，靠港日基隆西岸碼頭與九份人潮爆表' },
   { re: /SPECTRUM\s+OF\s+THE\s+SEAS|海洋光譜/i, tonnage: 169379, capacity: 5622, tier: 'mega', originHint: '港澳／新加坡／歐美旅客為主', highlight: '皇家加勒比超量子級 16.9 萬噸巨輪，單航次湧入逾 5 千名國際客' },
@@ -527,7 +566,7 @@ const CRUISE_SHIP_SPECS = [
   { re: /COSTA\s*SERENA|歌詩達莎倫娜|莎倫娜號/i, tonnage: 114147, capacity: 3780, tier: 'mega', originHint: '台灣母港＋韓日航線客群', highlight: '11.4 萬噸義式主題郵輪，母港登離船時段基隆站與國道 1 號極易壅塞' },
   { re: /DISCOVERY\s+PRINCESS|尋夢公主|MAJESTIC\s+PRINCESS|盛世公主/i, tonnage: 145000, capacity: 3660, tier: 'mega', originHint: '歐美／日澳掛靠國際客', highlight: '14.5 萬噸旗艦公主遊輪，單日帶來逾 3,600 名高消費外籍旅客' },
   { re: /DIAMOND\s+PRINCESS|鑽石公主/i, tonnage: 115875, capacity: 2706, tier: 'large', originHint: '日本／歐美／澳紐掛靠國際客', highlight: '11.6 萬噸日製經典郵輪，掛靠日 07:00–18:00 大量外籍團客湧入九份、故宮與 101' },
-  { re: /NORWEGIAN\s+JADE|挪威翡翠/i, tonnage: 93558, capacity: 2402, tier: 'large', originHint: '歐美／日本／亞太國際客', highlight: '9.3 萬噸寶石級大型郵輪（滿載近 3,500 人），基隆／高雄靠泊日接駁車隊密集' },
+  { re: /NORWEGIAN\s+JADE|挪威翡翠/i, tonnage: 93558, capacity: 2402, tier: 'large', originHint: '歐美／日本／亞太國際客', highlight: '9.4 萬噸寶石級大型郵輪（標準雙人 2,402 人、滿載近 3,500 人），基隆／高雄靠泊日接駁車隊密集' },
   { re: /CELEBRITY\s+SOLSTICE|名人極致/i, tonnage: 121878, capacity: 2852, tier: 'large', originHint: '歐美／澳紐高消費國際客', highlight: '12.2 萬噸精緻大型郵輪，停靠當日大批歐美團客湧入市區與故宮' },
   { re: /CELEBRITY\s+MILLENNIUM|名人千禧/i, tonnage: 91000, capacity: 2218, tier: 'large', originHint: '歐美／澳紐高消費國際客', highlight: '9.1 萬噸千禧級精緻郵輪，常安排停靠基隆或高雄進行整日市區岸上觀光' },
   { re: /QUEEN\s+MARY\s*2|瑪麗皇后/i, tonnage: 149215, capacity: 2695, tier: 'large', originHint: '英國／歐美／日本頂級國際客', highlight: '14.9 萬噸跨洋郵輪傳奇旗艦，靠港往往吸引大批攝影迷與郵輪迷到港邊朝聖' },
@@ -625,7 +664,7 @@ const MAJOR_VENUES = [
     bypassTip: '【青埔在地秘訣】散場時 A19 站月台極易大排長龍！若往台北或板橋，可沿「高鐵南路二段」騎 YouBike 約 8–10 分（步行約 20–25 分）直達「A18 高鐵桃園站」搶搭高鐵，或往中壢市區避開大竹交流道塞車。',
     typicalStart: '18:35',
     typicalDurationMin: 190,
-    keywords: ['樂天桃園棒球場', '桃園棒球場', '桃園國際棒球場', '桃園會展中心', '桃園陽光劇場', '青埔棒球場', '青埔演唱會', 'a19'],
+    keywords: ['樂天桃園棒球場', '桃園棒球場', '桃園國際棒球場', '桃園會展中心', '桃園陽光劇場', '青埔棒球場', '青埔演唱會', '機捷a19', '桃園a19'],
     camKeywords: ['青埔', '桃園', '高鐵桃園', '中壢', '大園'],
     officialUrl: 'https://www.messetaoyuan.com.tw/'
   },
@@ -751,7 +790,7 @@ const MAJOR_VENUES = [
     bypassTip: '雙線轉乘站疏運快，但地下停車場離場容易排隊 15 分；建議先用悠遊卡／行動支付繳費再取車。',
     typicalStart: '19:30',
     typicalDurationMin: 120,
-    keywords: ['國家音樂廳', '國家戲劇院', '國家兩廳院', '實驗劇場', '演奏廳'],
+    keywords: ['國家音樂廳', '國家戲劇院', '國家兩廳院', '國家兩廳院演奏廳', '國家兩廳院實驗劇場', '兩廳院演奏廳', '兩廳院實驗劇場'],
     camKeywords: ['台北', '中正紀念堂', '西門'],
     officialUrl: 'https://npac-ntch.org/'
   },
@@ -843,9 +882,15 @@ function loadForeignAirportFlightsIndex() {
     const raw = JSON.parse(fs.readFileSync(FOREIGN_SNAPSHOT_FILE, 'utf8'));
     const flt = raw?.intel?.flights || {};
 
-    // 優先載入已標準化之 upcomingTimeline，再補 inboundList / outboundList（正確解析 originName / destName）
+    const normalizeFlightKey = (rawNo) => {
+      const s = String(rawNo || '').replace(/\s+/g, '').toUpperCase();
+      const m = s.match(/^([A-Z0-9]{2,3}?)0*([0-9]+[A-Z]?)$/);
+      return m ? `${m[1]}${m[2]}` : s;
+    };
+
+    // 優先載入已標準化之 upcomingTimeline，再補 inboundList / outboundList（統一去除班號前導零）
     for (const f of (Array.isArray(flt.upcomingTimeline) ? flt.upcomingTimeline : [])) {
-      const code = String(f.flightNo || '').replace(/\s+/g, '').toUpperCase();
+      const code = normalizeFlightKey(f.flightNo);
       pushItem(code, {
         dir: f.dir === 'out' ? 'out' : 'in',
         flightNo: code,
@@ -863,7 +908,7 @@ function loadForeignAirportFlightsIndex() {
       });
     }
     for (const f of (Array.isArray(flt.inboundList) ? flt.inboundList : [])) {
-      const code = String(f.flightNo || '').replace(/\s+/g, '').toUpperCase();
+      const code = normalizeFlightKey(f.flightNo);
       pushItem(code, {
         dir: 'in',
         flightNo: code,
@@ -881,7 +926,7 @@ function loadForeignAirportFlightsIndex() {
       });
     }
     for (const f of (Array.isArray(flt.outboundList) ? flt.outboundList : [])) {
-      const code = String(f.flightNo || '').replace(/\s+/g, '').toUpperCase();
+      const code = normalizeFlightKey(f.flightNo);
       pushItem(code, {
         dir: 'out',
         flightNo: code,
@@ -904,14 +949,27 @@ function loadForeignAirportFlightsIndex() {
 
 function isWithinTaiwanFirDisplayBox(lat, lon) {
   if (lat < 21.0 || lat > 26.6 || lon < 118.0 || lon > 123.6) return false;
-  // 排除中國福建／廣東內陸（保留金門與馬祖小範圍空域，避免廈門／泉州／福州本地國內線混入台灣統計）
+  // 精準保留大小金門（切於金廈水道以東 lon >= 118.21，排除廈門高崎機場 XMN）與馬祖列嶼（排除福州連江沿岸）
   const distKnh = haversineKm(lat, lon, 24.4279, 118.3592);
   const distMatsu = haversineKm(lat, lon, 26.18, 119.98);
-  if (distKnh <= 28 || distMatsu <= 32) return true;
+  if ((distKnh <= 15 && lon >= 118.21) || (distMatsu <= 22 && lon >= 119.82)) return true;
   // 台灣海峽中線西側福建陸域排除線（南起 119.0°E，北至 119.8°E）
   const westCutoff = 118.95 + Math.max(0, (lat - 22.0) * 0.24);
   if (lon < westCutoff) return false;
   return true;
+}
+
+function resolveTaiwanHexCarrier(hex, registration) {
+  if (!/^899[0-9a-f]{3}$/i.test(String(hex || '').trim())) return null;
+  const reg = String(registration || '').toUpperCase();
+  if (/^B-(16[2-7]|17\d)/.test(reg)) return { iata: 'BR', name: '長榮航空', flag: '🇹🇼', isTaiwan: true };
+  if (/^B-168/.test(reg)) return { iata: 'AE', name: '華信航空', flag: '🇹🇼', isTaiwan: true };
+  if (/^B-18/.test(reg)) return { iata: 'CI', name: '中華航空', flag: '🇹🇼', isTaiwan: true };
+  if (/^B-500/.test(reg)) return { iata: 'IT', name: '台灣虎航', flag: '🇹🇼', isTaiwan: true };
+  if (/^B-58/.test(reg)) return { iata: 'JX', name: '星宇航空', flag: '🇹🇼', isTaiwan: true };
+  if (/^B-555/.test(reg)) return { iata: 'DA', name: '德安航空', flag: '🇹🇼', isTaiwan: true };
+  if (/^B-36/.test(reg)) return { iata: '', name: '農林航測所（台灣公務機）', flag: '🇹🇼', isTaiwan: true };
+  return { iata: '', name: '台灣籍專機／公務機', flag: '🇹🇼', isTaiwan: true };
 }
 
 function enrichAircraftItem(raw, airportFlightsIdx) {
@@ -927,8 +985,9 @@ function enrichAircraftItem(raw, airportFlightsIdx) {
 
   const displayCallsign = rawCallsign || registration || String(raw.hex || 'UNKNOWN').toUpperCase();
   const icaoPrefix = rawCallsign.match(/^([A-Z]{3})/)?.[1] || '';
+  const twoLetterPrefix = (!icaoPrefix && /^DA\d+/.test(rawCallsign)) ? 'DA' : '';
   const numPart = rawCallsign.match(/^[A-Z]{2,3}0*([0-9]+[A-Z]?)$/)?.[1] || '';
-  const airlineMeta = ICAO_AIRLINE_MAP[icaoPrefix] || null;
+  const airlineMeta = ICAO_AIRLINE_MAP[icaoPrefix] || (twoLetterPrefix ? ICAO_AIRLINE_MAP[twoLetterPrefix] : null) || resolveTaiwanHexCarrier(raw.hex, registration);
   const computedIata = airlineMeta && airlineMeta.iata && numPart ? `${airlineMeta.iata}${numPart}` : displayCallsign;
 
   const isGround = Boolean(raw.onGround) || raw.altFt === 'ground';
@@ -959,44 +1018,86 @@ function enrichAircraftItem(raw, airportFlightsIdx) {
   const isMilitary = Boolean(dbFlags & 1) || /^(RCH|REACH|FORTE|NAF|ROCAF)/.test(rawCallsign);
   const isCargo = Boolean(airlineMeta?.isCargo) || CARGO_AIRCRAFT_TYPES.has(aircraftCode);
 
-  // 判斷飛行階段（距台灣機場超過 70 km 不硬標進離場機場，避免 200 km 外過境機誤冠機場名）
+  // 第一步：先判定基礎飛行意圖（70 km 外高空下降／爬升歸入 cruise 確保 phase 與 approachingCount 一致）
+  let rawIntent = 'cruise';
   let phase = 'cruise';
-  let phaseLabel = '✈️ 高空巡航';
   if (isGround || (altFt !== null && altFt <= 300 && (speedKt === null || speedKt < 65))) {
+    rawIntent = 'ground';
     phase = 'ground';
-    phaseLabel = distKm <= 18 ? `🛑 ${nearestAirport.code} 地面滑行` : '🛑 地面滑行';
   } else if (isHeli) {
+    rawIntent = 'heli';
     phase = 'low';
-    phaseLabel = distKm <= 60 ? `🚁 直升機作業（${nearestAirport.shortName}周邊）` : '🚁 低空直升機作業';
   } else if (altFt !== null && altFt < 14000 && vRateFpm <= -250) {
-    phase = 'approach';
-    phaseLabel = distKm <= 70 ? `🛬 進場降落 ${nearestAirport.code}` : '✈️ 區域下降航行';
+    rawIntent = 'approach';
+    phase = distKm <= 70 ? 'approach' : 'cruise';
   } else if (altFt !== null && altFt < 16000 && vRateFpm >= 300) {
-    phase = 'climb';
-    phaseLabel = distKm <= 70 ? `🛫 起飛爬升 ${nearestAirport.code}` : '✈️ 區域爬升航行';
+    rawIntent = 'climb';
+    phase = distKm <= 70 ? 'climb' : 'cruise';
   } else if (altFt !== null && altFt < 10000) {
+    rawIntent = 'low';
     phase = 'low';
-    phaseLabel = distKm <= 70 ? `🛩️ 低空飛越 ${nearestAirport.shortName}` : '✈️ 區域低空航行';
   }
 
-  // 智慧雙向機場班表配對（依飛行方向與最近機場擇優）
+  // 第二步：先進行雙向機場班表配對，再以配對機場組裝 phaseLabel（杜絕「進場 RMQ」卻配對 TPE 的矛盾）
   const schedCandidates = (computedIata && airportFlightsIdx.get(computedIata)) ||
     (rawCallsign && airportFlightsIdx.get(rawCallsign)) || [];
   let schedMatch = null;
   if (schedCandidates.length === 1) {
     schedMatch = schedCandidates[0];
   } else if (schedCandidates.length > 1) {
-    const preferDir = phase === 'approach' ? 'in' : (phase === 'climb' ? 'out' : '');
+    const preferDir = rawIntent === 'approach' ? 'in' : (rawIntent === 'climb' ? 'out' : '');
     schedMatch = schedCandidates.find((c) => c.dir === preferDir && c.twAirport === nearestAirport.code) ||
       schedCandidates.find((c) => c.dir === preferDir) ||
       schedCandidates.find((c) => c.twAirport === nearestAirport.code) ||
       schedCandidates[0];
   }
 
-  const aircraftModel = AIRCRAFT_TYPE_MAP[aircraftCode] || (aircraftCode || '');
-  // 嚴格區分「青埔空中觀機圈」與「台北市區上空」，排除靜止地面停機坪航機，防止松山飛機混入青埔
   const distTpe = haversineKm(lat, lon, 25.0777, 121.2328);
   const distTsa = haversineKm(lat, lon, 25.0694, 121.5525);
+  const isWideNoTsa = WIDEBODY_NO_TSA_TYPES.has(aircraftCode);
+
+  const resolvePhaseAirportCode = (intentDir) => {
+    if (schedMatch && schedMatch.twAirport && (!intentDir || schedMatch.dir === intentDir)) {
+      return schedMatch.twAirport;
+    }
+    if (nearestAirport.code === 'TSA' && isWideNoTsa) {
+      return distTpe <= 65 ? 'TPE' : '';
+    }
+    // 無班表配對且距機場逾 25 km 且高度 >= 6,000 ft，避免強行冠上 TSA/RMQ（常見於桃機離進場航道經過上空）
+    if (!schedMatch && distKm > 25 && altFt !== null && altFt >= 6000 && (nearestAirport.code === 'TSA' || nearestAirport.code === 'RMQ')) {
+      return '';
+    }
+    return distKm <= 70 ? nearestAirport.code : '';
+  };
+
+  let phaseLabel = '✈️ 高空巡航';
+  if (rawIntent === 'ground') {
+    const apCode = (schedMatch && schedMatch.twAirport) || (distKm <= 18 ? nearestAirport.code : '');
+    phaseLabel = apCode ? `🛑 ${apCode} 地面滑行` : '🛑 地面滑行';
+  } else if (rawIntent === 'heli') {
+    phaseLabel = distKm <= 60 ? `🚁 直升機作業（${nearestAirport.shortName}周邊）` : '🚁 低空直升機作業';
+  } else if (rawIntent === 'approach') {
+    const apCode = resolvePhaseAirportCode('in');
+    if (apCode) {
+      phase = 'approach';
+      phaseLabel = `🛬 進場降落 ${apCode}`;
+    } else {
+      phaseLabel = '✈️ 區域下降航行';
+    }
+  } else if (rawIntent === 'climb') {
+    const apCode = resolvePhaseAirportCode('out');
+    if (apCode) {
+      phase = 'climb';
+      phaseLabel = `🛫 起飛爬升 ${apCode}`;
+    } else {
+      phaseLabel = '✈️ 區域爬升航行';
+    }
+  } else if (rawIntent === 'low') {
+    phaseLabel = distKm <= 70 ? `🛩️ 低空飛越 ${nearestAirport.shortName}` : '✈️ 區域低空航行';
+  }
+
+  const aircraftModel = AIRCRAFT_TYPE_MAP[aircraftCode] || (aircraftCode || '');
+  // 嚴格區分「青埔空中觀機圈」與「台北市區上空」，排除靜止地面停機坪航機，防止松山飛機混入青埔
   const isNearQingpu = phase !== 'ground' && nearestAirport.code === 'TPE' && distTpe <= 25 && (altFt === null || altFt <= 15000);
   const isOverTaipei = phase !== 'ground' && distTsa <= 16 && (altFt === null || altFt <= 14000);
 
@@ -1063,22 +1164,30 @@ async function fetchTaiwanSkyRadar() {
     if (res.ok) {
       const json = JSON.parse(res.text);
       const list = Array.isArray(json.ac) ? json.ac : [];
-      rawPlanes = list.map((a) => ({
-        hex: a.hex,
-        callsign: a.flight,
-        registration: a.r,
-        aircraftType: a.t,
-        category: a.category || '',
-        dbFlags: a.dbFlags || 0,
-        lat: a.lat,
-        lon: a.lon,
-        altFt: a.alt_baro ?? a.alt_geom,
-        onGround: a.alt_baro === 'ground',
-        speedKt: a.gs,
-        track: a.track,
-        vRateFpm: a.baro_rate ?? a.geom_rate ?? 0,
-        squawk: a.squawk || ''
-      }));
+      rawPlanes = list.map((a) => {
+        const onGround = a.alt_baro === 'ground';
+        let altVal = a.alt_baro ?? a.alt_geom;
+        // 若空中航機氣壓高度異常 <= 0 但幾何高度有效 > 0（常見於低氣壓短五邊），自動改取幾何高度
+        if (!onGround && Number.isFinite(Number(a.alt_baro)) && Number(a.alt_baro) <= 0 && Number.isFinite(Number(a.alt_geom)) && Number(a.alt_geom) > 0) {
+          altVal = a.alt_geom;
+        }
+        return {
+          hex: a.hex,
+          callsign: a.flight,
+          registration: a.r,
+          aircraftType: a.t,
+          category: a.category || '',
+          dbFlags: a.dbFlags || 0,
+          lat: a.lat,
+          lon: a.lon,
+          altFt: altVal,
+          onGround,
+          speedKt: a.gs,
+          track: a.track,
+          vRateFpm: a.baro_rate ?? a.geom_rate ?? 0,
+          squawk: a.squawk || ''
+        };
+      });
       provider = 'ADSB.lol 即時雷達';
       sourcesTried.push(`adsb.lol:OK(${rawPlanes.length})`);
     } else {
@@ -1227,13 +1336,17 @@ function parseTipcCruiseRows(html) {
     const arrDate = `${arrDateM[1]}-${String(Number(arrDateM[2])).padStart(2, '0')}-${String(Number(arrDateM[3])).padStart(2, '0')}`;
     const arrTime = arrDateM[4] ? arrDateM[4].padStart(5, '0') : '07:00';
     let depDate = depDateM ? `${depDateM[1]}-${String(Number(depDateM[2])).padStart(2, '0')}-${String(Number(depDateM[3])).padStart(2, '0')}` : arrDate;
-    const depTime = depDateM?.[4] ? depDateM[4].padStart(5, '0') : '18:00';
+    let depTime = depDateM?.[4] ? depDateM[4].padStart(5, '0') : '18:00';
 
     const arrMs = parseTaiwanDateTimeToMs(arrDate, arrTime);
     let depMs = parseTaiwanDateTimeToMs(depDate, depTime);
     if (!depMs || (arrMs && depMs <= arrMs)) {
       depMs = arrMs ? arrMs + 10 * 3600000 : null;
-      if (depMs) depDate = getTaiwanDateParts(depMs).dateStr;
+      if (depMs) {
+        const dp = getTaiwanDateParts(depMs);
+        depDate = dp.dateStr;
+        depTime = dp.clockStr;
+      }
     }
 
     const spec = lookupShipSpecs(shipName, lineName);
@@ -1283,6 +1396,22 @@ function parseTipcCruiseRows(html) {
   return arrivals;
 }
 
+function titleBigrams(str) {
+  const clean = String(str || '').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
+  const set = new Set();
+  for (let i = 0; i < clean.length - 1; i += 1) set.add(clean.slice(i, i + 2));
+  return set;
+}
+
+function titleSimilarity2Gram(a, b) {
+  const sA = titleBigrams(a);
+  const sB = titleBigrams(b);
+  if (!sA.size || !sB.size) return 0;
+  let inter = 0;
+  for (const g of sA) if (sB.has(g)) inter += 1;
+  return (2 * inter) / (sA.size + sB.size);
+}
+
 function parseRssBasic(xml, limit = 10) {
   const items = [];
   const re = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
@@ -1298,7 +1427,9 @@ function parseRssBasic(xml, limit = 10) {
     const pubDate = getTag('pubDate');
     const source = getTag('source');
     if (!title || !link) continue;
-    const cleanTitle = source && title.endsWith(` - ${source}`) ? title.slice(0, -(` - ${source}`.length)).trim() : title;
+    let cleanTitle = source && title.endsWith(` - ${source}`) ? title.slice(0, -(` - ${source}`.length)).trim() : title;
+    // 清除新聞媒體附加之「| 生活 | CTWANT」或「- 生活新聞」尾綴
+    cleanTitle = cleanTitle.replace(/\s*\|\s*[^|]{1,14}(?:\s*\|\s*[^|]{1,18})?$/, '').replace(/\s*-\s*(?:生活新聞|地方新聞|娛樂新聞|影劇新聞|即時新聞)$/, '').trim();
     const dt = pubDate ? new Date(pubDate) : new Date();
     items.push({
       title: cleanTitle,
@@ -1378,16 +1509,26 @@ async function fetchTaiwanCruiseRadar(nowMs = Date.now()) {
   }
   if (!tipcOk) sourcesTried.push(`tipc_official:ERR(${lastTipcErr})`);
 
-  // 2. 台灣郵輪靠港即時新聞（嚴格過濾選舉政治與超過 14 天的過期動態）
+  // 2. 台灣郵輪靠港即時新聞（嚴格限定台灣港口／航線相關、排除政治與中國國產船新聞、2-gram 去重並按時間降冪）
   try {
     const url = 'https://news.google.com/rss/search?q=(%E5%9F%BA%E9%9A%86%E6%B8%AF+%E9%83%B5%E8%BC%AA+OR+%E9%AB%98%E9%9B%84%E6%B8%AF+%E9%83%B5%E8%BC%AA+OR+%E8%8A%B1%E8%93%AE%E6%B8%AF+%E9%83%B5%E8%BC%AA+OR+%E6%A6%AE%E8%80%80%E8%99%9F+OR+%E9%91%BD%E7%9F%B3%E5%85%AC%E4%B8%BB)+when:14d&hl=zh-TW&gl=TW&ceid=TW:zh-Hant';
     const res = await safeFetch(url, { timeoutMs: 8500 });
     if (res.ok) {
-      news = parseRssBasic(res.text, 12).filter((it) => {
-        if (!/郵輪|遊輪|基隆港|高雄港|花蓮港|澎湖|榮耀號|公主|探索星號|領航星號|莎倫娜|翡翠號/.test(it.title)) return false;
-        if (/選舉|候選人|九合一|政見|藍綠|市長參選|議長|童子瑋|罷免|立法院/.test(it.title)) return false;
-        return true;
-      });
+      const rawNews = parseRssBasic(res.text, 16)
+        .filter((it) => {
+          if (!/郵輪|遊輪/.test(it.title)) return false;
+          if (!/基隆|高雄|花蓮|台中港|臺中港|澎湖|安平|蘇澳|台灣|臺灣|港務公司|撤台|在台|麗星|榮耀號|探索星號|領航星號|鑽石公主|莎倫娜|翡翠號/.test(it.title)) return false;
+          if (/選舉|候選人|九合一|政見|藍綠|市長參選|議長|童子瑋|罷免|立法院|陸國產|愛達·?花城/.test(it.title)) return false;
+          if (/^Facebook$/i.test(it.source)) return false;
+          return true;
+        })
+        .sort((a, b) => (Date.parse(b.publishedAt || '') || 0) - (Date.parse(a.publishedAt || '') || 0));
+      const dedupNews = [];
+      for (const it of rawNews) {
+        if (dedupNews.some((ex) => titleSimilarity2Gram(ex.title, it.title) >= 0.42)) continue;
+        dedupNews.push(it);
+      }
+      news = dedupNews;
       sourcesTried.push(`cruise_news:OK(${news.length})`);
     } else {
       sourcesTried.push(`cruise_news:HTTP_${res.status}`);
@@ -1426,11 +1567,11 @@ function matchMajorVenue(text) {
   return null;
 }
 
-// 嚴格詞邊界，徹底防止 A:LIVE 誤判為 IVE 或 STADIUM 誤判為 IU
+// 嚴格詞邊界，徹底防止 A:LIVE 誤判為 IVE 或 STADIUM 誤判為 IU；同步涵蓋 i-dle、MAMAMOO、台灣巡迴／台灣站等國際藝人
 function isInternationalArtistHint(title) {
   const s = String(title || '');
-  if (/(?<![A-Za-z])(BTS|IU|IVE|EXO|NCT|TXT|Ado)(?![A-Za-z])/.test(s)) return true;
-  return /(\bMr\.?\s*Children\b|\bBLACKPINK\b|\bTWICE\b|\bSEVENTEEN\b|\bStray\s*Kids\b|\baespa\b|\bNewJeans\b|\bYOASOBI\b|\bKing\s*Gnu\b|\bONE\s*OK\s*ROCK\b|\bBruno\s*Mars\b|\bColdplay\b|\bEd\s*Sheeran\b|\bMaroon\s*5\b|\bBIGBANG\b|\bG-DRAGON\b|\bSuper\s*Junior\b|\bENHYPEN\b|\bLE\s*SSERAFIM\b|\bG-IDLE\b|\bBABYMONSTER\b|\bKATSEYE\b|\bHIMARI\b|\bWorld\s*Tour\b|\bAsia\s*Tour\b|日職|台日交流|WBC|世界巡迴|義大利|維也納|柏林愛樂|日本天團|韓團)/i.test(s);
+  if (/(?<![A-Za-z])(BTS|IU|IVE|EXO|NCT|TXT|Ado|RBW|XLOV)(?![A-Za-z])/.test(s)) return true;
+  return /(\bMr\.?\s*Children\b|\bBLACKPINK\b|\bTWICE\b|\bSEVENTEEN\b|\bStray\s*Kids\b|\baespa\b|\bNewJeans\b|\bYOASOBI\b|\bKing\s*Gnu\b|\bONE\s*OK\s*ROCK\b|\bBruno\s*Mars\b|\bColdplay\b|\bEd\s*Sheeran\b|\bMaroon\s*5\b|\bBIGBANG\b|\bG-DRAGON\b|\bSuper\s*Junior\b|\bENHYPEN\b|\bLE\s*SSERAFIM\b|\bG-?IDLE\b|\bI-dle\b|\bMAMAMOO\b|\bBABYMONSTER\b|\bKATSEYE\b|\bHIMARI\b|\bWorld\s*Tour\b|\bAsia\s*Tour\b|權恩妃|田小娟|鄭晟河|安德烈亞|日職|台日交流|WBC|世界巡迴|台灣巡迴|台灣站|義大利|維也納|柏林愛樂|日本天團|韓團|韓星)/i.test(s);
 }
 
 function computeEventLivePhase(ev, nowMs) {
@@ -1504,20 +1645,23 @@ async function fetchTaipeiArenaOfficialEvents(nowMs) {
     const prefixPart = rawTitle.split(/[《「【]/)[0] || rawTitle.slice(0, 44);
     const showName = (rawTitle.match(/[《「【](.+)[》」】]/)?.[1] || rawTitle.replace(/^[\d\/、,~\-\s]+/, '')).trim();
 
-    // 支援區間（如 12/12~12/14 或 12/12-14）與多日並列（12/31、1/1 跨年自動進位）
+    // 支援區間（先壓平 ~／～／- 前後空白避免被空白切斷）與多日並列（12/31、1/1 跨年自動進位）
     const dates = [];
-    const tokens = prefixPart.split(/[、,，\s]+/).filter(Boolean);
+    const normalizedPrefix = prefixPart.replace(/\s*([~～-])\s*/g, '$1');
+    const tokens = normalizedPrefix.split(/[、,，\s]+/).filter(Boolean);
     let activeYear = baseYear;
     let prevMonth = 0;
     for (const tk of tokens) {
-      const rangeM = tk.match(/(?:(20\d{2})\/)?(\d{1,2})\/(\d{1,2})\s*[~～-]\s*(?:(20\d{2})\/)?(?:(\d{1,2})\/)?(\d{1,2})/);
+      const rangeM = tk.match(/(?:(20\d{2})\/)?(\d{1,2})\/(\d{1,2})[~～-](?:(20\d{2})\/)?(?:(\d{1,2})\/)?(\d{1,2})/);
       if (rangeM) {
-        const y1 = rangeM[1] ? Number(rangeM[1]) : activeYear;
+        let y1 = rangeM[1] ? Number(rangeM[1]) : activeYear;
         const m1 = Number(rangeM[2]);
         const d1 = Number(rangeM[3]);
         const m2 = rangeM[5] ? Number(rangeM[5]) : m1;
-        const y2 = rangeM[4] ? Number(rangeM[4]) : (m2 < m1 ? y1 + 1 : y1);
         const d2 = Number(rangeM[6]);
+        if (m1 < 1 || m1 > 12 || d1 < 1 || d1 > 31 || m2 < 1 || m2 > 12 || d2 < 1 || d2 > 31) continue;
+        if (!rangeM[1] && prevMonth > 0 && m1 < prevMonth) y1 += 1;
+        const y2 = rangeM[4] ? Number(rangeM[4]) : (m2 < m1 ? y1 + 1 : y1);
         const ms1 = parseTaiwanDateTimeToMs(`${y1}-${String(m1).padStart(2, '0')}-${String(d1).padStart(2, '0')}`, '12:00');
         const ms2 = parseTaiwanDateTimeToMs(`${y2}-${String(m2).padStart(2, '0')}-${String(d2).padStart(2, '0')}`, '12:00');
         if (ms1 && ms2 && ms2 >= ms1 && (ms2 - ms1) <= 14 * 86400000) {
@@ -1535,6 +1679,7 @@ async function fetchTaipeiArenaOfficialEvents(nowMs) {
         let y = singleM[1] ? Number(singleM[1]) : activeYear;
         const mo = Number(singleM[2]);
         const da = Number(singleM[3]);
+        if (mo < 1 || mo > 12 || da < 1 || da > 31) continue;
         if (!singleM[1] && prevMonth > 0 && mo < prevMonth) y += 1;
         activeYear = y;
         prevMonth = mo;
@@ -1622,7 +1767,8 @@ async function fetchCultureMinistryMajorEvents(nowMs) {
       for (const si of showInfos) {
         const locName = String(si.locationName || '').trim();
         const locAddr = String(si.location || '').trim();
-        const venue = matchMajorVenue(`${locName} ${locAddr} ${title}`);
+        // 嚴格僅以真實場館名稱與地址比對，避免活動標題誤觸他館關鍵字，亦防止「高雄市音樂館演奏廳」錯配為台北兩廳院
+        const venue = matchMajorVenue(`${locName} ${locAddr}`);
         if (!venue) continue;
 
         const timeRaw = String(si.time || '').trim();
@@ -1637,22 +1783,24 @@ async function fetchCultureMinistryMajorEvents(nowMs) {
         const em = endRaw.match(/(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})\s*(\d{1,2}:\d{2})?/);
         const eds = em ? `${em[1]}-${String(Number(em[2])).padStart(2, '0')}-${String(Number(em[3])).padStart(2, '0')}` : '';
         const endClock = em?.[4] ? em[4].padStart(5, '0') : '';
-        const fullEndMs = eds ? parseTaiwanDateTimeToMs(eds, endClock || '18:00') : null;
+        let fullEndMs = eds ? parseTaiwanDateTimeToMs(eds, endClock || '18:00') : null;
 
-        // 短期多日大展（<= 14 天，如南港展覽館／青埔會展中心）若正值展期進行中，投影至今日開閉館時間
+        // 短期多日大展（<= 14 天，如南港展覽館／青埔會展中心）若正值展期進行中，同步投影今日開閉館時間
         if (cat === 'expo' && fullEndMs && startMs < nowMs && fullEndMs >= nowMs && (fullEndMs - startMs) <= 14 * 86400000) {
           ds = todayStr;
           startMs = parseTaiwanDateTimeToMs(todayStr, startTime || '10:00');
+          const dailyCloseClock = (endClock && endClock < '23:55' && endClock > (startTime || '10:00')) ? endClock : '18:00';
+          fullEndMs = parseTaiwanDateTimeToMs(todayStr, dailyCloseClock);
         }
         if (startMs > maxFutureMs) continue;
 
         let endMs = null;
-        const isNewYearEve = ds.endsWith('-12-31');
-        const isPlaceholder2359 = endClock && (endClock >= '23:55') && !isNewYearEve;
+        const isNewYearEveLate = ds.endsWith('-12-31') && startTime >= '20:00';
+        const isPlaceholder2359 = endClock && (endClock >= '23:55') && !isNewYearEveLate;
         if (fullEndMs && !isPlaceholder2359 && fullEndMs > startMs) {
           const durHrs = (fullEndMs - startMs) / 3600000;
-          // 單場演出合理時長 <= 5 小時（跨夜跨年容許 <= 16 小時）；展覽容許 <= 12 小時
-          const maxHrs = cat === 'expo' ? 12 : (isNewYearEve ? 16 : 5);
+          // 單場演出合理時長 <= 5 小時（跨年晚場容許 <= 16 小時）；展覽容許 <= 12 小時
+          const maxHrs = cat === 'expo' ? 12 : (isNewYearEveLate ? 16 : 5);
           if (durHrs <= maxHrs) endMs = fullEndMs;
         }
         if (!endMs || endMs <= startMs) {
@@ -1660,7 +1808,7 @@ async function fetchCultureMinistryMajorEvents(nowMs) {
         }
         if (endMs < nowMs - 3600000) continue;
 
-        const dedupKey = `${venue.id}|${ds}|${title.slice(0, 24)}`;
+        const dedupKey = `${venue.id}|${ds}|${startTime}|${title.slice(0, 24)}`;
         if (seenKey.has(dedupKey)) continue;
         seenKey.add(dedupKey);
 
@@ -1705,19 +1853,41 @@ async function fetchCultureMinistryMajorEvents(nowMs) {
   return { events, catStatuses };
 }
 
-// C. 指標超大場館即時快訊（獨立查詢林口／青埔，嚴格匹配場館且去重聚類、剔除過期回顧）
+// C. 指標超大場館即時快訊（各查詢組獨立配額、優先歸屬查詢場館、2-gram 去重並過濾 Facebook 與已過期活動）
+function isExpiredHeadlineDate(title, nowMs) {
+  const tw = getTaiwanDateParts(nowMs);
+  // 僅針對明確寫出單一日期（如「11/28演唱會有哪些」「11/26開賣」且無未來年份字樣）檢查是否已早於今日超過 2 天
+  if (/202[789]|明年|27年/.test(title)) return false;
+  const m = title.match(/(?<!\d)(\d{1,2})\/(\d{1,2})(?!\d)/);
+  if (!m) return false;
+  const mo = Number(m[1]);
+  const da = Number(m[2]);
+  if (mo < 1 || mo > 12 || da < 1 || da > 31) return false;
+  // 若目前為 11/12 月且新聞寫 1–4 月，視為明年檔期（非過期）
+  if (tw.month >= 10 && mo <= 4) return false;
+  const candMs = parseTaiwanDateTimeToMs(`${tw.year}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`, '23:59');
+  if (!candMs) return false;
+  return (nowMs - candMs) > 2 * 86400000 && /(演唱會有哪些|倒數|開賣|搶票|登場|開唱)/.test(title);
+}
+
 async function fetchMegaVenueNewsIntel(nowMs) {
   const queries = [
     {
       key: 'dome',
+      quota: 6,
+      preferredVenueIds: ['taipei-dome', 'taipei-arena'],
       url: 'https://news.google.com/rss/search?q=(%E5%A4%A7%E5%B7%A8%E8%9B%8B+%E6%BC%94%E5%94%B1%E6%9C%83+OR+%E5%A4%A7%E5%B7%A8%E8%9B%8B+%E7%90%83%E8%B3%BD+OR+%E5%A4%A7%E5%B7%A8%E8%9B%8B+%E9%96%8B%E5%94%B1)+when:12d&hl=zh-TW&gl=TW&ceid=TW:zh-Hant'
     },
     {
       key: 'kh_mega',
+      quota: 5,
+      preferredVenueIds: ['kaohsiung-national-stadium', 'kaohsiung-arena', 'kmc-kaohsiung'],
       url: 'https://news.google.com/rss/search?q=(%E9%AB%98%E9%9B%84%E4%B8%96%E9%81%8B+%E6%BC%94%E5%94%B1%E6%9C%83+OR+%E9%AB%98%E9%9B%84%E5%B7%A8%E8%9B%8B+%E6%BC%94%E5%94%B1%E6%9C%83)+when:12d&hl=zh-TW&gl=TW&ceid=TW:zh-Hant'
     },
     {
       key: 'taoyuan_qingpu',
+      quota: 5,
+      preferredVenueIds: ['taoyuan-qingpu-hub', 'linkou-arena'],
       url: 'https://news.google.com/rss/search?q=(%E6%A1%83%E5%9C%92%E6%A3%92%E7%90%83%E5%A0%B4+OR+%E6%A1%83%E5%9C%92%E6%9C%83%E5%B1%95%E4%B8%AD%E5%BF%83+OR+%E6%9E%97%E5%8F%A3%E9%AB%94%E8%82%B2%E9%A4%A8)+(%E6%BC%94%E5%94%B1%E6%9C%83+OR+%E7%90%83%E8%B3%BD+OR+%E5%B1%95%E8%A6%BD)+when:14d&hl=zh-TW&gl=TW&ceid=TW:zh-Hant'
     }
   ];
@@ -1735,23 +1905,39 @@ async function fetchMegaVenueNewsIntel(nowMs) {
         sourcesTried.push(`${q.key}:HTTP_${res.status}`);
         continue;
       }
-      const parsed = parseRssBasic(res.text, 10);
+      const parsed = parseRssBasic(res.text, 14)
+        .sort((a, b) => (Date.parse(b.publishedAt || '') || 0) - (Date.parse(a.publishedAt || '') || 0));
       let kept = 0;
       for (const it of parsed) {
+        if (kept >= q.quota) break;
+        if (/^Facebook$/i.test(it.source)) continue;
         if (!/大巨蛋|小巨蛋|世運|高雄巨蛋|棒球場|會展中心|林口體育館|林口演唱會|演唱會|開唱|球賽|交響|音樂祭/.test(it.title)) continue;
         if (/Buffet|自助餐|房價|建案|政治|藍綠|選舉|詐騙|罷免/.test(it.title)) continue;
 
-        // 過濾超過 3 天前發布的「今登場／第二天／昨晚／完美落幕」過期演唱會花絮
+        // 過濾超過 2 天前之已結束回顧、歷史舊聞或過期 MM/DD 懶人包
         const pubMs = Date.parse(it.publishedAt || '');
         const ageDays = Number.isFinite(pubMs) ? (nowMs - pubMs) / 86400000 : 0;
-        if (ageDays > 3 && /(今登場|第二天|昨晚|完美落幕|嗨唱三場|高清照曝光|燈海全亮起|圓滿落幕)/.test(it.title)) continue;
+        if (ageDays > 2 && /(今登場|第二天|昨晚|完美落幕|嗨唱三場|高清照曝光|燈海全亮起|圓滿落幕|嗨翻|熱力開唱|倒數1週|20多年前|結緣)/.test(it.title)) continue;
+        if (isExpiredHeadlineDate(it.title, nowMs)) continue;
 
-        // 必須明確命中真實場館關鍵字，絕不硬塞給青埔
-        const venue = matchMajorVenue(it.title);
+        // 優先比對該查詢組所屬場館（避免高雄世運＋大巨蛋雙館新聞全被大巨蛋搶走），再退回全部場館
+        const titleLower = it.title.toLowerCase();
+        let venue = null;
+        for (const prefId of q.preferredVenueIds) {
+          const cand = MAJOR_VENUES.find((v) => v.id === prefId);
+          if (cand && cand.keywords.some((kw) => titleLower.includes(kw.toLowerCase()))) {
+            venue = cand;
+            break;
+          }
+        }
+        if (!venue) venue = matchMajorVenue(it.title);
         if (!venue) continue;
 
-        // 主題聚類去重（同場館同藝人／關鍵詞最多保留 2 則，防止同一事件洗版）
-        const artistMatch = it.title.match(/(BTS|IU|蔡依林|Jolin|頑童|MJ116|田馥甄|劉若英|五月天|周杰倫|阿信|張震嶽|LE\s*SSERAFIM|TWICE|BLACKPINK|Mr\.?\s*Children|台日交流賽)/i);
+        // 2-gram 相似度去重（跨媒體轉載同一則新聞只保留最新 1 篇）
+        if (items.some((ex) => titleSimilarity2Gram(ex.title, it.title) >= 0.42)) continue;
+
+        // 主題聚類去重（同場館同藝人／活動關鍵詞最多保留 2 則，防止拾光祭或單一藝人洗版）
+        const artistMatch = it.title.match(/(拾光祭|BTS|IU|蔡依林|Jolin|A-Lin|F✦FOREVER|恆星之城|頑童|MJ116|田馥甄|劉若英|五月天|周杰倫|阿信|張震嶽|Stray\s*Kids|LE\s*SSERAFIM|TWICE|BLACKPINK|Mr\.?\s*Children|KATSEYE|MAMAMOO|RBW|I-dle|台日交流賽)/i);
         const clusterKey = `${venue.id}::${artistMatch ? artistMatch[1].toLowerCase().replace(/\s+/g, '') : it.title.slice(0, 14).toLowerCase()}`;
         const cnt = topicBuckets.get(clusterKey) || 0;
         if (cnt >= 2) continue;
@@ -1777,6 +1963,7 @@ async function fetchMegaVenueNewsIntel(nowMs) {
       sourcesTried.push(`${q.key}:ERR(${err.message})`);
     }
   }
+  items.sort((a, b) => (Date.parse(b.publishedAt || '') || 0) - (Date.parse(a.publishedAt || '') || 0));
   return { items: items.slice(0, 16), sourcesTried };
 }
 
@@ -1898,7 +2085,7 @@ async function fetchTaiwanEventSurgeRadar(nowMs = Date.now(), prevEventsSnap = n
 // 六、全域戰情警報合成、即時重算與安全原子寫檔
 // ============================================================================
 
-function buildLiveTacticalAlerts(sky, cruise, events) {
+function buildLiveTacticalAlerts(sky, cruise, events, nowMs = Date.now()) {
   const alerts = [];
 
   const activeEvs = (events.events || []).filter((e) => e.surgeNow || e.phase === 'today').slice(0, 3);
@@ -1929,15 +2116,20 @@ function buildLiveTacticalAlerts(sky, cruise, events) {
   }
 
   if (sky && sky.totalInTaiwanFir > 0) {
+    const skyUpdMs = Date.parse(sky.updatedAt || '');
+    const isStaleSky = Number.isFinite(skyUpdMs) && (nowMs - skyUpdMs) > 15 * 60000;
+    const staleClock = isStaleSky ? getTaiwanDateParts(skyUpdMs).clockStr : '';
     const lowest = (sky.aircraft || []).find((a) => a.phase === 'approach' && a.distToAirportKm <= 70) ||
       (sky.aircraft || []).find((a) => a.isNearQingpu) ||
       sky.aircraft[0];
     alerts.push({
-      level: 'live',
+      level: isStaleSky ? 'info' : 'live',
       type: 'aircraft',
       targetId: lowest ? lowest.hex : '',
       icon: '✈️',
-      title: `台灣空域即時偵測 ${sky.totalInTaiwanFir} 架航機（桃園青埔空中 ${sky.nearQingpuCount} 架 ‧ 進場降落 ${sky.approachingCount} 架）`,
+      title: isStaleSky
+        ? `台灣空域快照（${staleClock} 偵測 ${sky.totalInTaiwanFir} 架航機 ‧ 青埔 ${sky.nearQingpuCount} 架）`
+        : `台灣空域即時偵測 ${sky.totalInTaiwanFir} 架航機（桃園青埔空中 ${sky.nearQingpuCount} 架 ‧ 進場降落 ${sky.approachingCount} 架）`,
       detail: lowest
         ? `重點追蹤：${lowest.flag} ${lowest.iataFlightNo} ${lowest.airline}（${lowest.phaseLabel} ‧ 高度 ${lowest.altFt !== null ? `${lowest.altFt.toLocaleString('en-US')} ft` : '低空'} ‧ 距 ${lowest.nearestAirportName} ${lowest.distToAirportKm} km）`
         : '持續透過公開 ADS-B 雷達監測台灣空域'
@@ -1965,7 +2157,7 @@ function rehydrateSnapshotTimings(snap, nowMs = Date.now()) {
   const arrivals = (Array.isArray(snap.cruise?.arrivals) ? snap.cruise.arrivals : [])
     .map((c) => ({ ...c, ...computeCruiseLiveStatus(c, nowMs) }))
     .filter((c) => c.status !== 'departed')
-    .sort((a, b) => (a.arrivalMs || 0) - (b.arrivalMs || 0));
+    .sort((a, b) => (b.priority || 0) - (a.priority || 0) || (a.arrivalMs || 0) - (b.arrivalMs || 0));
 
   const cruise = {
     ...(snap.cruise || {}),
@@ -1979,7 +2171,12 @@ function rehydrateSnapshotTimings(snap, nowMs = Date.now()) {
   const todayStr = tw.dateStr;
   const evList = (Array.isArray(snap.events?.events) ? snap.events.events : [])
     .map((ev) => ({ ...ev, ...computeEventLivePhase(ev, nowMs) }))
-    .filter((ev) => ev.phase !== 'ended');
+    .filter((ev) => ev.phase !== 'ended')
+    .sort((a, b) => {
+      if ((b.priority || 0) !== (a.priority || 0)) return (b.priority || 0) - (a.priority || 0);
+      if ((a.startMs || 0) !== (b.startMs || 0)) return (a.startMs || 0) - (b.startMs || 0);
+      return (b.estCrowd || 0) - (a.estCrowd || 0);
+    });
   const venueNews = Array.isArray(snap.events?.venueNews) ? snap.events.venueNews : [];
   const events = {
     ...(snap.events || {}),
@@ -1996,7 +2193,7 @@ function rehydrateSnapshotTimings(snap, nowMs = Date.now()) {
     taiwanClock: `${tw.dateStr} ${tw.clockStr}`,
     cruise,
     events,
-    alerts: buildLiveTacticalAlerts(snap.sky || {}, cruise, events)
+    alerts: buildLiveTacticalAlerts(snap.sky || {}, cruise, events, nowMs)
   };
 }
 
@@ -2038,13 +2235,13 @@ async function buildSkyPulseSnapshot(options = {}) {
 
   let cruise = (cruiseRes.status === 'fulfilled' && cruiseRes.value.ok)
     ? cruiseRes.value
-    : (prev?.cruise || { ok: false, sourcesTried: [], upcomingCount: 0, dockedNowCount: 0, totalEstPassengers: 0, ports: Object.values(TAIWAN_CRUISE_PORTS), arrivals: [], news: [] });
+    : (prev?.cruise ? rehydrateSnapshotTimings({ cruise: prev.cruise }, nowMs).cruise : { ok: false, sourcesTried: [], upcomingCount: 0, dockedNowCount: 0, totalEstPassengers: 0, ports: Object.values(TAIWAN_CRUISE_PORTS), arrivals: [], news: [] });
 
   if ((!cruise.arrivals || cruise.arrivals.length === 0) && prev?.cruise?.arrivals?.length > 0) {
     const carried = prev.cruise.arrivals
       .map((c) => ({ ...c, ...computeCruiseLiveStatus(c, nowMs) }))
       .filter((c) => c.status !== 'departed')
-      .sort((a, b) => (a.arrivalMs || 0) - (b.arrivalMs || 0));
+      .sort((a, b) => (b.priority || 0) - (a.priority || 0) || (a.arrivalMs || 0) - (b.arrivalMs || 0));
     if (carried.length > 0) {
       cruise = {
         ...cruise,
@@ -2063,7 +2260,7 @@ async function buildSkyPulseSnapshot(options = {}) {
     ? eventRes.value
     : (prev?.events ? rehydrateSnapshotTimings({ events: prev.events }, nowMs).events : { ok: false, sourcesTried: [], totalUpcoming: 0, surgeNowCount: 0, todayCount: 0, megaUpcomingCount: 0, venues: MAJOR_VENUES, events: [], venueNews: [] });
 
-  const alerts = buildLiveTacticalAlerts(sky, cruise, events);
+  const alerts = buildLiveTacticalAlerts(sky, cruise, events, nowMs);
   const tw = getTaiwanDateParts(nowMs);
 
   const snapshot = {
@@ -2136,8 +2333,11 @@ async function handleOverviewApi(req, res, parsedUrl) {
     if (!memCache.overviewInFlight) {
       memCache.overviewInFlight = buildSkyPulseSnapshot({ saveSnapshot: true })
         .then((snap) => {
-          memCache.overview = { data: snap, expireAt: Date.now() + 90000 };
-          memCache.aircraft = { data: snap.sky, expireAt: Date.now() + 12000 };
+          const anyOk = Boolean(snap.sky?.ok || snap.cruise?.ok || snap.events?.ok);
+          memCache.overview = { data: snap, expireAt: Date.now() + (anyOk ? 90000 : 15000) };
+          if (snap.sky?.ok) {
+            memCache.aircraft = { data: snap.sky, expireAt: Date.now() + 12000 };
+          }
           return snap;
         })
         .finally(() => { memCache.overviewInFlight = null; });
@@ -2171,7 +2371,7 @@ async function handleAircraftApi(req, res) {
             memCache.aircraft = { data: sky, expireAt: Date.now() + 12000 };
             if (memCache.overview.data) {
               memCache.overview.data.sky = sky;
-              memCache.overview.data.alerts = buildLiveTacticalAlerts(sky, memCache.overview.data.cruise || {}, memCache.overview.data.events || {});
+              memCache.overview.data.alerts = buildLiveTacticalAlerts(sky, memCache.overview.data.cruise || {}, memCache.overview.data.events || {}, Date.now());
             }
           }
           return sky;
@@ -2179,6 +2379,14 @@ async function handleAircraftApi(req, res) {
         .finally(() => { memCache.aircraftInFlight = null; });
     }
     const sky = await memCache.aircraftInFlight;
+    // 若即時雙源皆無訊號，優雅回退至舊快取或磁碟快照，絕不回傳空陣列清空雷達圖
+    if (!sky || !sky.ok) {
+      const fallback = memCache.aircraft.data || readSnapshotSafe()?.sky;
+      if (fallback && Array.isArray(fallback.aircraft) && fallback.aircraft.length > 0) {
+        sendJson(req, res, 200, { success: true, cached: true, fallbackDisk: true, sky: fallback });
+        return;
+      }
+    }
     sendJson(req, res, 200, { success: true, cached: false, sky });
   } catch (err) {
     console.warn('[SkyPulse] aircraft API 失敗:', err.message);

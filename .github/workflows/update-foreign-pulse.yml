@@ -31,26 +31,33 @@ jobs:
           node-version: 24
 
       - name: 獨立執行外籍動態與海空散場快照同步（單支失敗不阻斷另一支）
+        id: sync
         run: |
           fp_ok=0
           sp_ok=0
           node scripts/sync-foreign-pulse.js --force && fp_ok=1 || echo "::warning::外籍動態同步失敗，繼續執行海空散場同步"
           node scripts/sync-sky-pulse.js --force && sp_ok=1 || echo "::warning::海空散場同步失敗"
+          echo "fp_ok=$fp_ok" >> "$GITHUB_OUTPUT"
+          echo "sp_ok=$sp_ok" >> "$GITHUB_OUTPUT"
           if [ "$fp_ok" -eq 0 ] && [ "$sp_ok" -eq 0 ]; then
             echo "兩項快照同步皆失敗"
             exit 1
           fi
 
-      - name: 提交並推送最新快照至 GitHub Pages 同源資料庫（衝突重試保留已抓快照免重複打上游）
+      - name: 提交並推送最新快照至 GitHub Pages 同源資料庫（僅備份與推送成功更新之檔案，避免部分失敗覆蓋遠端）
+        env:
+          FP_OK: ${{ steps.sync.outputs.fp_ok }}
+          SP_OK: ${{ steps.sync.outputs.sp_ok }}
         run: |
           set -euo pipefail
           git config --local user.name "github-actions[bot]"
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           mkdir -p /tmp/pulse-backup
-          cp -f data/foreign-pulse.json /tmp/pulse-backup/foreign-pulse.json || true
-          cp -f data/sky-pulse.json /tmp/pulse-backup/sky-pulse.json || true
+          if [ "${FP_OK:-0}" -eq 1 ]; then cp -f data/foreign-pulse.json /tmp/pulse-backup/foreign-pulse.json; fi
+          if [ "${SP_OK:-0}" -eq 1 ]; then cp -f data/sky-pulse.json /tmp/pulse-backup/sky-pulse.json; fi
           for attempt in 1 2 3; do
-            git add data/foreign-pulse.json data/sky-pulse.json
+            if [ "${FP_OK:-0}" -eq 1 ]; then git add data/foreign-pulse.json; fi
+            if [ "${SP_OK:-0}" -eq 1 ]; then git add data/sky-pulse.json; fi
             if git diff --cached --quiet; then
               echo "無外籍動態或海空雷達資料異動，略過提交"
               exit 0
@@ -59,10 +66,10 @@ jobs:
             if git push origin HEAD:main; then
               exit 0
             fi
-            echo "推送發生遠端更新衝突，重設至最新 origin/main 後還原已抓取之快照重試 (第 ${attempt} 次)..."
+            echo "推送發生遠端更新衝突，重設至最新 origin/main 後僅還原本次成功抓取之快照重試 (第 ${attempt} 次)..."
             git fetch origin main --depth=2
             git reset --hard origin/main
-            cp -f /tmp/pulse-backup/foreign-pulse.json data/foreign-pulse.json || true
-            cp -f /tmp/pulse-backup/sky-pulse.json data/sky-pulse.json || true
+            if [ "${FP_OK:-0}" -eq 1 ]; then cp -f /tmp/pulse-backup/foreign-pulse.json data/foreign-pulse.json; fi
+            if [ "${SP_OK:-0}" -eq 1 ]; then cp -f /tmp/pulse-backup/sky-pulse.json data/sky-pulse.json; fi
           done
           exit 1

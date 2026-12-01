@@ -8647,6 +8647,9 @@ body.native-tv-mode .theme-menu-option:focus-visible,
   transition: transform 0.24s var(--ease-expo), opacity 0.2s ease, border-color 0.2s ease;
   will-change: transform, opacity;
 }
+.pull-refresh-indicator.is-visible {
+  opacity: 1;
+}
 .pull-refresh-indicator.is-dragging {
   transition: none;
 }
@@ -11938,12 +11941,16 @@ body.mode-tw-radar #skyPulseSection {
   display: none !important;
 }
 
-/* 中型螢幕與平板最佳化 (max-width: 1380px，提早換行避免 7 大領域在 1280px 擠壓工具列) */
-@media (max-width: 1380px) {
+/* 中型螢幕與 1440px 筆電最佳化 (max-width: 1480px，提早換行避免 7 大領域擠壓右側時鐘與工具列) */
+@media (max-width: 1480px) {
   .top-nav-primary {
     flex-wrap: wrap;
     row-gap: 6px;
     padding: 6px 10px;
+  }
+  .clock-widget {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
   .domain-switch-bar {
     order: 3;
@@ -11966,28 +11973,6 @@ body.mode-tw-radar #skyPulseSection {
   .layout-control-strip {
     width: 100%;
     justify-content: space-between;
-  }
-}
-
-/* 極窄手機寬度 (<= 520px，如 360px/390px) 領域膠囊列改採單列橫滑，避免 7 顆中文字重疊與誤觸 */
-@media (max-width: 520px) {
-  .domain-switch-bar {
-    display: flex !important;
-    flex-wrap: nowrap !important;
-    overflow-x: auto !important;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    gap: 4px !important;
-    padding: 3px !important;
-  }
-  .domain-switch-bar::-webkit-scrollbar {
-    display: none;
-  }
-  .domain-tab-btn {
-    flex: 0 0 auto !important;
-    min-width: 60px !important;
-    padding: 5px 7px !important;
-    font-size: 0.69rem !important;
   }
 }
 
@@ -12055,6 +12040,39 @@ body.mode-tw-radar #skyPulseSection {
   .sidebar-hub-dock {
     position: relative;
     top: auto;
+  }
+}
+
+/* 極窄手機寬度 (<= 520px，置於 768px 之後覆蓋直排設定，確保 7 顆領域膠囊採單列橫滑不佔首屏高度) */
+@media (max-width: 520px) {
+  .domain-switch-bar {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 4px !important;
+    padding: 3px !important;
+  }
+  .domain-switch-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .domain-tab-btn {
+    flex: 0 0 auto !important;
+    flex-direction: row !important;
+    gap: 4px !important;
+    min-width: 64px !important;
+    padding: 5px 8px !important;
+    font-size: 0.7rem !important;
+    line-height: 1.2 !important;
+    white-space: nowrap !important;
+  }
+  .domain-tab-btn i {
+    font-size: 0.76rem !important;
+  }
+  .domain-fav-count {
+    position: static !important;
+    margin-left: 2px;
   }
 }
 
@@ -57702,7 +57720,7 @@ class MonitorApp {
       badge: it.badge,
       icon: it.icon,
       run: async () => {
-        if (this.currentCenterId !== it.center) {
+        if (this.currentCenterId !== it.center || this.activeDomain === 'tw_radar' || this.activeDomain === 'tw_foreign') {
           await this.switchCenter(it.center);
         }
         const pill = [...document.querySelectorAll('.filter-tag-pill:not(.daynight-mode-pill)')].find(p => p.dataset.filterTag === it.tag);
@@ -57731,7 +57749,7 @@ class MonitorApp {
         badge: cam.areaTag || cam.district || cid.toUpperCase(),
         icon: 'fa-video',
         run: async () => {
-          if (this.currentCenterId !== cid) {
+          if (this.currentCenterId !== cid || this.activeDomain === 'tw_radar' || this.activeDomain === 'tw_foreign') {
             await this.switchCenter(cid);
           }
           setTimeout(() => this.scrollToCamera(cam.id), 120);
@@ -58338,7 +58356,7 @@ class MonitorApp {
     window.addEventListener('keydown', (e) => {
       // 全站無障礙焦點鎖定 (Focus Trap)：確保 Tab / Shift+Tab 在任何開啟中的 Modal 內循環不外逸
       if (e.key === 'Tab') {
-        const activeDialog = ['earthquakeModalOverlay', 'wallSyncModal', 'commandPaletteOverlay', 'cameraModal', 'fpPhotoModal', 'spDetailModal', 'fpDetailModal', 'fpByokModal', 'fpAuthorModal', 'fpSpotModal']
+        const activeDialog = ['earthquakeModalOverlay', 'commandPaletteOverlay', 'wallSyncModal', 'cameraModal', 'fpPhotoModal', 'spDetailModal', 'fpDetailModal', 'fpByokModal', 'fpAuthorModal', 'fpSpotModal']
           .map(id => document.getElementById(id))
           .find(el => el && el.classList.contains('active'));
         if (activeDialog) {
@@ -58522,12 +58540,15 @@ class MonitorApp {
         if (this.isAutoTourActive) {
           this.restartAutoTourTimer();
         }
-        if (window.weatherSkyTacticalOverlay && typeof window.weatherSkyTacticalOverlay.startLoop === 'function') {
+        const inSpecialFullPage = this.activeDomain === 'tw_radar' || this.activeDomain === 'tw_foreign';
+        if (!inSpecialFullPage && window.weatherSkyTacticalOverlay && typeof window.weatherSkyTacticalOverlay.startLoop === 'function') {
           requestAnimationFrame(() => window.weatherSkyTacticalOverlay.startLoop());
         }
         if (hiddenDurationMs >= 20000) {
           if (this.activeDomain === 'tw_radar' && window.SkyPulseApp && typeof window.SkyPulseApp.onAppForeground === 'function') {
             window.SkyPulseApp.onAppForeground();
+          } else if (this.activeDomain === 'tw_foreign' && window.ForeignPulseApp && typeof window.ForeignPulseApp.loadData === 'function') {
+            if (hiddenDurationMs >= 15 * 60000) window.ForeignPulseApp.loadData(false);
           } else {
             this.refreshAll();
           }
@@ -58604,7 +58625,7 @@ class MonitorApp {
 
     const isBlockedTarget = (el) => {
       if (!el || typeof el.closest !== 'function') return false;
-      return Boolean(el.closest('.leaflet-container, .filter-pills-row, .world-presence-bar, .is-pano-360, .hourly-rain-scroll-track, .departure-plans-track, .cmd-palette-results, .modal-overlay.active, .cmd-palette-overlay.active, .fp-modal-overlay.active, .sp-modal-overlay.active, .fp-subnav-bar, .sp-subnav-bar, .domain-switch-bar, input, textarea, select'));
+      return Boolean(el.closest('.leaflet-container, .filter-pills-row, .world-presence-bar, .is-pano-360, .hourly-rain-scroll-track, .departure-plans-track, .cmd-palette-results, .modal-overlay.active, .cmd-palette-overlay.active, .fp-modal-overlay.active, .sp-modal-overlay.active, .fp-subnav-bar, .sp-subnav-bar, .sp-pill-strip, .domain-switch-bar, input, textarea, select'));
     };
 
     window.addEventListener('touchstart', (e) => {
@@ -58639,7 +58660,10 @@ class MonitorApp {
       indicator.style.transform = `translate3d(-50%, ${Math.min(46, pullDist * 0.48)}px, 0)`;
       if (pullDist >= 60) {
         indicator.classList.add('is-armed');
-        if (textEl) textEl.textContent = '放開立即同步最新路況與天氣';
+        const targetLabel = this.activeDomain === 'tw_radar'
+          ? '海空與散場雷達'
+          : (this.activeDomain === 'tw_foreign' ? '國際旅人動態' : '路況與天氣');
+        if (textEl) textEl.textContent = `放開立即同步最新${targetLabel}`;
         if (!armedHapticDone) {
           armedHapticDone = true;
           if (typeof window.triggerHaptic === 'function') window.triggerHaptic();
@@ -58661,7 +58685,10 @@ class MonitorApp {
         if (textEl) textEl.textContent = '正在同步最新即時資料...';
         try {
           await this.performFullRefresh();
-          if (window.showToast) window.showToast('已同步最新即時路況、班次與天氣', 'success');
+          const doneLabel = this.activeDomain === 'tw_radar'
+            ? '已同步最新海空與散場雷達資料'
+            : (this.activeDomain === 'tw_foreign' ? '已同步最新國際旅人即時動態' : '已同步最新即時路況、班次與天氣');
+          if (window.showToast) window.showToast(doneLabel, 'success');
         } catch (_) {
         } finally {
           isRefreshing = false;
@@ -59172,6 +59199,14 @@ class MonitorApp {
 
   // 切換監控中心 (nearby / dual / qingpu / banqiao / tourist / world / japan / korea / apac / europe / americas / polar / rainforest / ocean / scenic / daynight / favorites)
   async switchCenter(centerId) {
+    if (typeof document !== 'undefined' && document.body) {
+      if (document.body.classList.contains('mode-tw-radar') && typeof this.exitSkyPulseView === 'function') {
+        this.exitSkyPulseView();
+      }
+      if (document.body.classList.contains('mode-tw-foreign') && typeof this.exitForeignPulseView === 'function') {
+        this.exitForeignPulseView();
+      }
+    }
     const switchSeq = (this._switchCenterSeq = (this._switchCenterSeq || 0) + 1);
     this.currentCenterId = centerId;
     this.currentPage = 0;
@@ -60502,8 +60537,10 @@ class MonitorApp {
     const streetViewUrl = hasCoords ? `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${Number(cam.lat)},${Number(cam.lon)}` : '';
     const navPool = this.getFilteredOrderedCameras();
     const canStepModal = navPool.length > 1 && navPool.some(c => c.id === cam.id);
+    const inSpecialMode = typeof document !== 'undefined' && document.body
+      && (document.body.classList.contains('mode-tw-radar') || document.body.classList.contains('mode-tw-foreign'));
     if (typeof window !== 'undefined' && window.AndroidBridge && typeof window.AndroidBridge.setPipAutoEnterEnabled === 'function') {
-      try { window.AndroidBridge.setPipAutoEnterEnabled(true); } catch (_) {}
+      try { window.AndroidBridge.setPipAutoEnterEnabled(!inSpecialMode); } catch (_) {}
     }
     modalTitle.innerHTML = `
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; width: 100%; padding-right: 16px;">

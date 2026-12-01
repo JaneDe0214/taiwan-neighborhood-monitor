@@ -408,7 +408,7 @@ const AIRPORT_RAW_LIST = [
   ['CKG', '重慶江北', 'CN'], ['WUH', '武漢天河', 'CN'], ['XIY', '西安咸陽', 'CN'],
   ['TAO', '青島膠東', 'CN'], ['NGB', '寧波櫟社', 'CN'], ['WNZ', '溫州龍灣', 'CN'],
   ['CSX', '長沙黃花', 'CN'], ['KMG', '昆明長水', 'CN'], ['TSN', '天津濱海', 'CN'],
-  ['DLC', '大連周水子', 'CN']
+  ['DLC', '大連周水子', 'CN'], ['CGO', '鄭州新鄭', 'CN']
 ];
 
 const AIRPORT_DICT = Object.create(null);
@@ -518,7 +518,8 @@ const CARGO_AIRLINE_CODES = new Set([
   'FDX', 'FX', 'UPS', '5X', 'CLX', 'CV', 'GTI', '5Y', 'PAC', 'PO', 'CKS', 'K4',
   'NCA', 'KZ', 'BOX', '3S', 'DHK', 'D0', 'ABW', 'RU', 'SQC', 'AHK', 'LD',
   'KZR', 'ATN', '8C', 'GEC', 'QY', 'MPH', 'MP', 'AZG', '7L', 'CKK', 'CK',
-  'YZR', 'Y8', 'CSS', 'O3', 'CAO', 'CJT', 'W8', 'RH', 'HKC', 'KJ', 'AIH'
+  'YZR', 'Y8', 'CSS', 'O3', 'CAO', 'CJT', 'W8', 'RH', 'HKC', 'KJ', 'AIH',
+  'CYZ', 'CF'
 ]);
 
 const CARGO_AIRCRAFT_RE = /^(B74F|B77F|B77L|B76F|B75F|B73F|A33F|A306|MD1F|MD11|DC10|B744F|B748F|A30F)$/i;
@@ -2269,7 +2270,7 @@ async function fetchOfficialTaiwanAirportSchedules(opts = {}) {
         dir,
         flightNo,
         matchKey: flightNo,
-        airline: String(item.airLineName || '').trim() || resolveAirlineName(flightNo, flightNo, String(item.airLineCode || '')),
+        airline: (String(item.airLineName || '').trim().replace(/泰瑞航空/g, '德威航空')) || resolveAirlineName(flightNo, flightNo, String(item.airLineCode || '')),
         remoteIata,
         remoteName: remoteName || resolveAirportInfo(remoteIata).name,
         terminal: '國際航廈',
