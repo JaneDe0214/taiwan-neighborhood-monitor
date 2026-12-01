@@ -58,6 +58,7 @@ val syncWebAssets = tasks.register<Copy>("syncWebAssets") {
         )
     }
     from(File(repoRootDir, "data")) {
+        exclude("**/*.tmp*", "**/.DS_Store")
         into("data")
     }
     into(layout.projectDirectory.dir("src/main/assets"))

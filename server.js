@@ -5478,6 +5478,7 @@ server.isDisallowedRedirectHost = isDisallowedRedirectHost;
 server.decodeXmlEntities = decodeXmlEntities;
 server.parseParkingHtml = parseParkingHtml;
 server.foreignPulseEngine = foreignPulseEngine;
+server.skyPulseEngine = skyPulseEngine;
 server._internal = { cache, boteCookieJar, botePrewarmCooldown };
 
 module.exports = server;

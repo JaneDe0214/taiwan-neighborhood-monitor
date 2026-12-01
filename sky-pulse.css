@@ -1,7 +1,7 @@
 /* ============================================================================
- * 台灣天空飛機 × 國際郵輪靠港 × 演唱會散場爆量預警 (Sky & Surge Radar)
+ * 台灣天空飛機 × 國際郵輪靠港 × 演唱會散場爆量預警 (Sky & Surge Radar V2)
  * 融入「雙埔生活 × 世界即時之窗」Obsidian Telemetry & Porcelain Daylight 設計系統
- * 支援：桌面寬螢幕 (1440px+) / 平板 (1024px) / 手機 (390px) / Google TV D-Pad
+ * 支援：桌面寬螢幕 (1440px+) / 平板 (1024px) / 手機 (360–390px) / Google TV D-Pad
  * ============================================================================ */
 
 body[data-theme-center="tw_radar"] {
@@ -29,10 +29,10 @@ body[data-theme-center="tw_radar"] {
   width: 100%;
   max-width: 1640px;
   margin: 0 auto;
-  padding: 14px 18px 48px;
+  padding: 14px 18px 56px;
   color: var(--text-main, #f8fafc);
   font-family: var(--font-family);
-  animation: spFadeIn 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: spFadeIn 0.24s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes spFadeIn {
@@ -45,14 +45,25 @@ body[data-theme-center="tw_radar"] {
   50%      { opacity: 0.45; transform: scale(0.84); }
 }
 
-@keyframes spRadarPing {
-  0%   { transform: scale(0.85); opacity: 0.85; }
-  100% { transform: scale(1.9); opacity: 0; }
-}
-
 .sp-mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* Google TV D-Pad 與鍵盤無障礙高對比焦點環 */
+.sp-root-section .sp-focusable:focus-visible,
+.sp-modal-overlay .sp-focusable:focus-visible,
+.sp-root-section button:focus-visible,
+.sp-root-section a:focus-visible,
+.sp-modal-overlay button:focus-visible,
+.sp-modal-overlay a:focus-visible,
+body.native-tv-mode .sp-root-section .sp-focusable:focus,
+body.native-tv-mode .sp-modal-overlay .sp-focusable:focus,
+body.native-tv-mode .sp-root-section button:focus,
+body.native-tv-mode .sp-modal-overlay button:focus {
+  outline: 2.5px solid #38bdf8 !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.38) !important;
 }
 
 /* ============================================================================
@@ -115,7 +126,7 @@ body[data-theme-center="tw_radar"] {
 .sp-hero-title {
   margin: 0 0 6px;
   font-family: var(--font-display);
-  font-size: clamp(1.22rem, 2.2vw, 1.65rem);
+  font-size: clamp(1.2rem, 2.2vw, 1.62rem);
   font-weight: 900;
   line-height: 1.25;
   color: var(--text-main);
@@ -181,7 +192,7 @@ body[data-theme-center="tw_radar"] {
 
 .sp-kpi-val {
   font-family: var(--font-mono);
-  font-size: clamp(1.24rem, 2vw, 1.55rem);
+  font-size: clamp(1.22rem, 2vw, 1.52rem);
   font-weight: 900;
   line-height: 1.15;
   color: var(--text-main);
@@ -219,8 +230,14 @@ body[data-theme-center="tw_radar"] {
   font-weight: 600;
 }
 
+.sp-source-pill.is-warn {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
 /* ============================================================================
- * 二、共用按鈕、膠囊與子分頁導覽列
+ * 二、共用按鈕、膠囊與黏性子分頁導覽列（自動緊貼 .top-nav 下緣不重疊）
  * ============================================================================ */
 .sp-btn {
   display: inline-flex;
@@ -277,15 +294,27 @@ body[data-theme-center="tw_radar"] {
   color: #a7f3d0;
 }
 
+.sp-btn-emerald:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.28);
+  border-color: #34d399;
+  color: #ecfdf5;
+}
+
 .sp-btn-rose {
   background: rgba(244, 63, 94, 0.18);
   border-color: rgba(251, 113, 133, 0.55);
   color: #fecdd3;
 }
 
+.sp-btn-rose:hover:not(:disabled) {
+  background: rgba(244, 63, 94, 0.28);
+  border-color: #fb7185;
+  color: #fff1f2;
+}
+
 .sp-subnav-wrap {
   position: sticky;
-  top: 0;
+  top: var(--sp-sticky-top, 54px);
   z-index: 115;
   padding: 4px 0 8px;
   margin-bottom: 12px;
@@ -298,7 +327,7 @@ body[data-theme-center="tw_radar"] {
   gap: 6px;
   padding: 6px;
   border-radius: 16px;
-  background: rgba(8, 13, 24, 0.84);
+  background: rgba(8, 13, 24, 0.86);
   border: 1px solid var(--sp-hairline-strong);
   box-shadow: var(--sp-shadow-sm);
   overflow-x: auto;
@@ -359,7 +388,7 @@ body[data-theme-center="tw_radar"] {
 }
 
 /* ============================================================================
- * 三、戰情警報條、面板與互動雷達地圖
+ * 三、戰情警報條、面板與互動雷達地圖（支援 Zoom 分層簡化＋防捲動鎖定）
  * ============================================================================ */
 .sp-alert-grid {
   display: grid;
@@ -389,25 +418,10 @@ body[data-theme-center="tw_radar"] {
   border-color: var(--sp-cyan);
 }
 
-.sp-alert-card.is-critical {
-  border-left: 4px solid var(--sp-rose);
-  background: rgba(244, 63, 94, 0.11);
-}
-
-.sp-alert-card.is-warn {
-  border-left: 4px solid var(--sp-amber);
-  background: rgba(245, 158, 11, 0.10);
-}
-
-.sp-alert-card.is-live {
-  border-left: 4px solid var(--sp-cyan);
-  background: rgba(14, 165, 233, 0.10);
-}
-
-.sp-alert-card.is-info {
-  border-left: 4px solid var(--sp-emerald);
-  background: rgba(16, 185, 129, 0.08);
-}
+.sp-alert-card.is-critical { border-left: 4px solid var(--sp-rose);    background: rgba(244, 63, 94, 0.11); }
+.sp-alert-card.is-warn     { border-left: 4px solid var(--sp-amber);   background: rgba(245, 158, 11, 0.10); }
+.sp-alert-card.is-live     { border-left: 4px solid var(--sp-cyan);    background: rgba(14, 165, 233, 0.10); }
+.sp-alert-card.is-info     { border-left: 4px solid var(--sp-emerald); background: rgba(16, 185, 129, 0.08); }
 
 .sp-alert-title {
   font-size: 0.84rem;
@@ -498,10 +512,23 @@ body[data-theme-center="tw_radar"] {
   color: #ffffff;
 }
 
+.sp-sort-select {
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--sp-hairline-strong);
+  background: rgba(6, 10, 19, 0.75);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .sp-search-wrap {
   position: relative;
-  flex: 0 1 280px;
-  min-width: 200px;
+  flex: 0 1 260px;
+  min-width: 190px;
   display: flex;
   align-items: center;
 }
@@ -558,6 +585,10 @@ input[type="search"].sp-search-input::-webkit-search-cancel-button {
 }
 
 /* 互動雷達地圖容器 */
+.sp-map-wrap {
+  position: relative;
+}
+
 .sp-map-box {
   width: 100%;
   height: 510px;
@@ -579,6 +610,25 @@ html[data-theme="light"] .sp-map-box {
 
 html[data-theme="light"] .sp-map-box .leaflet-tile-pane {
   filter: none;
+}
+
+.sp-map-lock-hint {
+  position: absolute;
+  right: 10px;
+  bottom: 24px;
+  z-index: 400;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(2, 6, 23, 0.84);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  color: #e0f2fe;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
 
 .sp-map-legend {
@@ -604,7 +654,7 @@ html[data-theme="light"] .sp-map-box .leaflet-tile-pane {
   display: inline-block;
 }
 
-/* Leaflet 自訂飛機／港口／場館圖標 */
+/* Leaflet 自訂飛機／港口／場館圖標（支援 Zoom 分層簡化，避免全台視角標籤疊字） */
 .sp-plane-marker {
   background: transparent;
   border: none;
@@ -633,7 +683,7 @@ html[data-theme="light"] .sp-map-box .leaflet-tile-pane {
   transform: translateX(-50%);
   padding: 1px 5px;
   border-radius: 5px;
-  background: rgba(2, 6, 23, 0.86);
+  background: rgba(2, 6, 23, 0.88);
   border: 1px solid rgba(56, 189, 248, 0.45);
   color: #e0f2fe;
   font-family: var(--font-mono);
@@ -641,6 +691,20 @@ html[data-theme="light"] .sp-map-box .leaflet-tile-pane {
   font-weight: 800;
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* 低縮放層級 (zoom <= 8) 隱藏高空巡航機文字標籤，僅保留進離場／青埔低空與 hover 顯示 */
+.sp-map-box.sp-zoom-low .sp-plane-wrap.is-cruise .sp-plane-tag {
+  display: none;
+}
+.sp-map-box.sp-zoom-low .sp-plane-wrap.is-cruise:hover .sp-plane-tag {
+  display: block;
+}
+
+.sp-pin-anchor {
+  position: relative;
+  display: inline-flex;
+  transform: translate(-50%, -50%);
 }
 
 .sp-port-pin,
@@ -654,7 +718,7 @@ html[data-theme="light"] .sp-map-box .leaflet-tile-pane {
   font-weight: 800;
   white-space: nowrap;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
-  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  border: 1.5px solid rgba(255, 255, 255, 0.78);
 }
 
 .sp-port-pin {
@@ -664,7 +728,7 @@ html[data-theme="light"] .sp-map-box .leaflet-tile-pane {
 
 .sp-port-pin.has-ship {
   background: linear-gradient(135deg, #059669, #0ea5e9);
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.38), 0 4px 14px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.42), 0 4px 14px rgba(0, 0, 0, 0.6);
 }
 
 .sp-venue-pin {
@@ -674,7 +738,21 @@ html[data-theme="light"] .sp-map-box .leaflet-tile-pane {
 
 .sp-venue-pin.is-surge {
   background: linear-gradient(135deg, #e11d48, #f97316);
-  box-shadow: 0 0 0 4px rgba(244, 63, 94, 0.45), 0 4px 14px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 0 0 4px rgba(244, 63, 94, 0.48), 0 4px 14px rgba(0, 0, 0, 0.65);
+}
+
+/* 低縮放層級 (zoom <= 8) 港口與無即時警報場館收合為精巧徽章，滑鼠移入或放大後展開全名 */
+.sp-map-box.sp-zoom-low .sp-port-pin:not(.has-ship) .sp-pin-txt,
+.sp-map-box.sp-zoom-low .sp-venue-pin:not(.is-surge) .sp-pin-txt {
+  display: none;
+}
+.sp-map-box.sp-zoom-low .sp-port-pin:not(.has-ship):hover .sp-pin-txt,
+.sp-map-box.sp-zoom-low .sp-venue-pin:not(.is-surge):hover .sp-pin-txt {
+  display: inline;
+}
+.sp-map-box.sp-zoom-low .sp-port-pin:not(.has-ship),
+.sp-map-box.sp-zoom-low .sp-venue-pin:not(.is-surge) {
+  padding: 3px 5px;
 }
 
 /* ============================================================================
@@ -708,18 +786,10 @@ html[data-theme="light"] .sp-map-box .leaflet-tile-pane {
 }
 
 .sp-item-card.is-approach,
-.sp-item-card.is-docked {
-  border-left: 3px solid var(--sp-cyan);
-}
-
+.sp-item-card.is-docked { border-left: 3px solid var(--sp-cyan); }
 .sp-item-card.is-surge-now,
-.sp-item-card.is-extreme {
-  border-left: 3px solid var(--sp-rose);
-}
-
-.sp-item-card.is-high {
-  border-left: 3px solid var(--sp-amber);
-}
+.sp-item-card.is-extreme { border-left: 3px solid var(--sp-rose); }
+.sp-item-card.is-high    { border-left: 3px solid var(--sp-amber); }
 
 .sp-card-top {
   display: flex;
@@ -875,7 +945,7 @@ html[data-theme="light"] .sp-map-box .leaflet-tile-pane {
 }
 
 /* ============================================================================
- * 五、深度詳情彈窗 (#spDetailModal)
+ * 五、深度詳情彈窗 (#spDetailModal) ＋ 多層鑽取返回列
  * ============================================================================ */
 body.sp-modal-open {
   overflow: hidden !important;
@@ -973,6 +1043,17 @@ body.sp-modal-open {
   gap: 12px;
 }
 
+.sp-modal-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(56, 189, 248, 0.10);
+  border: 1px solid rgba(56, 189, 248, 0.34);
+}
+
 .sp-detail-card {
   background: rgba(15, 23, 42, 0.5);
   border: 1px solid var(--sp-hairline-strong);
@@ -982,15 +1063,8 @@ body.sp-modal-open {
   overflow-wrap: anywhere;
 }
 
-.sp-detail-card.is-warn {
-  background: rgba(245, 158, 11, 0.09);
-  border-color: rgba(245, 158, 11, 0.42);
-}
-
-.sp-detail-card.is-emerald {
-  background: rgba(16, 185, 129, 0.08);
-  border-color: rgba(16, 185, 129, 0.40);
-}
+.sp-detail-card.is-warn    { background: rgba(245, 158, 11, 0.09); border-color: rgba(245, 158, 11, 0.42); }
+.sp-detail-card.is-emerald { background: rgba(16, 185, 129, 0.08); border-color: rgba(16, 185, 129, 0.40); }
 
 .sp-detail-head {
   font-size: 0.85rem;
@@ -1012,6 +1086,35 @@ body.sp-modal-open {
   color: var(--text-main);
 }
 
+.sp-drill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sp-drill-btn {
+  text-align: left;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--sp-hairline-strong);
+  background: rgba(15, 23, 42, 0.55);
+  color: var(--text-main);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.sp-drill-btn:hover {
+  border-color: var(--sp-cyan);
+  background: rgba(14, 165, 233, 0.14);
+}
+
 .sp-modal-bottom-bar {
   position: sticky;
   bottom: 0;
@@ -1028,7 +1131,7 @@ body.sp-modal-open {
 }
 
 /* ============================================================================
- * 六、Porcelain Daylight 淺色主題完整高對比適配
+ * 六、Porcelain Daylight 淺色主題完整高對比適配（保留語意按鈕色）
  * ============================================================================ */
 html[data-theme="light"] .sp-root-section,
 html[data-theme="light"] .sp-modal-overlay {
@@ -1047,19 +1150,31 @@ html[data-theme="light"] .sp-hero {
   border-color: rgba(15, 23, 42, 0.13);
 }
 
-html[data-theme="light"] .sp-eyebrow       { color: #0369a1; }
+html[data-theme="light"] .sp-eyebrow            { color: #0369a1; }
 html[data-theme="light"] .sp-kpi-val.is-cyan    { color: #0284c7; }
 html[data-theme="light"] .sp-kpi-val.is-emerald { color: #047857; }
 html[data-theme="light"] .sp-kpi-val.is-amber   { color: #b45309; }
 html[data-theme="light"] .sp-kpi-val.is-rose    { color: #be123c; }
 
+html[data-theme="light"] .sp-kpi-card:hover {
+  background: #f0f9ff;
+  border-color: #0284c7;
+}
+
 html[data-theme="light"] .sp-source-pill,
 html[data-theme="light"] .sp-btn,
 html[data-theme="light"] .sp-pill,
-html[data-theme="light"] .sp-search-input {
+html[data-theme="light"] .sp-search-input,
+html[data-theme="light"] .sp-sort-select {
   background: #ffffff;
   color: #0f172a;
   border-color: rgba(15, 23, 42, 0.16);
+}
+
+html[data-theme="light"] .sp-source-pill.is-warn {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fcd34d;
 }
 
 html[data-theme="light"] .sp-btn:hover:not(:disabled),
@@ -1081,31 +1196,27 @@ html[data-theme="light"] .sp-btn-emerald {
   border-color: #10b981;
   color: #065f46;
 }
+html[data-theme="light"] .sp-btn-emerald:hover:not(:disabled) {
+  background: #a7f3d0;
+  border-color: #059669;
+  color: #064e3b;
+}
 
 html[data-theme="light"] .sp-btn-rose {
   background: #ffe4e6;
   border-color: #f43f5e;
   color: #9f1239;
 }
-
-html[data-theme="light"] .sp-subnav-wrap {
-  background: var(--bg-dark, #f1f5f9);
+html[data-theme="light"] .sp-btn-rose:hover:not(:disabled) {
+  background: #fecdd3;
+  border-color: #e11d48;
+  color: #881337;
 }
 
-html[data-theme="light"] .sp-subnav-bar {
-  background: rgba(255, 255, 255, 0.94);
-  border-color: rgba(15, 23, 42, 0.14);
-}
-
-html[data-theme="light"] .sp-subnav-btn {
-  color: #334155;
-}
-
-html[data-theme="light"] .sp-subnav-btn:hover {
-  background: #f1f5f9;
-  color: #0f172a;
-}
-
+html[data-theme="light"] .sp-subnav-wrap { background: var(--bg-dark, #f1f5f9); }
+html[data-theme="light"] .sp-subnav-bar  { background: rgba(255, 255, 255, 0.94); border-color: rgba(15, 23, 42, 0.14); }
+html[data-theme="light"] .sp-subnav-btn  { color: #334155; }
+html[data-theme="light"] .sp-subnav-btn:hover { background: #f1f5f9; color: #0f172a; }
 html[data-theme="light"] .sp-subnav-btn.active {
   background: linear-gradient(135deg, #0284c7, #db2777);
   border-color: #0284c7;
@@ -1122,44 +1233,26 @@ html[data-theme="light"] .sp-metric-cell {
   border-color: rgba(15, 23, 42, 0.08);
 }
 
-html[data-theme="light"] .sp-badge {
-  background: #f1f5f9;
-  color: #334155;
-  border-color: #cbd5e1;
-}
-html[data-theme="light"] .sp-badge.is-cyan    { background: #e0f2fe; color: #0369a1; border-color: #7dd3fc; }
-html[data-theme="light"] .sp-badge.is-emerald { background: #d1fae5; color: #065f46; border-color: #6ee7b7; }
-html[data-theme="light"] .sp-badge.is-amber   { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
-html[data-theme="light"] .sp-badge.is-rose    { background: #ffe4e6; color: #be123c; border-color: #fda4af; }
-html[data-theme="light"] .sp-badge.is-violet  { background: #ede9fe; color: #5b21b6; border-color: #c4b5fd; }
+html[data-theme="light"] .sp-badge             { background: #f1f5f9; color: #334155; border-color: #cbd5e1; }
+html[data-theme="light"] .sp-badge.is-cyan     { background: #e0f2fe; color: #0369a1; border-color: #7dd3fc; }
+html[data-theme="light"] .sp-badge.is-emerald  { background: #d1fae5; color: #065f46; border-color: #6ee7b7; }
+html[data-theme="light"] .sp-badge.is-amber    { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+html[data-theme="light"] .sp-badge.is-rose     { background: #ffe4e6; color: #be123c; border-color: #fda4af; }
+html[data-theme="light"] .sp-badge.is-violet   { background: #ede9fe; color: #5b21b6; border-color: #c4b5fd; }
 
-html[data-theme="light"] .sp-tip-box {
-  background: #f0f9ff;
-  color: #0c4a6e;
-}
-html[data-theme="light"] .sp-tip-box.is-warn {
-  background: #fffbeb;
-  color: #92400e;
-}
+html[data-theme="light"] .sp-tip-box         { background: #f0f9ff; color: #0c4a6e; }
+html[data-theme="light"] .sp-tip-box.is-warn { background: #fffbeb; color: #92400e; }
+html[data-theme="light"] .sp-news-item:hover { background: #f0f9ff; border-color: #0284c7; }
 
 html[data-theme="light"] .sp-modal-dialog,
-html[data-theme="light"] .sp-modal-header {
-  background: #ffffff;
-  color: #0f172a;
-}
-
-html[data-theme="light"] .sp-modal-close {
-  background: #f1f5f9;
-  color: #0f172a;
-  border-color: rgba(15, 23, 42, 0.16);
-}
-
-html[data-theme="light"] .sp-detail-card {
-  background: #f8fafc;
-  color: #0f172a;
-}
-html[data-theme="light"] .sp-detail-card.is-warn { background: #fffbeb; }
+html[data-theme="light"] .sp-modal-header { background: #ffffff; color: #0f172a; }
+html[data-theme="light"] .sp-modal-close  { background: #f1f5f9; color: #0f172a; border-color: rgba(15, 23, 42, 0.16); }
+html[data-theme="light"] .sp-modal-nav-bar { background: #e0f2fe; border-color: #7dd3fc; }
+html[data-theme="light"] .sp-detail-card  { background: #f8fafc; color: #0f172a; }
+html[data-theme="light"] .sp-detail-card.is-warn    { background: #fffbeb; }
 html[data-theme="light"] .sp-detail-card.is-emerald { background: #ecfdf5; }
+html[data-theme="light"] .sp-drill-btn { background: #ffffff; color: #0f172a; border-color: rgba(15, 23, 42, 0.14); }
+html[data-theme="light"] .sp-drill-btn:hover { background: #e0f2fe; border-color: #0284c7; color: #0c4a6e; }
 html[data-theme="light"] .sp-modal-bottom-bar {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.96) 30%, #ffffff 100%);
 }
@@ -1168,58 +1261,43 @@ html[data-theme="light"] .sp-modal-bottom-bar {
  * 七、響應式最佳化（平板 <= 1120px 與 手機 <= 768px）
  * ============================================================================ */
 @media (max-width: 1120px) {
-  .sp-kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .sp-card-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  .sp-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sp-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 768px) {
-  .sp-root-section {
-    padding: 10px 10px 72px;
-  }
-  .sp-hero {
-    padding: 14px 12px;
-    border-radius: 14px;
-  }
-  .sp-kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
+  .sp-root-section { padding: 10px 10px 72px; }
+  .sp-hero { padding: 14px 12px; border-radius: 14px; }
+  .sp-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .sp-card-grid,
   .sp-card-grid.is-two,
   .sp-news-list,
-  .sp-alert-grid {
-    grid-template-columns: 1fr;
-  }
-  .sp-map-box {
-    height: 360px;
-  }
+  .sp-alert-grid { grid-template-columns: 1fr; }
+  .sp-map-box { height: 360px; }
   .sp-btn,
   .sp-btn-sm,
-  .sp-pill {
-    min-height: 40px;
+  .sp-pill { min-height: 40px; }
+  /* 手機版篩選膠囊單列橫向滑動，避免 7–9 顆膠囊折成 4 排佔滿首屏 */
+  .sp-toolbar .sp-pill-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+    width: 100%;
   }
+  .sp-toolbar .sp-pill-strip::-webkit-scrollbar { display: none; }
+  .sp-toolbar .sp-pill-strip .sp-pill,
+  .sp-toolbar .sp-pill-strip .sp-btn { flex: 0 0 auto; }
   .sp-subnav-btn {
     flex: 0 0 auto;
     min-height: 42px;
     padding: 0 12px;
     font-size: 0.78rem;
   }
-  .sp-search-wrap {
-    flex: 1 1 100%;
-    min-width: 0;
-  }
-  .sp-modal-overlay {
-    padding: 8px;
-  }
-  .sp-modal-dialog {
-    max-height: 94dvh;
-    border-radius: 14px;
-  }
-  .sp-modal-body {
-    padding: 12px 12px calc(16px + env(safe-area-inset-bottom, 0px));
-  }
+  .sp-search-wrap { flex: 1 1 100%; min-width: 0; }
+  .sp-sort-select { width: 100%; min-height: 40px; }
+  .sp-modal-overlay { padding: 8px; }
+  .sp-modal-dialog { max-height: 94dvh; border-radius: 14px; }
+  .sp-modal-body { padding: 12px 12px calc(16px + env(safe-area-inset-bottom, 0px)); }
 }

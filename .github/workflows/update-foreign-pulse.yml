@@ -1,4 +1,4 @@
-name: 自動更新台灣在地外國人旅遊動態與熱門景點快照
+name: 自動更新國際旅人動態與台灣海空散場雷達快照
 
 on:
   schedule:
@@ -16,7 +16,7 @@ concurrency:
 jobs:
   update-foreign-pulse:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     permissions:
       contents: write
     steps:
@@ -30,16 +30,25 @@ jobs:
         with:
           node-version: 24
 
-      - name: 執行台灣在地外國人動態與海空散場雷達快照同步
+      - name: 獨立執行外籍動態與海空散場快照同步（單支失敗不阻斷另一支）
         run: |
-          node scripts/sync-foreign-pulse.js --force
-          node scripts/sync-sky-pulse.js --force
+          fp_ok=0
+          sp_ok=0
+          node scripts/sync-foreign-pulse.js --force && fp_ok=1 || echo "::warning::外籍動態同步失敗，繼續執行海空散場同步"
+          node scripts/sync-sky-pulse.js --force && sp_ok=1 || echo "::warning::海空散場同步失敗"
+          if [ "$fp_ok" -eq 0 ] && [ "$sp_ok" -eq 0 ]; then
+            echo "兩項快照同步皆失敗"
+            exit 1
+          fi
 
-      - name: 提交並推送最新外籍旅遊動態與海空雷達快照至 GitHub Pages 同源資料庫
+      - name: 提交並推送最新快照至 GitHub Pages 同源資料庫（衝突重試保留已抓快照免重複打上游）
         run: |
           set -euo pipefail
           git config --local user.name "github-actions[bot]"
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          mkdir -p /tmp/pulse-backup
+          cp -f data/foreign-pulse.json /tmp/pulse-backup/foreign-pulse.json || true
+          cp -f data/sky-pulse.json /tmp/pulse-backup/sky-pulse.json || true
           for attempt in 1 2 3; do
             git add data/foreign-pulse.json data/sky-pulse.json
             if git diff --cached --quiet; then
@@ -50,10 +59,10 @@ jobs:
             if git push origin HEAD:main; then
               exit 0
             fi
-            echo "推送發生遠端更新衝突，重設至最新 origin/main 後重新執行同步 (第 ${attempt} 次)..."
+            echo "推送發生遠端更新衝突，重設至最新 origin/main 後還原已抓取之快照重試 (第 ${attempt} 次)..."
             git fetch origin main --depth=2
             git reset --hard origin/main
-            node scripts/sync-foreign-pulse.js --force
-            node scripts/sync-sky-pulse.js --force
+            cp -f /tmp/pulse-backup/foreign-pulse.json data/foreign-pulse.json || true
+            cp -f /tmp/pulse-backup/sky-pulse.json data/sky-pulse.json || true
           done
           exit 1

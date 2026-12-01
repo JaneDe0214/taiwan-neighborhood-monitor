@@ -1694,7 +1694,7 @@ a.coord-tag:hover {
 .cmd-palette-overlay {
   position: fixed;
   inset: 0;
-  z-index: 2400;
+  z-index: 2650;
   background: rgba(3, 6, 12, 0.72);
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
@@ -8602,6 +8602,7 @@ html:has(body.native-tv-mode) {
 body.native-tv-mode {
   padding: 6px 10px;
 }
+body.native-tv-mode .domain-tab-btn:focus,
 body.native-tv-mode .center-btn:focus,
 body.native-tv-mode .grid-btn:focus,
 body.native-tv-mode .mode-toggle-btn:focus,
@@ -11836,6 +11837,11 @@ html[data-theme="light"] .domain-tab-btn {
   color: #475569 !important;
 }
 
+html[data-theme="light"] .domain-tab-btn:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.72) !important;
+  color: #0f172a !important;
+}
+
 html[data-theme="light"] .domain-tab-btn.active {
   background: #ffffff !important;
   border-color: rgba(2, 132, 199, 0.35) !important;
@@ -11932,8 +11938,8 @@ body.mode-tw-radar #skyPulseSection {
   display: none !important;
 }
 
-/* 中型螢幕與平板最佳化 (max-width: 1200px) */
-@media (max-width: 1200px) {
+/* 中型螢幕與平板最佳化 (max-width: 1380px，提早換行避免 7 大領域在 1280px 擠壓工具列) */
+@media (max-width: 1380px) {
   .top-nav-primary {
     flex-wrap: wrap;
     row-gap: 6px;
@@ -11960,6 +11966,28 @@ body.mode-tw-radar #skyPulseSection {
   .layout-control-strip {
     width: 100%;
     justify-content: space-between;
+  }
+}
+
+/* 極窄手機寬度 (<= 520px，如 360px/390px) 領域膠囊列改採單列橫滑，避免 7 顆中文字重疊與誤觸 */
+@media (max-width: 520px) {
+  .domain-switch-bar {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 4px !important;
+    padding: 3px !important;
+  }
+  .domain-switch-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .domain-tab-btn {
+    flex: 0 0 auto !important;
+    min-width: 60px !important;
+    padding: 5px 7px !important;
+    font-size: 0.69rem !important;
   }
 }
 
@@ -58310,7 +58338,7 @@ class MonitorApp {
     window.addEventListener('keydown', (e) => {
       // 全站無障礙焦點鎖定 (Focus Trap)：確保 Tab / Shift+Tab 在任何開啟中的 Modal 內循環不外逸
       if (e.key === 'Tab') {
-        const activeDialog = ['earthquakeModalOverlay', 'wallSyncModal', 'commandPaletteOverlay', 'cameraModal', 'fpPhotoModal', 'fpByokModal', 'fpAuthorModal', 'fpSpotModal']
+        const activeDialog = ['earthquakeModalOverlay', 'wallSyncModal', 'commandPaletteOverlay', 'cameraModal', 'fpPhotoModal', 'spDetailModal', 'fpDetailModal', 'fpByokModal', 'fpAuthorModal', 'fpSpotModal']
           .map(id => document.getElementById(id))
           .find(el => el && el.classList.contains('active'));
         if (activeDialog) {
@@ -58365,8 +58393,8 @@ class MonitorApp {
           return;
         }
       }
-      const isForeignView = document.body.classList.contains('mode-tw-foreign');
-      if (!isForeignView && !isInputFocused && !isCpActive && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const isFullPageSubApp = document.body.classList.contains('mode-tw-foreign') || document.body.classList.contains('mode-tw-radar');
+      if (!isFullPageSubApp && !isInputFocused && !isCpActive && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.key === 'z' || e.key === 'Z') {
           const modalEl = document.getElementById('cameraModal');
           if (!modalEl || !modalEl.classList.contains('active')) {
@@ -58420,6 +58448,9 @@ class MonitorApp {
         }
         if (window.ForeignPulseApp && typeof window.ForeignPulseApp.closeActiveModal === 'function') {
           if (window.ForeignPulseApp.closeActiveModal()) return;
+        }
+        if (window.SkyPulseApp && typeof window.SkyPulseApp.closeActiveModal === 'function') {
+          if (window.SkyPulseApp.closeActiveModal()) return;
         }
         if (this.isCinemaMode) {
           this.toggleCinemaMode(false);
@@ -58495,14 +58526,26 @@ class MonitorApp {
           requestAnimationFrame(() => window.weatherSkyTacticalOverlay.startLoop());
         }
         if (hiddenDurationMs >= 20000) {
-          this.refreshAll();
+          if (this.activeDomain === 'tw_radar' && window.SkyPulseApp && typeof window.SkyPulseApp.onAppForeground === 'function') {
+            window.SkyPulseApp.onAppForeground();
+          } else {
+            this.refreshAll();
+          }
         }
       }
     });
   }
 
-  // 全域非同步完整重新整理（供頂部按鈕與手機下拉手勢共用，完整涵蓋台灣與跨國交通／單車／氣象）
+  // 全域非同步完整重新整理（供頂部按鈕與手機下拉手勢共用，完整涵蓋台灣、海空散場、國際旅人與跨國交通）
   async performFullRefresh() {
+    if (this.activeDomain === 'tw_radar' && window.SkyPulseApp && typeof window.SkyPulseApp.loadData === 'function') {
+      await window.SkyPulseApp.loadData(true);
+      return;
+    }
+    if (this.activeDomain === 'tw_foreign' && window.ForeignPulseApp && typeof window.ForeignPulseApp.loadData === 'function') {
+      await window.ForeignPulseApp.loadData(true);
+      return;
+    }
     this.refreshAll(true);
     const tasks = [];
     if (this.isInternationalCenter()) {
@@ -58561,7 +58604,7 @@ class MonitorApp {
 
     const isBlockedTarget = (el) => {
       if (!el || typeof el.closest !== 'function') return false;
-      return Boolean(el.closest('.leaflet-container, .filter-pills-row, .world-presence-bar, .is-pano-360, .hourly-rain-scroll-track, .departure-plans-track, .cmd-palette-results, .modal-overlay.active, .cmd-palette-overlay.active, input, textarea, select'));
+      return Boolean(el.closest('.leaflet-container, .filter-pills-row, .world-presence-bar, .is-pano-360, .hourly-rain-scroll-track, .departure-plans-track, .cmd-palette-results, .modal-overlay.active, .cmd-palette-overlay.active, .fp-modal-overlay.active, .sp-modal-overlay.active, .fp-subnav-bar, .sp-subnav-bar, .domain-switch-bar, input, textarea, select'));
     };
 
     window.addEventListener('touchstart', (e) => {

@@ -301,18 +301,24 @@ class MainActivity : ComponentActivity() {
                             if (closeBtn) closeBtn.click();
                             return true;
                         }
+                        if (window.SkyPulseApp && typeof window.SkyPulseApp.handleBackNavigation === 'function') {
+                            if (window.SkyPulseApp.handleBackNavigation()) return true;
+                        } else if (window.SkyPulseApp && typeof window.SkyPulseApp.closeActiveModal === 'function') {
+                            if (window.SkyPulseApp.closeActiveModal()) return true;
+                        }
                         if (window.ForeignPulseApp && typeof window.ForeignPulseApp.handleBackNavigation === 'function') {
                             if (window.ForeignPulseApp.handleBackNavigation()) return true;
                         } else if (window.ForeignPulseApp && typeof window.ForeignPulseApp.closeActiveModal === 'function') {
                             if (window.ForeignPulseApp.closeActiveModal()) return true;
                         }
-                        const fpModalIds = ['fpPhotoModal', 'fpByokModal', 'fpAuthorModal', 'fpSpotModal'];
-                        for (let i = 0; i < fpModalIds.length; i++) {
-                            const fm = document.getElementById(fpModalIds[i]);
+                        const subModalIds = ['fpPhotoModal', 'spDetailModal', 'fpDetailModal', 'fpByokModal', 'fpAuthorModal', 'fpSpotModal'];
+                        for (let i = 0; i < subModalIds.length; i++) {
+                            const fm = document.getElementById(subModalIds[i]);
                             if (fm && fm.classList.contains('active')) {
                                 fm.classList.remove('active');
                                 fm.setAttribute('aria-hidden', 'true');
                                 document.body.classList.remove('fp-modal-open');
+                                document.body.classList.remove('sp-modal-open');
                                 return true;
                             }
                         }

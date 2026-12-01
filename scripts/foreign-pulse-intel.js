@@ -286,7 +286,7 @@ const COUNTRY_META = {
   NZ: { code: 'NZ', name: '紐西蘭', flag: '🇳🇿', group: 'US_EU', lang: 'en' },
   GU: { code: 'GU', name: '關島', flag: '🇬🇺', group: 'US_EU', lang: 'en' },
   PW: { code: 'PW', name: '帛琉', flag: '🇵🇼', group: 'US_EU', lang: 'en' },
-  AE: { code: 'AE', name: '阿聯杜拜', flag: '🇦🇪', group: 'US_EU', lang: 'en' },
+  AE: { code: 'AE', name: '阿聯', flag: '🇦🇪', group: 'US_EU', lang: 'en' },
   QA: { code: 'QA', name: '卡達', flag: '🇶🇦', group: 'US_EU', lang: 'en' },
   SA: { code: 'SA', name: '沙烏地阿拉伯', flag: '🇸🇦', group: 'US_EU', lang: 'en' },
   IN: { code: 'IN', name: '印度', flag: '🇮🇳', group: 'SG_MY', lang: 'en' },
