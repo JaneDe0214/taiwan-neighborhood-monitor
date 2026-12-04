@@ -248,7 +248,7 @@ const cache = {
   intlTripMap: new Map(),
   cityBikesDir: { data: null, expireAt: 0 },
   cityBikesNetMap: new Map(),
-  traStationsAll: { data: null, expireAt: 0 },
+  busRouteCityLoadedAt: new Map(),
   traNearbyMap: new Map(),
   parkingStatic: { taipei: null, taipeiExp: 0, ntpc: null, ntpcExp: 0 },
   parkingLive: { taipei: null, taipeiExp: 0, ntpc: null, ntpcExp: 0, tycg: null, tycgExp: 0 },
@@ -1832,7 +1832,7 @@ async function discoverNearbyBusStations(lat, lon, primaryTdxCity, extraHub = nu
       const arr = await fetchTdxProxyJson(`/v2/Bus/EstimatedTimeOfArrival/City/${c}/`, {
         '$filter': filterExpr,
         '$select': 'StopUID,StopName,RouteUID,RouteID,RouteName,SubRouteName,Direction,EstimateTime,StopStatus,NextBusTime,PlateNumb,SrcUpdateTime',
-        '$top': '220',
+        '$top': '420',
         '$format': 'JSON'
       }, 5500).catch(() => []);
       return { city: c, arr: Array.isArray(arr) ? arr : [] };
@@ -1911,9 +1911,40 @@ function formatBusStatusInfo(estimateSec, stopStatus, nextBusTime) {
   return { text: '待發車', state: 'waiting', sortKey: 250000 };
 }
 
+// 按需載入並快取各縣市公車路線起迄站名（12 小時快取 + Single-Flight，消除無意義「去程方向／返程方向」）
+async function ensureBusRouteMetaLoaded(city) {
+  if (!city || !VALID_TDX_CITIES.has(city)) return;
+  const loadedAt = cache.busRouteCityLoadedAt.get(city) || 0;
+  if (Date.now() - loadedAt < 12 * 3600 * 1000) return;
+  try {
+    await runSingleFlight(`bus-route-meta:${city}`, async () => {
+      const prevAt = cache.busRouteCityLoadedAt.get(city) || 0;
+      if (Date.now() - prevAt < 12 * 3600 * 1000) return;
+      const arr = await fetchTdxProxyJson(`/v2/Bus/Route/City/${encodeURIComponent(city)}`, {
+        '$select': 'RouteUID,RouteName,DepartureStopNameZh,DestinationStopNameZh',
+        '$format': 'JSON'
+      }, 4500);
+      if (Array.isArray(arr) && arr.length > 0) {
+        const expAt = Date.now() + 12 * 3600 * 1000;
+        for (const r of arr) {
+          const rUid = String(r?.RouteUID || '').trim();
+          const rName = String(r?.RouteName?.Zh_tw || '').trim();
+          const dep = String(r?.DepartureStopNameZh || '').trim();
+          const dst = String(r?.DestinationStopNameZh || '').trim();
+          if (!dep && !dst) continue;
+          const meta = { DepartureStopNameZh: dep, DestinationStopNameZh: dst, expireAt: expAt };
+          if (rUid) setBoundedMap(cache.busRouteMetaMap, `${city}|${rUid}`, meta, 6000);
+          if (rName) setBoundedMap(cache.busRouteMetaMap, `${city}|name:${rName}`, meta, 6000);
+        }
+        cache.busRouteCityLoadedAt.set(city, Date.now());
+      }
+    });
+  } catch (_) {}
+}
+
 async function handleBusNearbyProxy(req, res, parsedUrl) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
 
@@ -1923,7 +1954,8 @@ async function handleBusNearbyProxy(req, res, parsedUrl) {
   const stopIdxReq = Math.max(0, Math.min(4, parseInt(parsedUrl.searchParams.get('stopIdx') || '0', 10) || 0));
   const hubLat = parseFloat(parsedUrl.searchParams.get('hubLat'));
   const hubLon = parseFloat(parsedUrl.searchParams.get('hubLon'));
-  const hubKeyword = String(parsedUrl.searchParams.get('hubKeyword') || '').trim();
+  // 嚴格清洗與限長 hubKeyword，防止 OData $filter 查詢失效
+  const hubKeyword = String(parsedUrl.searchParams.get('hubKeyword') || '').replace(/['";\x00-\x1f]/g, '').trim().slice(0, 32);
 
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < 20 || lat > 27 || lon < 117 || lon > 123.5) {
     res.writeHead(400);
@@ -1985,7 +2017,7 @@ async function handleBusNearbyProxy(req, res, parsedUrl) {
             const arr = await fetchTdxProxyJson(p, {
               '$filter': `contains(StopName/Zh_tw,'${stopBaseName.replace(/'/g, "''")}')`,
               '$select': 'StopUID,StopName,RouteUID,RouteID,RouteName,SubRouteName,Direction,EstimateTime,StopStatus,NextBusTime,PlateNumb,SrcUpdateTime',
-              '$top': '180',
+              '$top': '320',
               '$format': 'JSON'
             }, 5500).catch(() => []);
             return { city, arr: Array.isArray(arr) ? arr : [] };
@@ -1995,7 +2027,8 @@ async function handleBusNearbyProxy(req, res, parsedUrl) {
             headers: { 'Accept': 'application/json', 'User-Agent': 'TaiwanNeighborhoodMonitor/2.0' },
             signal: AbortSignal.timeout(2800)
           }).then(r => r.ok ? r.json() : null).catch(() => null)
-        : Promise.resolve(null)
+        : Promise.resolve(null),
+      Promise.allSettled([...new Set(activeStop.stops.map(s => s.city).filter(Boolean))].slice(0, 2).map(ensureBusRouteMetaLoaded))
     ]);
 
     const headsignMap = new Map();
@@ -2139,8 +2172,14 @@ async function handleBusNearbyProxy(req, res, parsedUrl) {
       updateTimeDisplay: getTaiwanTimeHHMMSS()
     };
 
+    if (!hasFreshCachedEtas && allLiveEtas.length === 0 && cachedEta && cachedEta.data) {
+      res.writeHead(200);
+      res.end(cachedEta.data);
+      return;
+    }
+
     const serialized = JSON.stringify(responseObj);
-    setBoundedMap(cache.busEtaMap, etaCacheKey, { data: serialized, expireAt: now + 15000 }, 160);
+    setBoundedMap(cache.busEtaMap, etaCacheKey, { data: serialized, expireAt: now + (allLiveEtas.length > 0 ? 15000 : 8000) }, 160);
     res.writeHead(200);
     res.end(serialized);
   } catch (err) {

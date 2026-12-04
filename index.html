@@ -13127,6 +13127,262 @@ html[data-theme="light"] .telemetry-hud-btn {
   }
 }
 
+/* ═══ 第四輪旗艦新功能：雙埔智慧出門鬧鐘、全球時鐘匯率速覽艙、大圖截圖工具列 ═══ */
+.world-clock-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  background: rgba(14, 165, 233, 0.14);
+  color: #bae6fd;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+.world-clock-trigger:hover {
+  background: rgba(14, 165, 233, 0.26);
+  border-color: rgba(56, 189, 248, 0.6);
+  color: #ffffff;
+}
+html[data-theme="light"] .world-clock-trigger {
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #0369a1;
+}
+@media (max-width: 1520px) {
+  .world-clock-trigger span { display: none; }
+  .world-clock-trigger { padding: 5px 8px; }
+}
+
+.hub-alarm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.14);
+  color: #fde68a;
+  font-size: 0.69rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.hub-alarm-btn:hover {
+  background: rgba(251, 191, 36, 0.28);
+  color: #ffffff;
+}
+.hub-alarm-btn.is-armed {
+  background: rgba(16, 185, 129, 0.28);
+  border-color: rgba(52, 211, 153, 0.72);
+  color: #a7f3d0;
+}
+html[data-theme="light"] .hub-alarm-btn {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+}
+html[data-theme="light"] .hub-alarm-btn.is-armed {
+  background: #d1fae5;
+  border-color: #10b981;
+  color: #065f46;
+}
+
+.commute-alarm-pill {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 9400;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(6, 78, 59, 0.92));
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+  color: #ecfdf5;
+  font-size: 0.8rem;
+  font-weight: 700;
+  max-width: calc(100vw - 32px);
+}
+.commute-alarm-pill.active {
+  display: inline-flex;
+}
+.commute-alarm-pill .alarm-cancel-btn {
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  background: rgba(239, 68, 68, 0.24);
+  color: #fecaca;
+  border-radius: 8px;
+  padding: 5px 11px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.commute-alarm-pill .alarm-cancel-btn:hover {
+  background: rgba(239, 68, 68, 0.42);
+  color: #ffffff;
+}
+
+.modal-header-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  margin-right: 8px;
+}
+.modal-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  background: rgba(14, 165, 233, 0.16);
+  color: #e0f2fe;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.modal-tool-btn:hover {
+  background: rgba(14, 165, 233, 0.3);
+}
+html[data-theme="light"] .modal-tool-btn {
+  background: #e0f2fe;
+  border-color: #38bdf8;
+  color: #0369a1;
+}
+
+/* 全球 10 大城市時鐘 × 匯率速覽艙 */
+.world-deck-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9810;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(2, 6, 23, 0.76);
+  backdrop-filter: blur(10px);
+}
+.world-deck-overlay.active {
+  display: flex;
+}
+.world-deck-card {
+  width: min(820px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(15, 23, 42, 0.98), rgba(17, 24, 39, 0.97));
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.62);
+  color: #f1f5f9;
+  padding: 18px 20px;
+}
+.world-fx-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(30, 41, 59, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  margin-bottom: 14px;
+}
+.world-fx-input {
+  width: 112px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(15, 23, 42, 0.88);
+  color: #f8fafc;
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+.world-fx-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1 1 260px;
+}
+.world-fx-badge {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+.world-city-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.world-city-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(30, 41, 59, 0.56);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+}
+.world-city-clock {
+  font-family: var(--font-mono, monospace);
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #38bdf8;
+}
+.world-city-jump {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  background: rgba(14, 165, 233, 0.18);
+  color: #e0f2fe;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.world-city-jump:hover {
+  background: rgba(14, 165, 233, 0.32);
+}
+html[data-theme="light"] .world-deck-card {
+  background: #ffffff;
+  color: #0f172a;
+}
+html[data-theme="light"] .world-fx-strip,
+html[data-theme="light"] .world-city-item {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #0f172a;
+}
+html[data-theme="light"] .world-fx-input,
+html[data-theme="light"] .world-fx-badge {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+html[data-theme="light"] .world-city-clock {
+  color: #0284c7;
+}
+html[data-theme="light"] .world-city-jump {
+  background: #e0f2fe;
+  border-color: #38bdf8;
+  color: #0369a1;
+}
+@media (max-width: 640px) {
+  .world-city-grid { grid-template-columns: 1fr; }
+}
+
 </style>
 </head>
 <body>
@@ -13250,6 +13506,10 @@ html[data-theme="light"] .telemetry-hud-btn {
           <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
           <span class="cmd-trigger-label">快搜</span>
           <kbd class="cmd-kbd">⌘K</kbd>
+        </button>
+        <button id="btnWorldClockDeck" class="world-clock-trigger" type="button" onclick="window.openWorldClockFxDeck?.()" aria-label="開啟全球時鐘與台幣匯率速覽艙 (Alt+W)" title="全球 10 大城市即時時鐘、太陽日夜相與新台幣即時匯率試算 (快捷鍵 Alt+W)">
+          <i class="fa-solid fa-clock" aria-hidden="true"></i>
+          <span>世界時鐘</span>
         </button>
         <button id="btnCinemaMode" class="cinema-mode-trigger" type="button" aria-pressed="false" aria-label="開啟劇院沉浸視窗模式 (快捷鍵 Z)" title="劇院沉浸視窗模式 (Z)：隱藏所有工具列與側欄，讓即時視窗與當地環境音場純粹滿版呈現">
           <i class="fa-solid fa-film" aria-hidden="true"></i>
@@ -13947,6 +14207,14 @@ html[data-theme="light"] .telemetry-hud-btn {
     <div class="modal-content">
       <div class="modal-header">
         <span id="modalTitle" class="modal-title">監視器畫面檢視</span>
+        <div class="modal-header-tools">
+          <button id="btnModalCaptureSnap" type="button" class="modal-tool-btn" onclick="window.captureActiveModalSnapshot?.()" title="擷取目前視訊或監視器即時畫面為 PNG 圖片下載">
+            <i class="fa-solid fa-camera" aria-hidden="true"></i> <span>截圖</span>
+          </button>
+          <button id="btnModalShareLink" type="button" class="modal-tool-btn" onclick="window.monitorApp?.shareViewLink?.()" title="複製目前鏡頭直連分享網址">
+            <i class="fa-solid fa-link" aria-hidden="true"></i> <span>直連</span>
+          </button>
+        </div>
         <button id="modalCloseBtn" class="modal-close-btn" aria-label="關閉放大視窗">&times;</button>
       </div>
       <div id="modalBody" class="modal-body">
@@ -15346,7 +15614,10 @@ class CameraPlayerEngine {
           <button class="tool-icon-btn" aria-label="${window.monitorApp && window.monitorApp.currentGridMode === 'grid-1' ? '還原多宮格視訊牆' : '切換單格特寫檢視'}" title="${window.monitorApp && window.monitorApp.currentGridMode === 'grid-1' ? '還原多宮格視訊牆' : '切換 1 格特寫模式 (可按 ‹/› 逐支巡覽)'}" onclick="event.stopPropagation(); window.monitorApp.toggleZoomCamera('${safeIdJs}')">
             <i class="fa-solid ${window.monitorApp && window.monitorApp.currentGridMode === 'grid-1' ? 'fa-table-cells-large' : 'fa-magnifying-glass-plus'}" aria-hidden="true"></i>
           </button>
-          <button class="tool-icon-btn" aria-label="全螢幕放大檢視" title="全螢幕／彈窗放大檢視" onclick="window.monitorApp.openFullscreen('${safeIdJs}')">
+          <button class="tool-icon-btn" aria-label="大圖彈窗檢視與截圖" title="大圖彈窗檢視（支援一鍵截圖 PNG、直連分享與左右切換）" onclick="event.stopPropagation(); window.monitorApp.openModalView('${safeIdJs}')">
+            <i class="fa-regular fa-clone" aria-hidden="true"></i>
+          </button>
+          <button class="tool-icon-btn" aria-label="全螢幕放大檢視" title="原生全螢幕放大檢視" onclick="event.stopPropagation(); window.monitorApp.openFullscreen('${safeIdJs}')">
             <i class="fa-solid fa-expand" aria-hidden="true"></i>
           </button>
         </div>
@@ -18715,6 +18986,28 @@ class WeatherEnvironmentMonitor {
       { tag: '新埔', level: bpSafety.level, icon: bpSafety.icon, text: formatConcise(bpSafety, bpCur, bpRainProb), full: bpSafety.detail }
     ];
 
+    // 未來 3 小時轉雨主動預警（目前乾燥但 1~3 小時內降雨機率飆升至 >= 60% 時主動提醒帶傘）
+    const checkRainSoon = (probsArr, sIdx, curProb, cityLabel) => {
+      if (!Array.isArray(probsArr) || curProb >= 50) return null;
+      for (let h = 1; h <= 3; h++) {
+        const p = Number(probsArr[sIdx + h]);
+        if (Number.isFinite(p) && p >= 60) {
+          return {
+            tag: cityLabel,
+            level: 'warning',
+            icon: 'fa-umbrella',
+            text: `☔ 轉雨預警 ‧ 約 ${h} 小時後降雨率升至 ${Math.round(p)}%，出門建議備傘`,
+            full: `${cityLabel}目前尚無顯著降雨，但約 ${h} 小時後降雨機率將攀升至 ${Math.round(p)}%，請預先攜帶雨具。`
+          };
+        }
+      }
+      return null;
+    };
+    const qpSoon = checkRainSoon(qpData.weather?.hourly?.precipitation_probability, qpStartIdx, qpRainProb, '青埔');
+    const bpSoon = checkRainSoon(bpData.weather?.hourly?.precipitation_probability, bpStartIdx, bpRainProb, '新埔');
+    if (qpSoon) tips.push(qpSoon);
+    if (bpSoon) tips.push(bpSoon);
+
     container.innerHTML = tips.map(t => `
       <div class="assistant-item ${t.level}" title="${t.full}">
         <i class="fa-solid ${t.icon} assistant-icon"></i>
@@ -19090,6 +19383,23 @@ class WeatherEnvironmentMonitor {
       icon: rainSafety.icon,
       level: rainSafety.level
     });
+
+    // 單一地區未來 3 小時轉雨主動預警
+    if (rainProb < 50 && Array.isArray(data.weather?.hourly?.precipitation_probability)) {
+      const probs = data.weather.hourly.precipitation_probability;
+      for (let h = 1; h <= 3; h++) {
+        const nextP = Number(probs[startIdx + h]);
+        if (Number.isFinite(nextP) && nextP >= 60) {
+          tips.push({
+            text: `☔ 轉雨預警 ‧ 約 ${h} 小時後降雨率升至 ${Math.round(nextP)}%，外出請帶傘`,
+            detail: `${locationName}約 ${h} 小時後降雨機率將升高至 ${Math.round(nextP)}%，建議提早攜帶雨具。`,
+            icon: 'fa-umbrella',
+            level: 'warning'
+          });
+          break;
+        }
+      }
+    }
 
     if (aqiNum != null && aqiNum > 100) {
       tips.push({ text: `空品警戒 ‧ AQI 達 ${aqiNum}，建議緊閉門窗`, detail: `目前空氣品質 AQI 達 ${aqiNum}，建議開啟空氣清淨機。`, icon: 'fa-wind', level: 'danger' });
@@ -22093,7 +22403,9 @@ class ThemeManager {
     }
 
     if (typeof window !== 'undefined') {
-      if (window.AndroidBridge && typeof window.AndroidBridge.syncThemeAppearance === 'function') {
+      if (window.AndroidBridge && typeof window.AndroidBridge.syncThemeMode === 'function') {
+        try { window.AndroidBridge.syncThemeMode(this.mode, resolved === 'light'); } catch (_) {}
+      } else if (window.AndroidBridge && typeof window.AndroidBridge.syncThemeAppearance === 'function') {
         try { window.AndroidBridge.syncThemeAppearance(resolved === 'light'); } catch (_) {}
       }
       if (window.monitorApp?.radarMap && typeof window.monitorApp.radarMap.applyTheme === 'function') {
@@ -27839,11 +28151,12 @@ class TwinCityTransitMonitor {
                   </div>
                 </div>
 
-                <!-- 白話極簡出門與抵達導引 (長輩一眼看懂) -->
+                <!-- 白話極簡出門與抵達導引 (長輩一眼看懂) ＋ 一鍵預約出門鬧鐘 -->
                 <div class="plan-timeline-hint">
                   <span class="hint-leave">${leaveTipThsr}</span>
                   <i class="fa-solid fa-arrow-right-long hint-arrow"></i>
                   <span class="dest-time">🏁 <strong>${firstThsrPlan ? firstThsrPlan.arriveTime : '--:--'}</strong> 抵達</span>
+                  ${firstThsrPlan && firstThsrPlan.leaveTimeMs ? `<button type="button" class="hub-alarm-btn${window.commuteDepartureAlarm?.isArmedFor?.('thsr', firstThsrPlan.leaveTimeMs) ? ' is-armed' : ''}" onkeydown="event.stopPropagation()" onclick="event.stopPropagation(); window.commuteDepartureAlarm?.toggle('thsr', ${firstThsrPlan.leaveTimeMs}, '${destCity}高鐵 ${firstThsrPlan.trainNo}次 (${firstThsrPlan.boardTrainTime}發)')" title="設定高鐵建議出門倒數提醒鬧鐘"><i class="fa-solid fa-bell"></i> ${window.commuteDepartureAlarm?.isArmedFor?.('thsr', firstThsrPlan.leaveTimeMs) ? '已設提醒' : '設出門提醒'}</button>` : ''}
                 </div>
               </div>
 
@@ -27866,11 +28179,12 @@ class TwinCityTransitMonitor {
                   </div>
                 </div>
 
-                <!-- 白話極簡出門與抵達導引 (長輩一眼看懂) -->
+                <!-- 白話極簡出門與抵達導引 (長輩一眼看懂) ＋ 一鍵預約出門鬧鐘 -->
                 <div class="plan-timeline-hint">
                   <span class="hint-leave">${leaveTipTymetro}</span>
                   <i class="fa-solid fa-arrow-right-long hint-arrow"></i>
                   <span class="dest-time">🏁 <strong>${firstTymetroPlan ? firstTymetroPlan.arriveTime : '--:--'}</strong> 抵達</span>
+                  ${firstTymetroPlan && firstTymetroPlan.leaveTimeMs ? `<button type="button" class="hub-alarm-btn${window.commuteDepartureAlarm?.isArmedFor?.('tymetro', firstTymetroPlan.leaveTimeMs) ? ' is-armed' : ''}" onkeydown="event.stopPropagation()" onclick="event.stopPropagation(); window.commuteDepartureAlarm?.toggle('tymetro', ${firstTymetroPlan.leaveTimeMs}, '${destCity}機捷 ${tymetroTypeTag} (${firstTymetroPlan.boardTrainTime}發)')" title="設定機捷建議出門倒數提醒鬧鐘"><i class="fa-solid fa-bell"></i> ${window.commuteDepartureAlarm?.isArmedFor?.('tymetro', firstTymetroPlan.leaveTimeMs) ? '已設提醒' : '設出門提醒'}</button>` : ''}
                 </div>
               </div>
             </div>
@@ -57992,6 +58306,7 @@ class MonitorApp {
     const isIntl = this.isInternationalCenter();
     const isScreenAwake = window.wakeLockManager ? window.wakeLockManager.enabled : true;
     const quickOps = [
+      { title: '🌐 開啟「全球 10 大城市即時時鐘 × 日夜光影 × 台幣匯率速覽艙」(Alt+W)', sub: '即時同步世界 10 大都會時差、太陽仰角日夜狀態、新台幣 8 國即時匯率換算與一鍵直看 4K 鏡頭', badge: '全球速覽', icon: 'fa-clock', run: () => window.openWorldClockFxDeck?.() },
       { title: '📊 開啟「環境安全 × 系統效能與資料新鮮度中樞」', sub: '即時檢測伺服器延遲 RTT、Brotli/Gzip 省下頻寬、快取命中與 7 大資料集快照新鮮度', badge: '系統健康', icon: 'fa-heart-pulse', run: () => window.openSystemTelemetryHud?.() },
       { title: this.isCinemaMode ? '🎬 退出「劇院沉浸視窗」模式 (Esc / Z)' : '🎬 開啟「劇院沉浸視窗」全螢幕無干擾模式 (快捷鍵 Z)', sub: '隱藏所有工具列與側欄，讓 4K 實況視窗與當地廣播／環境音場純粹滿版呈現', badge: '沉浸體驗', icon: 'fa-film', run: () => this.toggleCinemaMode() },
       { title: '🌅 情境漫遊：追尋地球此刻「日出／夕陽魔幻時刻」', sub: '自動計算全球太陽仰角，篩選此刻正值晨曦或黃昏餘暉的高畫質視窗', badge: '情境漫遊', icon: 'fa-sun', run: () => this.startMoodJourney('twilight') },
@@ -58753,7 +59068,12 @@ class MonitorApp {
           }
         }
       }
-      // Alt+1~Alt+7 快速直達 7 大核心領域（完全不干擾輸入框打字）
+      // Alt+W 開啟全球時鐘匯率速覽艙；Alt+1~Alt+7 快速直達 7 大核心領域
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !isInputFocused && !isCpActive && e.key.toLowerCase() === 'w') {
+        e.preventDefault();
+        window.openWorldClockFxDeck?.();
+        return;
+      }
       if (e.altKey && !e.ctrlKey && !e.metaKey && !isInputFocused && !isCpActive && /^[1-7]$/.test(e.key)) {
         const domainOrder = ['taiwan', 'tw_tour', 'tw_foreign', 'tw_radar', 'world', 'nature', 'favorites'];
         const targetDom = domainOrder[Number(e.key) - 1];
@@ -58764,6 +59084,11 @@ class MonitorApp {
         }
       }
       if (e.key === 'Escape') {
+        const wcOverlay = document.getElementById('worldClockDeckOverlay');
+        if (wcOverlay && wcOverlay.classList.contains('active')) {
+          window.closeWorldClockFxDeck?.();
+          return;
+        }
         const telOverlay = document.getElementById('systemTelemetryHudOverlay');
         if (telOverlay && telOverlay.classList.contains('active')) {
           window.closeSystemTelemetryHud?.();
@@ -61625,6 +61950,348 @@ window.showToast = showToast;
   window.openSystemTelemetryHud = openSystemTelemetryHud;
   window.closeSystemTelemetryHud = closeSystemTelemetryHud;
 })();
+
+// 1. 雙埔智慧出門倒數鬧鐘控制器 (Smart Commute Departure Alarm)
+(function initCommuteDepartureAlarm() {
+  const state = { active: null, timerId: null };
+
+  function ensurePill() {
+    let el = document.getElementById('commuteAlarmFloatingPill');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'commuteAlarmFloatingPill';
+    el.className = 'commute-alarm-pill';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+
+    const textSpan = document.createElement('span');
+    textSpan.className = 'alarm-pill-text';
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'alarm-cancel-btn';
+    cancelBtn.textContent = '取消';
+    cancelBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      cancel(false);
+    });
+
+    el.appendChild(textSpan);
+    el.appendChild(cancelBtn);
+    document.body.appendChild(el);
+    return el;
+  }
+
+  function playChime() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = new AC();
+      const now = ctx.currentTime;
+      [659.25, 880, 1046.5].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+        g.gain.setValueAtTime(0.18, now + idx * 0.16);
+        g.gain.exponentialRampToValueAtTime(0.005, now + idx * 0.16 + 0.35);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now + idx * 0.16);
+        osc.stop(now + idx * 0.16 + 0.36);
+      });
+      setTimeout(() => { try { ctx.close(); } catch (_) {} }, 1500);
+    } catch (_) {}
+  }
+
+  function notifyUser(msg) {
+    playChime();
+    try { if (navigator.vibrate) navigator.vibrate([220, 120, 220]); } catch (_) {}
+    try {
+      if (window.GentleVoiceEngine && typeof window.GentleVoiceEngine.speak === 'function') {
+        window.GentleVoiceEngine.speak(msg, 'zh-TW', 'notice');
+      }
+    } catch (_) {}
+    if (typeof window.showToast === 'function') window.showToast(msg, 'success', 5500);
+    try {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification('雙埔通勤出門提醒', { body: msg });
+      }
+    } catch (_) {}
+  }
+
+  function renderPill() {
+    const el = ensurePill();
+    const textSpan = el.querySelector('.alarm-pill-text');
+    if (!state.active) {
+      el.classList.remove('active');
+      if (textSpan) textSpan.textContent = '';
+      return;
+    }
+    const remSec = Math.max(0, Math.floor((state.active.leaveTimeMs - Date.now()) / 1000));
+    const mm = Math.floor(remSec / 60);
+    const ss = remSec % 60;
+    const esc = typeof window.escHtml === 'function' ? window.escHtml : (s => String(s ?? ''));
+    const countStr = remSec <= 0 ? '請立即出門！' : `剩 ${mm}分${String(ss).padStart(2, '0')}秒出門`;
+    if (textSpan) {
+      textSpan.innerHTML = `⏰ <strong>${esc(state.active.label)}</strong> ‧ ${countStr}`;
+    }
+    el.classList.add('active');
+  }
+
+  function tick() {
+    if (!state.active) return;
+    const remSec = Math.floor((state.active.leaveTimeMs - Date.now()) / 1000);
+    if (!state.active.preWarned && remSec <= 120 && remSec > 10) {
+      state.active.preWarned = true;
+      notifyUser(`提醒您，距離${state.active.label}建議出門時間還有 2 分鐘，請準備出發。`);
+    }
+    if (!state.active.fired && remSec <= 0) {
+      state.active.fired = true;
+      notifyUser(`已到達${state.active.label}建議出門時間，祝您通勤順暢！`);
+      setTimeout(() => {
+        if (state.active && state.active.fired) cancel(true);
+      }, 12000);
+    }
+    renderPill();
+  }
+
+  function cancel(silent = false) {
+    state.active = null;
+    if (state.timerId) { clearInterval(state.timerId); state.timerId = null; }
+    renderPill();
+    if (!silent && typeof window.showToast === 'function') window.showToast('已取消出門倒數提醒', 'info');
+    if (window.transitMonitor && typeof window.transitMonitor.render === 'function') {
+      window.transitMonitor.lastStructureSignature = null;
+      window.transitMonitor.render();
+    }
+  }
+
+  function toggle(modeKey, leaveTimeMs, label) {
+    if (state.active && state.active.modeKey === modeKey && Math.abs(state.active.leaveTimeMs - leaveTimeMs) < 60000) {
+      cancel(false);
+      return;
+    }
+    state.active = { modeKey, leaveTimeMs: Number(leaveTimeMs), label: String(label || '通勤班次'), preWarned: false, fired: false };
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      try { Notification.requestPermission().catch(() => {}); } catch (_) {}
+    }
+    if (state.timerId) clearInterval(state.timerId);
+    state.timerId = setInterval(tick, 1000);
+    tick();
+    if (typeof window.showToast === 'function') window.showToast(`已設定「${state.active.label}」出門提醒鬧鐘（提前 2 分鐘語音播報）`, 'success');
+    if (window.transitMonitor && typeof window.transitMonitor.render === 'function') {
+      window.transitMonitor.lastStructureSignature = null;
+      window.transitMonitor.render();
+    }
+  }
+
+  function isArmedFor(modeKey, leaveTimeMs) {
+    return Boolean(state.active && state.active.modeKey === modeKey && Math.abs(state.active.leaveTimeMs - Number(leaveTimeMs)) < 60000);
+  }
+
+  window.commuteDepartureAlarm = { toggle, cancel, isArmedFor };
+})();
+
+// 2. 全球 10 大城市即時時鐘 × 太陽日夜相 × 台幣即時匯率速覽艙 (Alt+W)
+(function initWorldClockFxDeck() {
+  const WORLD_CITIES = [
+    { flag: '🇹🇼', name: '台北 / 雙埔', tz: 'Asia/Taipei', lat: 25.033, lon: 121.565, center: 'dual' },
+    { flag: '🇯🇵', name: '東京 Tokyo', tz: 'Asia/Tokyo', lat: 35.676, lon: 139.65, center: 'japan' },
+    { flag: '🇰🇷', name: '首爾 Seoul', tz: 'Asia/Seoul', lat: 37.566, lon: 126.978, center: 'korea' },
+    { flag: '🇸🇬', name: '新加坡 Singapore', tz: 'Asia/Singapore', lat: 1.352, lon: 103.82, center: 'apac' },
+    { flag: '🇦🇺', name: '雪梨 Sydney', tz: 'Australia/Sydney', lat: -33.868, lon: 151.209, center: 'apac' },
+    { flag: '🇬🇧', name: '倫敦 London', tz: 'Europe/London', lat: 51.507, lon: -0.127, center: 'europe' },
+    { flag: '🇫🇷', name: '巴黎 Paris', tz: 'Europe/Paris', lat: 48.856, lon: 2.352, center: 'europe' },
+    { flag: '🇮🇸', name: '雷克雅維克', tz: 'Atlantic/Reykjavik', lat: 64.146, lon: -21.942, center: 'polar' },
+    { flag: '🇺🇸', name: '紐約 New York', tz: 'America/New_York', lat: 40.712, lon: -74.006, center: 'americas' },
+    { flag: '🇺🇸', name: '舊金山 SF', tz: 'America/Los_Angeles', lat: 37.774, lon: -122.419, center: 'americas' }
+  ];
+  const FX_TARGETS = [
+    { code: 'JPY', flag: '🇯🇵', defRate: 4.82 },
+    { code: 'KRW', flag: '🇰🇷', defRate: 44.2 },
+    { code: 'USD', flag: '🇺🇸', defRate: 0.0312 },
+    { code: 'EUR', flag: '🇪🇺', defRate: 0.0292 },
+    { code: 'AUD', flag: '🇦🇺', defRate: 0.0485 },
+    { code: 'GBP', flag: '🇬🇧', defRate: 0.0246 },
+    { code: 'THB', flag: '🇹🇭', defRate: 1.07 },
+    { code: 'SGD', flag: '🇸🇬', defRate: 0.0418 }
+  ];
+  let liveRates = {};
+  let twdAmount = 1000;
+  let tickTimer = null;
+
+  function ensureDeckOverlay() {
+    let el = document.getElementById('worldClockDeckOverlay');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'worldClockDeckOverlay';
+    el.className = 'world-deck-overlay';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-hidden', 'true');
+    el.setAttribute('aria-label', '全球時鐘與台幣匯率速覽艙');
+    el.addEventListener('click', (e) => { if (e.target === el) closeWorldClockFxDeck(); });
+    document.body.appendChild(el);
+    return el;
+  }
+
+  function updateClocks() {
+    const now = new Date();
+    WORLD_CITIES.forEach((c, idx) => {
+      const clockEl = document.getElementById(`wcCityClock_${idx}`);
+      const phaseEl = document.getElementById(`wcCityPhase_${idx}`);
+      if (clockEl) {
+        try {
+          clockEl.textContent = new Intl.DateTimeFormat('en-GB', {
+            timeZone: c.tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+          }).format(now);
+        } catch (_) {}
+      }
+      if (phaseEl && window.monitorApp && typeof window.monitorApp.computeCameraSolarState === 'function') {
+        const st = window.monitorApp.computeCameraSolarState({ lat: c.lat, lon: c.lon, tz: c.tz }, now);
+        if (st) phaseEl.textContent = `${st.icon} ${st.label} (${st.altDeg}°)`;
+      }
+    });
+  }
+
+  function renderFxBadges() {
+    const box = document.getElementById('wcFxBadgesBox');
+    if (!box) return;
+    box.innerHTML = FX_TARGETS.map((f) => {
+      const r = Number(liveRates[f.code]) || f.defRate;
+      const val = twdAmount * r;
+      const fmtVal = val >= 100 ? Math.round(val).toLocaleString('en-US') : val.toFixed(2);
+      return `<span class="world-fx-badge">${f.flag} ${f.code} <strong>${fmtVal}</strong></span>`;
+    }).join('');
+  }
+
+  function closeWorldClockFxDeck() {
+    const el = document.getElementById('worldClockDeckOverlay');
+    if (el) {
+      el.classList.remove('active');
+      el.setAttribute('aria-hidden', 'true');
+    }
+    if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+  }
+
+  async function openWorldClockFxDeck() {
+    const el = ensureDeckOverlay();
+    el.innerHTML = `
+      <div class="world-deck-card">
+        <div class="telemetry-hud-head">
+          <div class="telemetry-hud-title">
+            <i class="fa-solid fa-earth-asia" style="color:#38bdf8;"></i>
+            <span>全球 10 大都會即時時鐘 × 太陽日夜相 × 台幣即時匯率艙</span>
+          </div>
+          <button type="button" class="modal-close-btn" aria-label="關閉全球時鐘匯率艙" onclick="window.closeWorldClockFxDeck?.()">&times;</button>
+        </div>
+        <div class="world-fx-strip">
+          <label for="wcTwdInput" style="font-size:0.8rem;font-weight:800;">🇹🇼 台幣 TWD</label>
+          <input id="wcTwdInput" class="world-fx-input" type="number" min="1" max="99999999" value="${twdAmount}" />
+          <div id="wcFxBadgesBox" class="world-fx-badges"></div>
+        </div>
+        <div class="world-city-grid">
+          ${WORLD_CITIES.map((c, idx) => `
+            <div class="world-city-item">
+              <div>
+                <div style="font-weight:800;font-size:0.86rem;">${c.flag} ${c.name}</div>
+                <div id="wcCityPhase_${idx}" style="font-size:0.72rem;opacity:0.76;margin-top:2px;">計算太陽仰角中...</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span id="wcCityClock_${idx}" class="world-city-clock">--:--:--</span>
+                <button type="button" class="world-city-jump" onclick="window.closeWorldClockFxDeck?.(); window.monitorApp?.switchCenter?.('${c.center}')">直看實況</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+    el.classList.add('active');
+    el.setAttribute('aria-hidden', 'false');
+    const inp = document.getElementById('wcTwdInput');
+    if (inp) {
+      inp.addEventListener('input', () => {
+        const v = Number(inp.value);
+        if (Number.isFinite(v) && v >= 0 && v <= 99999999) {
+          twdAmount = v;
+          renderFxBadges();
+        }
+      });
+    }
+    renderFxBadges();
+    updateClocks();
+    if (tickTimer) clearInterval(tickTimer);
+    tickTimer = setInterval(updateClocks, 1000);
+    try {
+      const r = await fetch('/api/travel/toolkit', { cache: 'default' });
+      if (r.ok) {
+        const j = await r.json();
+        const rates = j?.fx?.rates || j?.rates || null;
+        if (rates && typeof rates === 'object') {
+          liveRates = rates;
+          renderFxBadges();
+        }
+      }
+    } catch (_) {}
+  }
+
+  window.openWorldClockFxDeck = openWorldClockFxDeck;
+  window.closeWorldClockFxDeck = closeWorldClockFxDeck;
+})();
+
+// 3. 大圖 Modal 一鍵擷取即時畫面下載 PNG (支援 <video> / <img> / Android 原生備援)
+window.captureActiveModalSnapshot = function captureActiveModalSnapshot() {
+  const body = document.getElementById('modalBody');
+  const titleText = (document.getElementById('modalTitle')?.textContent || 'camera-live').replace(/[^\u4e00-\u9fa5A-Za-z0-9_-]+/g, '_').slice(0, 32);
+  if (!body) return;
+  const media = body.querySelector('video, img');
+  if (!media) {
+    if (typeof window.showToast === 'function') {
+      window.showToast('此鏡頭為第三方內嵌播放器（如 YouTube），請使用裝置螢幕截圖功能', 'info');
+    }
+    return;
+  }
+  const snapFilename = `${titleText}_${Date.now()}.png`;
+  if (media.tagName === 'IMG' && media.src && window.AndroidBridge && typeof window.AndroidBridge.saveImageFromUrl === 'function') {
+    try {
+      const queued = window.AndroidBridge.saveImageFromUrl(media.src, `${titleText}_${Date.now()}.jpg`);
+      if (queued) {
+        if (typeof window.showToast === 'function') window.showToast('正在透過原生相簿擷取並儲存監視器畫面...', 'success');
+        return;
+      }
+    } catch (_) {}
+  }
+  try {
+    const w = media.videoWidth || media.naturalWidth || media.clientWidth || 1280;
+    const h = media.videoHeight || media.naturalHeight || media.clientHeight || 720;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(media, 0, 0, w, h);
+    const dataUrl = canvas.toDataURL('image/png');
+    if (window.AndroidBridge && typeof window.AndroidBridge.saveImageDataUrl === 'function') {
+      try {
+        if (window.AndroidBridge.saveImageDataUrl(dataUrl, snapFilename)) {
+          if (typeof window.showToast === 'function') window.showToast('已擷取監視器畫面並存入裝置相簿！', 'success');
+          return;
+        }
+      } catch (_) {}
+    }
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = snapFilename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    if (typeof window.showToast === 'function') window.showToast('已擷取即時監視器畫面並下載 PNG！', 'success');
+  } catch (_) {
+    if (typeof window.showToast === 'function') {
+      window.showToast('此跨網域影像受瀏覽器 CORS 保護，請右鍵另存圖片或使用系統截圖', 'warning');
+    }
+  }
+};
 
 // 網頁載入完成後啟動應用程式
 window.addEventListener('DOMContentLoaded', () => {

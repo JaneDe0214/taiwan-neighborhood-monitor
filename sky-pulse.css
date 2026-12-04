@@ -934,6 +934,121 @@ html[data-theme="light"] .sp-map-box .leaflet-control-attribution a {
   color: #fde68a;
 }
 
+.sp-btn.is-loading,
+.sp-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.sp-btn-radar-lock {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.24), rgba(16, 185, 129, 0.20));
+  border-color: rgba(34, 211, 238, 0.58);
+  color: #67e8f9;
+  font-weight: 800;
+}
+
+.sp-btn-radar-lock:hover {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.36), rgba(16, 185, 129, 0.30));
+  border-color: rgba(34, 211, 238, 0.85);
+  color: #ecfeff;
+}
+
+.sp-dispersal-meter {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(6, 10, 19, 0.48);
+  border: 1px solid var(--sp-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sp-dispersal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.73rem;
+}
+
+.sp-dispersal-label {
+  color: var(--text-secondary);
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.sp-dispersal-tag {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.67rem;
+  font-weight: 800;
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+}
+
+.sp-dispersal-meter.is-dispersing .sp-dispersal-tag { background: rgba(244, 63, 94, 0.22); color: #fda4af; }
+.sp-dispersal-meter.is-ongoing .sp-dispersal-tag    { background: rgba(245, 158, 11, 0.22); color: #fde68a; }
+.sp-dispersal-meter.is-ingress .sp-dispersal-tag    { background: rgba(250, 204, 21, 0.20); color: #fef08a; }
+
+.sp-dispersal-bar {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.20);
+  overflow: hidden;
+}
+
+.sp-dispersal-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #22d3ee);
+  transition: width 0.35s ease;
+}
+
+.sp-dispersal-meter.is-dispersing .sp-dispersal-fill { background: linear-gradient(90deg, #f59e0b, #f43f5e); }
+.sp-dispersal-meter.is-ongoing .sp-dispersal-fill    { background: linear-gradient(90deg, #fbbf24, #f97316); }
+.sp-dispersal-meter.is-ingress .sp-dispersal-fill    { background: linear-gradient(90deg, #34d399, #facc15); }
+
+.sp-bypass-decision-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(14, 165, 233, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+}
+
+.sp-bypass-decision-card.is-urgent {
+  background: rgba(245, 158, 11, 0.09);
+  border-color: rgba(251, 191, 36, 0.38);
+}
+
+.sp-bypass-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sp-bypass-k {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.sp-bypass-col.is-bottleneck .sp-bypass-k { color: #fda4af; }
+.sp-bypass-col.is-alt .sp-bypass-k        { color: #6ee7b7; }
+
+.sp-bypass-v {
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--text-main);
+  font-weight: 600;
+}
+
 .sp-card-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1315,6 +1430,35 @@ html[data-theme="light"] .sp-drill-btn:hover { background: #e0f2fe; border-color
 html[data-theme="light"] .sp-modal-bottom-bar {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.96) 30%, #ffffff 100%);
 }
+html[data-theme="light"] .sp-btn-radar-lock {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  color: #0369a1;
+}
+html[data-theme="light"] .sp-btn-radar-lock:hover {
+  background: #bae6fd;
+  color: #0c4a6e;
+}
+html[data-theme="light"] .sp-dispersal-meter {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+html[data-theme="light"] .sp-dispersal-label { color: #1e293b; }
+html[data-theme="light"] .sp-dispersal-tag { background: #e0f2fe; color: #0369a1; }
+html[data-theme="light"] .sp-dispersal-meter.is-dispersing .sp-dispersal-tag { background: #ffe4e6; color: #be123c; }
+html[data-theme="light"] .sp-dispersal-meter.is-ongoing .sp-dispersal-tag    { background: #fef3c7; color: #b45309; }
+html[data-theme="light"] .sp-dispersal-meter.is-ingress .sp-dispersal-tag    { background: #fef9c3; color: #a16207; }
+html[data-theme="light"] .sp-bypass-decision-card {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+}
+html[data-theme="light"] .sp-bypass-decision-card.is-urgent {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+html[data-theme="light"] .sp-bypass-col.is-bottleneck .sp-bypass-k { color: #be123c; }
+html[data-theme="light"] .sp-bypass-col.is-alt .sp-bypass-k        { color: #047857; }
+html[data-theme="light"] .sp-bypass-v { color: #0f172a; }
 
 /* ============================================================================
  * 七、響應式最佳化（平板 <= 1120px 與 手機 <= 768px）
@@ -1374,5 +1518,8 @@ html[data-theme="light"] .sp-modal-bottom-bar {
 @media (max-width: 480px) {
   .sp-metrics-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sp-bypass-decision-card {
+    grid-template-columns: 1fr;
   }
 }

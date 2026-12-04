@@ -554,4 +554,35 @@ class AppUnitTest {
         assertEquals("application/javascript", skyJs.mimeType)
         assertEquals("text/css", skyCss.mimeType)
     }
+
+    @Test
+    fun resolveInitialIsLight_respectsSavedThemePreferenceAndTvDarkLock() {
+        assertEquals("light", WebAssetRouting.normalizeThemeMode("LIGHT"))
+        assertEquals("dark", WebAssetRouting.normalizeThemeMode(" dark "))
+        assertEquals("system", WebAssetRouting.normalizeThemeMode("invalid"))
+        assertEquals("system", WebAssetRouting.normalizeThemeMode(null))
+
+        // 手機端：明確儲存偏好優先於系統深淺色
+        assertTrue(WebAssetRouting.resolveInitialIsLight("light", isSystemLight = false, isTvDevice = false))
+        assertFalse(WebAssetRouting.resolveInitialIsLight("dark", isSystemLight = true, isTvDevice = false))
+        assertTrue(WebAssetRouting.resolveInitialIsLight("system", isSystemLight = true, isTvDevice = false))
+        assertFalse(WebAssetRouting.resolveInitialIsLight("system", isSystemLight = false, isTvDevice = false))
+
+        // Google TV / Android TV 客廳端固定維持護眼深色交控主題
+        assertFalse(WebAssetRouting.resolveInitialIsLight("light", isSystemLight = true, isTvDevice = true))
+        assertFalse(WebAssetRouting.resolveInitialIsLight("system", isSystemLight = true, isTvDevice = true))
+    }
+
+    @Test
+    fun validatePostJsonRequest_enforcesHttpsAllowlistAndPayloadCap() {
+        assertNull(WebAssetRouting.validatePostJsonRequest("https://api.open-meteo.com/v1/forecast", "{\"ping\":1}"))
+        assertNull(WebAssetRouting.validatePostJsonRequest("https://translate.googleapis.com/v1/batch", "{}"))
+
+        assertEquals("https_required", WebAssetRouting.validatePostJsonRequest("http://api.open-meteo.com/v1/forecast", "{}"))
+        assertEquals("host_not_allowed", WebAssetRouting.validatePostJsonRequest("https://evil.example.com/exfil", "{}"))
+        assertEquals("invalid_url", WebAssetRouting.validatePostJsonRequest("", "{}"))
+
+        val oversized = "a".repeat(128 * 1024 + 16)
+        assertEquals("body_too_large", WebAssetRouting.validatePostJsonRequest("https://api.open-meteo.com/v1/forecast", oversized))
+    }
 }

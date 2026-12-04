@@ -146,9 +146,9 @@
     return safe;
   }
 
-  function showToastMsg(msg, type) {
+  function showToastMsg(msg, type, durationMs) {
     if (typeof global.showToast === 'function') {
-      try { global.showToast(msg, type || 'info'); return; } catch (_) {}
+      try { global.showToast(msg, type || 'info', durationMs || 3200); return; } catch (_) {}
     }
     console.info('[ForeignPulse]', msg);
   }
@@ -3534,6 +3534,8 @@
       this._themeObserver = null;
       this._lastModalTriggers = new Map();
       this._boundKeydown = this._onGlobalKeydown.bind(this);
+      this._keydownBound = false;
+      this._batchTranslating = false;
       this._boundContainerClick = this._onContainerClick.bind(this);
       this._boundModalClick = this._onModalClick.bind(this);
       this._searchDebounce = null;
@@ -3586,6 +3588,10 @@
         }
         this.loadFeed(false);
       } else {
+        if (!this._keydownBound) {
+          document.addEventListener('keydown', this._boundKeydown);
+          this._keydownBound = true;
+        }
         if (requestedSub && requestedSub !== this.activeSubView) {
           this.switchSubView(requestedSub, { skipScroll: true, skipUrlSync: true });
         }
@@ -3609,6 +3615,10 @@
     unmount() {
       this.active = false;
       this._stopAutoRefresh();
+      if (this._keydownBound) {
+        document.removeEventListener('keydown', this._boundKeydown);
+        this._keydownBound = false;
+      }
       if (this._searchDebounce) { clearTimeout(this._searchDebounce); this._searchDebounce = null; }
       if (this._shopSearchDebounce) { clearTimeout(this._shopSearchDebounce); this._shopSearchDebounce = null; }
       if (this._hotelSearchDebounce) { clearTimeout(this._hotelSearchDebounce); this._hotelSearchDebounce = null; }
@@ -3815,11 +3825,23 @@
 
           <section aria-label="全社群即時打卡動態牆" id="fpFeedSection">
             <div class="fp-feed-section-head">
-              <div class="fp-feed-title">
-                <span>📸 純旅遊即時台灣旅人動態牆（預設最新排序）</span>
-                <span class="fp-feed-count-badge" id="fpFeedCountBadge">0 則</span>
+              <div class="fp-feed-title-group">
+                <div class="fp-feed-title">
+                  <span>📸 純旅遊即時台灣旅人動態牆（預設最新排序）</span>
+                  <span class="fp-feed-count-badge" id="fpFeedCountBadge">0 則</span>
+                </div>
+                <div class="fp-panel-sub" id="fpFeedHintText">已自動濾除政治／選舉／機器人雜訊；點擊「🌍 追蹤世界動向」可透視外國旅人全球航跡</div>
               </div>
-              <div class="fp-panel-sub" id="fpFeedHintText">已自動濾除政治／選舉／機器人雜訊；點擊「🌍 追蹤世界動向」可透視外國旅人全球航跡</div>
+              <div class="fp-feed-head-actions">
+                <button type="button" id="fpBtnBatchTranslate" class="fp-btn fp-btn-sm fp-btn-batch-translate fp-focusable" tabindex="0"
+                  data-fp-action="batch-translate-visible" title="將目前畫面上尚未翻譯的外語貼文一次批次翻成繁體中文（台灣）">
+                  ⚡ 一鍵批次翻譯可視外語
+                </button>
+                <button type="button" id="fpBtnExportBookmarks" class="fp-btn fp-btn-sm fp-btn-export-md fp-focusable" tabindex="0"
+                  data-fp-action="export-bookmarks-md" title="將已收藏貼文（或目前篩選前 8 則）彙整為 Markdown 旅遊行程清單">
+                  📋 匯出口袋行程 (MD)
+                </button>
+              </div>
             </div>
             <div class="fp-active-filter-bar" id="fpActiveFilterBar" hidden></div>
             <div class="fp-feed-grid" id="fpFeedGrid">
@@ -3984,7 +4006,10 @@
     /* ---------------- 事件綁定與 TV D-Pad 鍵盤支援 ---------------- */
     _bindEvents(root) {
       root.addEventListener('click', this._boundContainerClick);
-      document.addEventListener('keydown', this._boundKeydown);
+      if (!this._keydownBound) {
+        document.addEventListener('keydown', this._boundKeydown);
+        this._keydownBound = true;
+      }
 
       const searchInput = document.getElementById('fpSearchInput');
       if (searchInput) {
@@ -4633,7 +4658,11 @@
               btn.textContent = added ? '⭐ 已收藏' : (inDetail ? '☆ 收藏貼文' : '☆ 收藏');
             });
             this._renderFilterBars();
-            if (this.filters.onlyBookmarked && !added) this._renderFeed();
+            if (this.filters.onlyBookmarked && !added) {
+              this._renderFeed();
+            } else {
+              this._syncFeedHeadActionButtons(this._getFilteredPosts().slice(0, this.visibleLimit));
+            }
             showToastMsg(added ? '已加入我的情報收藏' : '已取消收藏', 'info');
           }
           break;
@@ -4650,6 +4679,16 @@
           const postId = el.getAttribute('data-post-id');
           const post = this.postsById.get(postId);
           if (post) this._copyPostSummary(post);
+          break;
+        }
+        case 'batch-translate-visible': {
+          triggerHapticFeedback();
+          this._batchTranslateVisiblePosts(el);
+          break;
+        }
+        case 'export-bookmarks-md': {
+          triggerHapticFeedback();
+          this._exportPocketItineraryMarkdown();
           break;
         }
         case 'clear-single-filter': {
@@ -5512,10 +5551,10 @@
       if (this.activeScenario === sid) {
         // 再點一次相同情境則恢復全部
         this.activeScenario = '';
-        this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', onlyPhotos: false, onlyTrackable: false, onlyBookmarked: false, sort: 'latest', query: '' };
+        this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', neighborhoodId: '', onlyPhotos: false, onlyWithSpots: false, onlyTrackable: false, onlyBookmarked: false, sort: 'latest', query: '' };
       } else {
         this.activeScenario = sid;
-        this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', onlyPhotos: false, onlyTrackable: false, onlyBookmarked: false, sort: 'latest', query: '' };
+        this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', neighborhoodId: '', onlyPhotos: false, onlyWithSpots: false, onlyTrackable: false, onlyBookmarked: false, sort: 'latest', query: '' };
         if (sid === 'hot-photos') {
           this.filters.onlyPhotos = true;
           this.filters.sort = 'hot';
@@ -5583,7 +5622,7 @@
     _smartJumpFromSearchTerm(rawTerm, zhTerm, catHint) {
       const combined = `${rawTerm || ''} ${zhTerm || ''}`.trim();
       const matchedSpots = detectSpotsInText(combined);
-      this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', onlyPhotos: false, onlyTrackable: false, onlyBookmarked: false, sort: 'latest', query: '' };
+      this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', neighborhoodId: '', onlyPhotos: false, onlyWithSpots: false, onlyTrackable: false, onlyBookmarked: false, sort: 'latest', query: '' };
       this.activeScenario = '';
       let displayQuery = '';
 
@@ -5790,6 +5829,221 @@
       }
     }
 
+    _getActiveBookmarkCount() {
+      if (!this.bookmarks || this.bookmarks.size === 0) return 0;
+      if (!this.postsById || this.postsById.size === 0) return this.bookmarks.size;
+      let count = 0;
+      for (const id of this.bookmarks) {
+        if (this.postsById.has(id)) count += 1;
+      }
+      return count;
+    }
+
+    _syncFeedHeadActionButtons(visibleSlice) {
+      const batchBtn = document.getElementById('fpBtnBatchTranslate');
+      if (batchBtn && !this._batchTranslating) {
+        const untranslated = (Array.isArray(visibleSlice) ? visibleSlice : []).filter((p) => p && !p.textZh && p.text && p.text.trim().length > 0);
+        const targetCount = Math.min(15, untranslated.length);
+        batchBtn.disabled = targetCount === 0;
+        batchBtn.textContent = targetCount > 0
+          ? `⚡ 一鍵批次翻譯可視外語 (${targetCount})`
+          : '✅ 可視貼文皆已翻妥';
+      }
+      const exportBtn = document.getElementById('fpBtnExportBookmarks');
+      if (exportBtn) {
+        const activeBm = this._getActiveBookmarkCount();
+        exportBtn.textContent = activeBm > 0
+          ? `📋 匯出口袋行程 (${activeBm} 則 MD)`
+          : '📋 匯出口袋行程 (MD)';
+      }
+    }
+
+    async _batchTranslateVisiblePosts(btnEl) {
+      if (this._batchTranslating) return;
+      const filtered = this._getFilteredPosts();
+      const visible = filtered.slice(0, this.visibleLimit);
+      const targets = visible.filter((p) => p && !p.textZh && p.text && p.text.trim().length > 0).slice(0, 15);
+      if (targets.length === 0) {
+        showToastMsg('目前可視範圍內的貼文都已完成繁體中文翻譯！', 'info');
+        this._syncFeedHeadActionButtons(visible);
+        return;
+      }
+
+      this._batchTranslating = true;
+      const targetBtn = btnEl || document.getElementById('fpBtnBatchTranslate');
+      if (targetBtn) {
+        targetBtn.disabled = true;
+        targetBtn.textContent = `⏳ 批次翻譯中 0/${targets.length}...`;
+      }
+
+      let done = 0;
+      let okCount = 0;
+      let cursor = 0;
+      const concurrency = 3;
+
+      const worker = async () => {
+        while (cursor < targets.length) {
+          const idx = cursor++;
+          const post = targets[idx];
+          try {
+            const zh = await translateText(post.text, post.lang);
+            if (zh) {
+              post.textZh = zh;
+              okCount += 1;
+            }
+          } catch (_) {}
+          done += 1;
+          if (targetBtn) {
+            targetBtn.textContent = `⏳ 批次翻譯中 ${done}/${targets.length}...`;
+          }
+        }
+      };
+
+      try {
+        await Promise.all(Array.from({ length: Math.min(concurrency, targets.length) }, () => worker()));
+      } finally {
+        this._batchTranslating = false;
+      }
+
+      if (okCount > 0 && this.displayMode === 'orig') {
+        this.displayMode = 'bilingual';
+        try { localStorage.setItem(STORAGE_KEYS.displayMode, 'bilingual'); } catch (_) {}
+        document.querySelectorAll('.fp-seg-btn[data-fp-action="set-display"]').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-mode') === 'bilingual');
+        });
+      }
+
+      this._renderFeed();
+      if (this.activeSubView === 'north' || this.activeSubView === 'food' || this.activeSubView === 'stay') {
+        this._renderActiveSubView();
+      }
+      if (okCount > 0) {
+        showToastMsg(`已完成 ${okCount}/${targets.length} 則外語貼文的繁體中文（台灣）批次翻譯！`, 'success');
+      } else {
+        showToastMsg('翻譯服務目前忙碌，請稍後再試或於「進階串接」設定 DeepL 金鑰', 'warning');
+      }
+    }
+
+    async _exportPocketItineraryMarkdown() {
+      const bookmarkedPosts = [];
+      for (const id of this.bookmarks) {
+        const p = this.postsById.get(id);
+        if (p) bookmarkedPosts.push(p);
+      }
+      const usingBookmarks = bookmarkedPosts.length > 0;
+      const sourcePosts = usingBookmarks
+        ? bookmarkedPosts
+        : this._getFilteredPosts().slice(0, 8);
+
+      if (sourcePosts.length === 0) {
+        showToastMsg('目前尚無可匯出的旅遊貼文，請先載入動態或放寬篩選條件', 'warning');
+        return;
+      }
+
+      const nowStr = new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false });
+      const spotMap = new Map();
+      sourcePosts.forEach((p) => {
+        (p.spots || []).forEach((s) => {
+          if (s && s.name && !spotMap.has(s.name)) {
+            spotMap.set(s.name, s);
+          }
+        });
+      });
+
+      const lines = [
+        `# 🇹🇼 雙埔生活 × 台灣國際旅人口袋行程清單`,
+        '',
+        `- **匯出模式**：${usingBookmarks ? `我的收藏情報（共 ${sourcePosts.length} 則）` : `目前篩選精選前 ${sourcePosts.length} 則`}`,
+        `- **匯出時間**：${nowStr}（台灣時間）`,
+        ''
+      ];
+
+      if (spotMap.size > 0) {
+        lines.push('## 📍 熱門打卡景點快查（含 Google 地圖）', '');
+        for (const [name, sp] of spotMap.entries()) {
+          const regionLabel = (REGION_META[sp.region] && REGION_META[sp.region].label) ? `（${REGION_META[sp.region].label}）` : '';
+          const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name + ' 台灣')}`;
+          lines.push(`- **${name}**${regionLabel} — [開啟 Google 地圖](${mapUrl})`);
+        }
+        lines.push('');
+      }
+
+      lines.push('## 📝 精選外國旅人實地情報', '');
+      sourcePosts.forEach((p, idx) => {
+        const spotTag = (p.spots && p.spots.length > 0)
+          ? p.spots.map((s) => s.name).join('、')
+          : '台灣自由行';
+        const body = (p.textZh || p.text || '').replace(/\s+/g, ' ').trim().slice(0, 260);
+        const safeUrl = sanitizeHttpUrl(p.url);
+        lines.push(`### ${idx + 1}. ${p.flag || '🌏'} ${p.title || spotTag}`);
+        lines.push(`- **來源**：${p.author?.name || '旅人'}（${p.platformLabel || p.platform || '社群'}）`);
+        lines.push(`- **關聯景點**：${spotTag}`);
+        if (body) lines.push(`- **摘要**：${body}`);
+        if (safeUrl) lines.push(`- **原貼文**：${safeUrl}`);
+        lines.push('');
+      });
+
+      const mdContent = lines.join('\n');
+      let copied = false;
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          copied = await Promise.race([
+            navigator.clipboard.writeText(mdContent).then(() => true).catch(() => false),
+            new Promise((resolve) => setTimeout(() => resolve(false), 600))
+          ]);
+        }
+      } catch (_) {}
+
+      if (!copied) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = mdContent;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.left = '-9999px';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          copied = Boolean(document.execCommand('copy'));
+          document.body.removeChild(ta);
+        } catch (_) {}
+      }
+
+      const expBtn = document.getElementById('fpBtnExportBookmarks');
+      const flashBtn = (label) => {
+        if (!expBtn) return;
+        const prev = expBtn.textContent;
+        expBtn.textContent = label;
+        setTimeout(() => {
+          if (expBtn.textContent === label) expBtn.textContent = prev;
+        }, 2200);
+      };
+
+      if (copied) {
+        flashBtn('✅ 已複製 Markdown！');
+        showToastMsg(`已複製 ${sourcePosts.length} 則口袋行程 Markdown（含 ${spotMap.size} 個地圖連結），可直接貼入 Notion／LINE！`, 'success', 4500);
+        return;
+      }
+
+      // 剪貼簿不可用時自動下載 .md 檔案
+      try {
+        const blob = new Blob([mdContent], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const dateTag = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `taiwan-pocket-itinerary-${dateTag}.md`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        flashBtn('📥 已下載 .md！');
+        showToastMsg(`已下載口袋行程清單（${sourcePosts.length} 則 Markdown 檔案）！`, 'success', 4500);
+      } catch (_) {
+        showToastMsg('無法複製或下載行程清單，請確認瀏覽器權限', 'warning');
+      }
+    }
+
     _toggleMapInteraction(which) {
       const isMain = which === 'main';
       const map = isMain ? this.mainMap : this.northMap;
@@ -5818,6 +6072,7 @@
     /* ---------------- 渲染多維度篩選膠囊列 ---------------- */
     _renderFilterBars() {
       const activeCnt = this._countActiveFilters();
+      const activeBmCnt = this._getActiveBookmarkCount();
       const mobBar = document.getElementById('fpMobileFilterBar');
       if (mobBar) {
         mobBar.innerHTML = `
@@ -5830,7 +6085,7 @@
             data-fp-action="set-sort" data-val="${this.filters.sort === 'hot' ? 'latest' : 'hot'}">
             ${this.filters.sort === 'hot' ? '🔥 熱度' : '🕒 最新'}
           </button>
-          ${this.bookmarks.size > 0 ? `<button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyBookmarked ? 'active' : ''}" tabindex="0" data-fp-action="toggle-only-bookmarked">⭐ ${this.bookmarks.size}</button>` : ''}
+          ${activeBmCnt > 0 ? `<button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyBookmarked ? 'active' : ''}" tabindex="0" data-fp-action="toggle-only-bookmarked">⭐ ${activeBmCnt}</button>` : ''}
           ${activeCnt > 0 ? `<button type="button" class="fp-pill fp-focusable" tabindex="0" data-fp-action="reset-filters">✕ 清除</button>` : ''}
         `;
       }
@@ -5910,7 +6165,7 @@
           <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyPhotos ? 'active' : ''}" tabindex="0" data-fp-action="toggle-photos">📷 僅看有實拍照片</button>
           <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyWithSpots ? 'active' : ''}" tabindex="0" data-fp-action="toggle-with-spots">📍 僅看有景點標記</button>
           <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyTrackable ? 'active' : ''}" tabindex="0" data-fp-action="toggle-trackable">🌍 僅看可追蹤世界動向</button>
-          <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyBookmarked ? 'active' : ''}" tabindex="0" data-fp-action="toggle-only-bookmarked">⭐ 我的收藏 (${this.bookmarks.size})</button>
+          <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyBookmarked ? 'active' : ''}" tabindex="0" data-fp-action="toggle-only-bookmarked">⭐ 我的收藏 (${activeBmCnt})</button>
           <button type="button" class="fp-pill fp-focusable ${this.filters.sort === 'latest' ? 'active' : ''}" tabindex="0" data-fp-action="set-sort" data-val="latest">🕒 依最新排序</button>
           <button type="button" class="fp-pill fp-focusable ${this.filters.sort === 'hot' ? 'active' : ''}" tabindex="0" data-fp-action="set-sort" data-val="hot">🔥 依熱度排序</button>
           ${spotChip}
@@ -6323,6 +6578,7 @@
       this._renderActiveFilterBar(filtered.length);
 
       if (filtered.length === 0) {
+        this._syncFeedHeadActionButtons([]);
         if (loadMoreWrap) loadMoreWrap.hidden = true;
         const activeCnt = this._countActiveFilters();
         grid.innerHTML = `
@@ -6340,6 +6596,7 @@
       }
 
       const slice = filtered.slice(0, this.visibleLimit);
+      this._syncFeedHeadActionButtons(slice);
       grid.innerHTML = slice.map((p) => this._renderPostCardHtml(p)).join('');
 
       if (loadMoreWrap) {
@@ -6378,7 +6635,7 @@
                   data-fp-action="open-photo" data-post-id="${safePostId}" data-photo-idx="${idx}" aria-label="放大檢視實拍照片 ${idx + 1}">
                   <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(im.alt || p.author.name + ' 台灣實拍')}" referrerpolicy="no-referrer" loading="lazy"
                     data-proxy-url="${escapeHtml(proxyFallback)}"
-                    onerror="if(this.dataset.proxyUrl && !this.dataset.retried){this.dataset.retried='1';this.src=this.dataset.proxyUrl;}else{this.onerror=null;var btn=this.closest('.fp-photo-thumb-btn');if(btn){var g=btn.parentElement;btn.remove();if(g && g.children.length===0)g.remove();}}" />
+                    onerror="if(this.dataset.proxyUrl && !this.dataset.retried){this.dataset.retried='1';this.src=this.dataset.proxyUrl;}else{this.onerror=null;var btn=this.closest('.fp-photo-thumb-btn');if(btn){var g=btn.parentElement;btn.remove();if(g){if(g.children.length===0){g.remove();}else{g.className='fp-photo-grid count-'+Math.min(4,g.children.length);}}}}" />
                 </button>
               `;
             }).join('')}

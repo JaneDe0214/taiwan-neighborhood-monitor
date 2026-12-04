@@ -1489,13 +1489,40 @@ function computeCruiseLiveStatus(c, nowMs) {
   return { status: 'upcoming', statusLabel: `📅 ${c.arrivalDate.slice(5)} 靠港`, priority: 40 };
 }
 
+function computeCruisePeakDay(arrivals) {
+  const byDate = new Map();
+  for (const c of (Array.isArray(arrivals) ? arrivals : [])) {
+    const key = String(c?.arrivalDate || '').trim();
+    if (!key) continue;
+    const prev = byDate.get(key) || { date: key, passengers: 0, shipCount: 0 };
+    prev.passengers += Number(c.estPassengers) || 0;
+    prev.shipCount += 1;
+    byDate.set(key, prev);
+  }
+  let best = { peakDayDate: '', peakDayPassengers: 0, peakDayShipCount: 0 };
+  for (const entry of byDate.values()) {
+    if (entry.passengers > best.peakDayPassengers) {
+      best = {
+        peakDayDate: entry.date,
+        peakDayPassengers: entry.passengers,
+        peakDayShipCount: entry.shipCount
+      };
+    }
+  }
+  return best;
+}
+
 function buildPortsSummary(arrivals) {
   return Object.values(TAIWAN_CRUISE_PORTS).map((p) => {
     const list = arrivals.filter((c) => c.portId === p.id);
+    const peak = computeCruisePeakDay(list);
     return {
       ...p,
       upcomingCount: list.length,
       estPassengersSum: list.reduce((s, x) => s + (x.estPassengers || 0), 0),
+      peakDayDate: peak.peakDayDate,
+      peakDayPassengers: peak.peakDayPassengers,
+      peakDayShipCount: peak.peakDayShipCount,
       nextShip: list[0] ? {
         id: list[0].id,
         shipName: list[0].shipName,
@@ -1567,6 +1594,7 @@ async function fetchTaiwanCruiseRadar(nowMs = Date.now()) {
     .filter((c) => c.status !== 'departed')
     .sort((a, b) => (a.arrivalMs || 0) - (b.arrivalMs || 0));
 
+  const peak = computeCruisePeakDay(enriched);
   return {
     ok: enriched.length > 0 || news.length > 0,
     sourcesTried,
@@ -1574,6 +1602,9 @@ async function fetchTaiwanCruiseRadar(nowMs = Date.now()) {
     upcomingCount: enriched.length,
     dockedNowCount: enriched.filter((c) => c.status === 'docked').length,
     totalEstPassengers: enriched.reduce((sum, c) => sum + (c.estPassengers || 0), 0),
+    peakDayDate: peak.peakDayDate,
+    peakDayPassengers: peak.peakDayPassengers,
+    peakDayShipCount: peak.peakDayShipCount,
     ports: buildPortsSummary(enriched),
     arrivals: enriched,
     news: news.slice(0, 8)
@@ -2184,11 +2215,15 @@ function rehydrateSnapshotTimings(snap, nowMs = Date.now()) {
     .filter((c) => c.status !== 'departed')
     .sort((a, b) => (b.priority || 0) - (a.priority || 0) || (a.arrivalMs || 0) - (b.arrivalMs || 0));
 
+  const peak = computeCruisePeakDay(arrivals);
   const cruise = {
     ...(snap.cruise || {}),
     upcomingCount: arrivals.length,
     dockedNowCount: arrivals.filter((c) => c.status === 'docked').length,
     totalEstPassengers: arrivals.reduce((s, c) => s + (c.estPassengers || 0), 0),
+    peakDayDate: peak.peakDayDate,
+    peakDayPassengers: peak.peakDayPassengers,
+    peakDayShipCount: peak.peakDayShipCount,
     arrivals,
     ports: buildPortsSummary(arrivals)
   };
@@ -2278,6 +2313,7 @@ async function buildSkyPulseSnapshot(options = {}) {
       .filter((c) => c.status !== 'departed')
       .sort((a, b) => (b.priority || 0) - (a.priority || 0) || (a.arrivalMs || 0) - (b.arrivalMs || 0));
     if (carried.length > 0) {
+      const carriedPeak = computeCruisePeakDay(carried);
       cruise = {
         ...cruise,
         ok: true,
@@ -2285,6 +2321,9 @@ async function buildSkyPulseSnapshot(options = {}) {
         upcomingCount: carried.length,
         dockedNowCount: carried.filter((c) => c.status === 'docked').length,
         totalEstPassengers: carried.reduce((s, c) => s + (c.estPassengers || 0), 0),
+        peakDayDate: carriedPeak.peakDayDate,
+        peakDayPassengers: carriedPeak.peakDayPassengers,
+        peakDayShipCount: carriedPeak.peakDayShipCount,
         arrivals: carried,
         ports: buildPortsSummary(carried)
       };

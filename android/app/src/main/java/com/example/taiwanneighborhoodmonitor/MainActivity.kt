@@ -162,8 +162,14 @@ class MainActivity : ComponentActivity() {
         val initialSystemLight = !isTvDevice &&
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_NO
         isSystemLight = initialSystemLight
-        currentAppliedLightTheme = initialSystemLight
-        val initialBgColor = if (initialSystemLight) "#f1f5f9".toColorInt() else "#05080f".toColorInt()
+        val savedThemeMode = try {
+            getSharedPreferences("dpu_native_prefs", Context.MODE_PRIVATE).getString("theme_mode", "system")
+        } catch (_: Exception) {
+            "system"
+        }
+        val initialResolvedLight = WebAssetRouting.resolveInitialIsLight(savedThemeMode, initialSystemLight, isTvDevice)
+        currentAppliedLightTheme = initialResolvedLight
+        val initialBgColor = if (initialResolvedLight) "#f1f5f9".toColorInt() else "#05080f".toColorInt()
 
         // 手機版與電視版觀看即時影像時預設全程啟用螢幕常亮，防止觀看途中變暗或休眠關閉
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -189,7 +195,7 @@ class MainActivity : ComponentActivity() {
             )
         }
         rootLayoutRef = rootLayout
-        applyNativeSystemBarTheme(initialSystemLight)
+        applyNativeSystemBarTheme(initialResolvedLight)
 
         // 手機與平板動態套用狀態列、挖孔鏡頭區、底部手勢列與虛擬鍵盤安全邊距，徹底杜絕遮擋（子母畫面 PiP 模式下自動歸零邊距以填滿 16:9 視窗）
         if (!isTvDevice) {
@@ -283,6 +289,15 @@ class MainActivity : ComponentActivity() {
                                 window.closeSystemTelemetryHud();
                             } else {
                                 telModal.classList.remove('active');
+                            }
+                            return true;
+                        }
+                        const wcDeck = document.getElementById('worldClockDeckOverlay');
+                        if (wcDeck && wcDeck.classList.contains('active')) {
+                            if (typeof window.closeWorldClockFxDeck === 'function') {
+                                window.closeWorldClockFxDeck();
+                            } else {
+                                wcDeck.classList.remove('active');
                             }
                             return true;
                         }
@@ -1691,6 +1706,25 @@ class AndroidNativeBridge(
     }
 
     /**
+     * 持久化使用者外觀主題模式（system / light / dark）並即時同步系統列配色，確保冷啟動零閃爍
+     */
+    @JavascriptInterface
+    fun syncThemeMode(mode: String, isLight: Boolean) {
+        if (!isTrustedOrigin()) return
+        val normalizedMode = WebAssetRouting.normalizeThemeMode(mode)
+        try {
+            activity.getSharedPreferences("dpu_native_prefs", Context.MODE_PRIVATE)
+                .edit()
+                .putString("theme_mode", normalizedMode)
+                .apply()
+        } catch (_: Exception) {}
+        activity.runOnUiThread {
+            if (!isActivityAlive()) return@runOnUiThread
+            (activity as? MainActivity)?.applyNativeSystemBarTheme(isLight)
+        }
+    }
+
+    /**
      * 設定或查詢觀看時螢幕常亮防休眠狀態（預設開啟，確保手機與電視觀看即時影像時不會自動黑畫面關閉）
      */
     @JavascriptInterface
@@ -2779,6 +2813,81 @@ class AndroidNativeBridge(
         if (!isTrustedOrigin()) return
         refreshAllWithFlag(force = true)
     }
+
+    /**
+     * 安全原生 JSON POST 橋接：僅允許信任來源呼叫且限定 HTTPS + 白名單網域，防 SSRF 與大載荷 OOM
+     */
+    @JavascriptInterface
+    fun postJson(urlString: String, jsonBody: String, timeoutMs: Int): String {
+        if (!isTrustedOrigin()) {
+            return JSONObject().put("ok", false).put("status", 403).put("error", "untrusted_origin").toString()
+        }
+        val validationError = WebAssetRouting.validatePostJsonRequest(urlString, jsonBody)
+        if (validationError != null) {
+            return JSONObject().put("ok", false).put("status", 400).put("error", validationError).toString()
+        }
+        val safeTimeout = timeoutMs.coerceIn(1_000, 10_000).toLong()
+        return try {
+            val client = okHttpClient.newBuilder()
+                .connectTimeout(safeTimeout, TimeUnit.MILLISECONDS)
+                .readTimeout(safeTimeout, TimeUnit.MILLISECONDS)
+                .writeTimeout(safeTimeout, TimeUnit.MILLISECONDS)
+                .build()
+            val reqBody = jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder()
+                .url(urlString.trim())
+                .post(reqBody)
+                .header("Accept", "application/json, text/plain, */*")
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val maxRespBytes = 2 * 1024 * 1024
+                val respBody = resp.body
+                if (respBody.contentLength() > maxRespBytes.toLong()) {
+                    return@use JSONObject()
+                        .put("ok", false)
+                        .put("status", 413)
+                        .put("error", "response_too_large")
+                        .toString()
+                }
+                val rawBuf = ByteArrayOutputStream()
+                val chunk = ByteArray(8192)
+                var totalRead = 0
+                var overflowed = false
+                respBody.byteStream().use { stream ->
+                    while (true) {
+                        val n = stream.read(chunk)
+                        if (n <= 0) break
+                        totalRead += n
+                        if (totalRead > maxRespBytes) {
+                            overflowed = true
+                            break
+                        }
+                        rawBuf.write(chunk, 0, n)
+                    }
+                }
+                if (overflowed) {
+                    return@use JSONObject()
+                        .put("ok", false)
+                        .put("status", 413)
+                        .put("error", "response_too_large")
+                        .toString()
+                }
+                val bodyText = rawBuf.toByteArray().toString(Charsets.UTF_8)
+                JSONObject()
+                    .put("ok", resp.isSuccessful)
+                    .put("status", resp.code)
+                    .put("body", bodyText)
+                    .toString()
+            }
+        } catch (e: Exception) {
+            JSONObject()
+                .put("ok", false)
+                .put("status", 0)
+                .put("error", (e.message ?: "network_error").take(120))
+                .toString()
+        }
+    }
 }
 
 /**
@@ -3229,6 +3338,37 @@ internal object WebAssetRouting {
         } catch (_: Exception) {
             null
         }
+    }
+
+    fun normalizeThemeMode(rawMode: String?): String {
+        return when (rawMode?.trim()?.lowercase(Locale.US)) {
+            "light" -> "light"
+            "dark" -> "dark"
+            else -> "system"
+        }
+    }
+
+    fun resolveInitialIsLight(savedMode: String?, isSystemLight: Boolean, isTvDevice: Boolean): Boolean {
+        return when (normalizeThemeMode(savedMode)) {
+            "light" -> !isTvDevice
+            "dark" -> false
+            else -> !isTvDevice && isSystemLight
+        }
+    }
+
+    fun validatePostJsonRequest(urlString: String?, jsonBody: String?): String? {
+        val trimmed = urlString?.trim().orEmpty()
+        if (trimmed.isEmpty() || trimmed.length > 1024) return "invalid_url"
+        val bodyBytes = (jsonBody ?: "").toByteArray(Charsets.UTF_8)
+        if (bodyBytes.size > 128 * 1024) return "body_too_large"
+        val parsed = try {
+            URL(trimmed)
+        } catch (_: Exception) {
+            return "invalid_url"
+        }
+        if (!parsed.protocol.equals("https", ignoreCase = true)) return "https_required"
+        if (!isNativeInterceptHost(parsed.host)) return "host_not_allowed"
+        return null
     }
 
     fun isSafePublicImageHost(rawHost: String?): Boolean {

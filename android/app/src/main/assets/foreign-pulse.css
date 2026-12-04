@@ -976,8 +976,55 @@ html:not([data-theme="light"]) .fp-leaflet-map .leaflet-tile-pane {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 10px 14px;
   margin-bottom: 12px;
+}
+
+.fp-feed-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.fp-feed-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.fp-btn-batch-translate {
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.2), rgba(56, 189, 248, 0.14));
+  border-color: rgba(34, 211, 238, 0.48);
+  color: #67e8f9;
+  font-weight: 700;
+}
+
+.fp-btn-batch-translate:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.32), rgba(56, 189, 248, 0.24));
+  border-color: rgba(34, 211, 238, 0.78);
+  color: #cffafe;
+}
+
+.fp-btn-batch-translate:disabled {
+  opacity: 0.62;
+  cursor: default;
+}
+
+.fp-btn-export-md {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.42);
+  color: #6ee7b7;
+  font-weight: 700;
+}
+
+.fp-btn-export-md:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: rgba(52, 211, 153, 0.75);
+  color: #d1fae5;
 }
 
 .fp-feed-title {
@@ -6569,4 +6616,33 @@ html[data-theme="light"] .fp-ota-btn:hover {
   background: #e0f2fe;
   border-color: #0284c7;
   color: #0c4a6e;
+}
+html[data-theme="light"] .fp-btn-batch-translate {
+  background: #e0f2fe;
+  border-color: #38bdf8;
+  color: #0369a1;
+}
+html[data-theme="light"] .fp-btn-batch-translate:hover:not(:disabled) {
+  background: #bae6fd;
+  border-color: #0284c7;
+  color: #0c4a6e;
+}
+html[data-theme="light"] .fp-btn-export-md {
+  background: #ecfdf5;
+  border-color: #34d399;
+  color: #047857;
+}
+html[data-theme="light"] .fp-btn-export-md:hover:not(:disabled) {
+  background: #d1fae5;
+  border-color: #059669;
+  color: #065f46;
+}
+@media (max-width: 640px) {
+  .fp-feed-head-actions {
+    width: 100%;
+  }
+  .fp-feed-head-actions .fp-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
 }
