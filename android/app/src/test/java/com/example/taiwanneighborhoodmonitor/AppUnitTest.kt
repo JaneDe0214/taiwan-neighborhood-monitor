@@ -525,4 +525,33 @@ class AppUnitTest {
         assertTrue(WebAssetRouting.isNativeInterceptHost("suggestqueries.google.com"))
         assertFalse(WebAssetRouting.isNativeInterceptHost("www.youtube.com"))
     }
+
+    @Test
+    fun nativeStreamAndCacheRouting_distinguishesMjpegMapTilesStaticCdnAndLiveApis() {
+        assertTrue(WebAssetRouting.isInfiniteLiveStreamUrl("https://cctv.example.tw/axis-cgi/mjpg/video.cgi"))
+        assertTrue(WebAssetRouting.isInfiniteLiveStreamUrl("https://cam.example.tw/nphMotionJpeg?Resolution=640x480"))
+        assertFalse(WebAssetRouting.isInfiniteLiveStreamUrl("https://api.open-meteo.com/v1/forecast"))
+
+        assertEquals(
+            "public, max-age=600",
+            WebAssetRouting.resolveNativeCacheControl("https://tile.openstreetmap.org/12/3425/1751.png", "image/png")
+        )
+        assertEquals(
+            "public, max-age=86400",
+            WebAssetRouting.resolveNativeCacheControl("https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", "application/javascript")
+        )
+        assertEquals(
+            "no-store",
+            WebAssetRouting.resolveNativeCacheControl("https://cctv.example.tw/live", "multipart/x-mixed-replace")
+        )
+        assertEquals(
+            "no-store",
+            WebAssetRouting.resolveNativeCacheControl("https://api.open-meteo.com/v1/forecast", "application/json")
+        )
+
+        val skyJs = WebAssetRouting.assetContentSpec("sky-pulse.js")
+        val skyCss = WebAssetRouting.assetContentSpec("sky-pulse.css")
+        assertEquals("application/javascript", skyJs.mimeType)
+        assertEquals("text/css", skyCss.mimeType)
+    }
 }

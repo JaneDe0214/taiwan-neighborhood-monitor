@@ -12885,6 +12885,248 @@ html[data-theme="light"] .wp-journey-pill.is-teleport {
   }
 }
 
+/* ═══ 第二輪體驗升級：篩選列釘選「全部」與漸層提示、卡片標題空間最佳化、門到門比速卡與系統脈動中樞 ═══ */
+.camera-filter-bar .filter-pills-row {
+  position: relative;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 18px;
+  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 22px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 22px), transparent 100%);
+}
+.camera-filter-bar .filter-pills-row .filter-tag-pill[data-filter-tag="all"] {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: rgba(15, 23, 42, 0.94);
+  box-shadow: 6px 0 10px -4px rgba(2, 6, 23, 0.85);
+}
+.camera-filter-bar .filter-pills-row .filter-tag-pill[data-filter-tag="all"].active {
+  background: rgba(14, 116, 144, 0.92);
+  color: #f0f9ff;
+}
+html[data-theme="light"] .camera-filter-bar .filter-pills-row .filter-tag-pill[data-filter-tag="all"] {
+  background: rgba(248, 250, 252, 0.96);
+  box-shadow: 6px 0 10px -4px rgba(148, 163, 184, 0.55);
+}
+html[data-theme="light"] .camera-filter-bar .filter-pills-row .filter-tag-pill[data-filter-tag="all"].active {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+/* 視訊卡片標題空間最佳化：微調工具按鈕間距，保留更寬裕路名/景點顯示寬度 */
+.camera-header {
+  gap: 6px;
+}
+.camera-title-group,
+.camera-title-wrap {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.camera-actions,
+.camera-header-actions {
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+/* 雙埔門到門智慧比速結論條 (高鐵 vs 機捷 vs 國道駕車) */
+.commute-speed-compare-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: linear-gradient(95deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.12));
+  border: 1px solid rgba(52, 211, 153, 0.34);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+.commute-speed-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+  color: #6ee7b7;
+}
+.commute-speed-chips {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.commute-speed-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  color: #e2e8f0;
+  font-size: 0.73rem;
+  font-weight: 600;
+}
+.commute-speed-chip.is-winner {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.6);
+  color: #a7f3d0;
+  font-weight: 800;
+}
+html[data-theme="light"] .commute-speed-compare-bar {
+  background: linear-gradient(95deg, rgba(16, 185, 129, 0.1), rgba(14, 165, 233, 0.1));
+  border-color: rgba(16, 185, 129, 0.38);
+}
+html[data-theme="light"] .commute-speed-verdict {
+  color: #047857;
+}
+html[data-theme="light"] .commute-speed-chip {
+  background: rgba(255, 255, 255, 0.9);
+  border-color: rgba(148, 163, 184, 0.42);
+  color: #1e293b;
+}
+html[data-theme="light"] .commute-speed-chip.is-winner {
+  background: #d1fae5;
+  border-color: #10b981;
+  color: #065f46;
+}
+
+/* 全站環境安全 × 系統效能與資料新鮮度中樞 Modal */
+.telemetry-hud-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9800;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(8px);
+}
+.telemetry-hud-overlay.active {
+  display: flex;
+}
+.telemetry-hud-card {
+  width: min(560px, 100%);
+  max-height: 86vh;
+  overflow-y: auto;
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(15, 23, 42, 0.98), rgba(17, 24, 39, 0.96));
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  color: #f1f5f9;
+  padding: 18px 20px;
+}
+.telemetry-hud-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  margin-bottom: 14px;
+}
+.telemetry-hud-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+  font-weight: 800;
+}
+.telemetry-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.telemetry-kpi {
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 12px;
+  padding: 10px 8px;
+  text-align: center;
+}
+.telemetry-kpi-val {
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: #38bdf8;
+}
+.telemetry-kpi-lbl {
+  font-size: 0.7rem;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+.telemetry-snap-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 14px;
+}
+.telemetry-snap-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(30, 41, 59, 0.5);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  font-size: 0.76rem;
+}
+.telemetry-hud-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.telemetry-hud-btn {
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: rgba(14, 165, 233, 0.16);
+  color: #e0f2fe;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 38px;
+}
+.telemetry-hud-btn:hover {
+  background: rgba(14, 165, 233, 0.28);
+}
+html[data-theme="light"] .telemetry-hud-card {
+  background: #ffffff;
+  border-color: rgba(14, 165, 233, 0.35);
+  color: #0f172a;
+}
+html[data-theme="light"] .telemetry-kpi,
+html[data-theme="light"] .telemetry-snap-item {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #1e293b;
+}
+html[data-theme="light"] .telemetry-kpi-val {
+  color: #0284c7;
+}
+html[data-theme="light"] .telemetry-kpi-lbl {
+  color: #475569;
+}
+html[data-theme="light"] .telemetry-hud-btn {
+  background: #e0f2fe;
+  border-color: #38bdf8;
+  color: #0369a1;
+}
+@media (max-width: 540px) {
+  .telemetry-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .telemetry-snap-list {
+    grid-template-columns: 1fr;
+  }
+}
+
 </style>
 </head>
 <body>
@@ -17090,14 +17332,18 @@ class WeatherEnvironmentMonitor {
     return { level, text, levelName: text, speed: Math.round(s) };
   }
 
-  // 日照白晝與夜間巡守狀態判定
+  // 日照白晝與夜間巡守狀態判定（採用目標當地時區轉換，避免誤以瀏覽器本機時區解讀跨國日出日落）
   getDaylightStatus(sunriseStr, sunsetStr) {
     try {
-      const now = new Date();
-      const sr = new Date(sunriseStr);
-      const ss = new Date(sunsetStr);
-      if (!isNaN(sr.getTime()) && !isNaN(ss.getTime())) {
-        if (now >= sr && now < ss) {
+      const nowMs = Date.now();
+      let srMs = sunriseStr ? this.parseTaipeiTimestampMs(sunriseStr) : NaN;
+      let ssMs = sunsetStr ? this.parseTaipeiTimestampMs(sunsetStr) : NaN;
+      if (Number.isFinite(srMs) && Number.isFinite(ssMs) && srMs !== ssMs) {
+        if (ssMs < srMs) {
+          if (nowMs >= srMs) ssMs += 86400000;
+          else srMs -= 86400000;
+        }
+        if (nowMs >= srMs && nowMs < ssMs) {
           return { isDay: true, text: '日間日光充沛', icon: 'fa-sun', color: '#f59e0b' };
         } else {
           return { isDay: false, text: '夜間照明時段', icon: 'fa-moon', color: '#818cf8' };
@@ -17107,9 +17353,9 @@ class WeatherEnvironmentMonitor {
     return { isDay: true, text: '日間', icon: 'fa-sun', color: '#f59e0b' };
   }
 
-  // AQI 空氣品質等級判定 (全面繁體中文化，保留合法 0 與 null 區分)
+  // AQI 空氣品質等級判定 (完整 US EPA 6 階分級，保留合法 0 與 null 區分)
   getAqiLevel(aqi) {
-    if (aqi == null || !Number.isFinite(Number(aqi))) {
+    if (aqi == null || aqi === '' || !Number.isFinite(Number(aqi))) {
       return { level: '暫無測報', color: '#94a3b8', class: 'neutral', advice: '目前暫無空氣品質監測資料' };
     }
     const val = Number(aqi);
@@ -17119,8 +17365,12 @@ class WeatherEnvironmentMonitor {
       return { level: '普通等級', color: '#f59e0b', class: 'warning', advice: '空氣普通，過敏族群可微調開窗' };
     } else if (val <= 150) {
       return { level: '對敏感族群不良', color: '#f97316', class: 'warning', advice: '敏感體質者應減少外出，建議啟動室內清淨機' };
-    } else {
+    } else if (val <= 200) {
       return { level: '對所有族群不良', color: '#ef4444', class: 'danger', advice: '空氣不佳，建議緊閉門窗並全天開啟清淨機' };
+    } else if (val <= 300) {
+      return { level: '非常不健康', color: '#a855f7', class: 'danger', advice: '空品紫爆警戒，請避免戶外劇烈活動並配戴口罩' };
+    } else {
+      return { level: '危害等級', color: '#991b1b', class: 'danger', advice: '極端空汙危害，請留於室內並全速運轉空氣清淨機' };
     }
   }
 
@@ -17236,7 +17486,7 @@ class WeatherEnvironmentMonitor {
       }
     } else {
       const refLat = Number(this.activeSingleParams?.lat ?? window.monitorApp?.currentCenterData?.lat ?? 25);
-      const isPolarLat = Number.isFinite(refLat) && Math.abs(refLat) >= 64;
+      const isPolarLat = Number.isFinite(refLat) && Math.abs(refLat) >= 66.0;
       if (!isPolarLat) {
         isDaylight = !(isDayHint === 0 || isDayHint === false);
         progress = isDaylight ? 0.5 : 0;
@@ -17295,11 +17545,11 @@ class WeatherEnvironmentMonitor {
     `;
   }
 
-  // AQI 環形向量儀表 SVG (支援合法 0 與缺值 '--' 正確呈現)
+  // AQI 環形向量儀表 SVG (支援合法 0 與缺值 '--' 正確呈現，300 刻度精準區分紫爆與危害)
   renderAqiRadialGaugeSvg(aqiVal, color, size = 58) {
-    const hasVal = aqiVal != null && Number.isFinite(Number(aqiVal));
+    const hasVal = aqiVal != null && aqiVal !== '' && Number.isFinite(Number(aqiVal));
     const num = hasVal ? Math.max(0, Number(aqiVal)) : 0;
-    const ratio = hasVal ? Math.max(0.04, Math.min(1, num / 200)) : 0.04;
+    const ratio = hasVal ? Math.max(0.04, Math.min(1, num / 300)) : 0.04;
     const r = 24;
     const c = +(2 * Math.PI * r).toFixed(2);
     const offset = +(c * (1 - ratio)).toFixed(2);
@@ -19387,31 +19637,36 @@ class WeatherEnvironmentMonitor {
       let updatedQpCount = 0;
       let latestTimeStr = '';
 
+      // 精準比對站點（先嚴格比對官方站號再退回名稱包含，並過濾暫停營運站點）
+      const findBestYouBikeMatch = (pool, st) => {
+        const isActive = (item) => item &&
+          !(item.status != null && Number(item.status) !== 1) &&
+          !(item.ServiceStatus != null && Number(item.ServiceStatus) !== 1) &&
+          item.act !== 0 && item.act !== '0';
+        return pool.find(item => isActive(item) && (item.StationID === st.sno || item.sno === st.sno)) ||
+          pool.find(item => isActive(item) && ((item.StationUID && item.StationUID.includes(st.sno)) || (item.uid && item.uid.includes(st.sno)))) ||
+          pool.find(item => isActive(item) && ((item.sna && item.sna.includes(st.name)) || (item.name && item.name.includes(st.name)))) ||
+          null;
+      };
+      const parseStrictInt = (v) => (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v))) ? Math.max(0, Math.round(Number(v))) : NaN;
+
       // 解析與更新新北市 (新埔/板橋) 站點
       if (Array.isArray(ntpcData) && ntpcData.length > 0) {
         this.youbikeStations.forEach(st => {
           if (st.city === 'bp') {
-            const match = ntpcData.find(item => 
-              item.StationID === st.sno || 
-              item.sno === st.sno || 
-              (item.StationUID && item.StationUID.includes(st.sno)) ||
-              (item.uid && item.uid.includes(st.sno)) ||
-              (item.sna && item.sna.includes(st.name)) ||
-              (item.name && item.name.includes(st.name))
-            );
+            const match = findBestYouBikeMatch(ntpcData, st);
             if (match) {
-              const bikes = match.bikes != null ? match.bikes : (match.AvailableRentBikes != null ? match.AvailableRentBikes : parseInt(match.sbi_quantity != null ? match.sbi_quantity : match.sbi, 10));
-              const spaces = match.empty != null ? match.empty : (match.AvailableReturnBikes != null ? match.AvailableReturnBikes : parseInt(match.bemp, 10));
-              const ebikes = match.eBikes != null ? match.eBikes : ((match.AvailableRentBikesDetail && match.AvailableRentBikesDetail.ElectricBikes != null)
-                ? match.AvailableRentBikesDetail.ElectricBikes
-                : parseInt(match.eyb_quantity || (match.sbi_detail && match.sbi_detail.eyb) || '0', 10));
-              const total = (bikes != null && spaces != null && !isNaN(bikes) && !isNaN(spaces)) ? (bikes + spaces) : parseInt(match.tot_quantity || match.tot, 10);
+              const bikes = parseStrictInt(match.bikes ?? match.AvailableRentBikes ?? match.sbi_quantity ?? match.sbi);
+              const spaces = parseStrictInt(match.empty ?? match.AvailableReturnBikes ?? match.bemp);
+              const ebikes = parseStrictInt(match.eBikes ?? match.AvailableRentBikesDetail?.ElectricBikes ?? match.eyb_quantity ?? match.sbi_detail?.eyb ?? 0);
+              const rawTot = parseStrictInt(match.tot_quantity ?? match.tot);
+              const total = (!isNaN(bikes) && !isNaN(spaces) && (bikes + spaces) > 0) ? (bikes + spaces) : rawTot;
 
               if (isSourceRealtime) {
                 if (!isNaN(bikes)) st.bikes = bikes;
                 if (!isNaN(spaces)) st.spaces = spaces;
                 if (!isNaN(ebikes)) st.ebikes = ebikes;
-                if (!isNaN(total)) st.total = total;
+                if (!isNaN(total) && total > 0) st.total = total;
               } else {
                 st.bikes = null;
                 st.spaces = null;
@@ -19431,27 +19686,19 @@ class WeatherEnvironmentMonitor {
       if (Array.isArray(tycgList) && tycgList.length > 0) {
         this.youbikeStations.forEach(st => {
           if (st.city === 'qp') {
-            const match = tycgList.find(item => 
-              item.StationID === st.sno || 
-              item.sno === st.sno || 
-              (item.StationUID && item.StationUID.includes(st.sno)) ||
-              (item.uid && item.uid.includes(st.sno)) ||
-              (item.sna && item.sna.includes(st.name)) ||
-              (item.name && item.name.includes(st.name))
-            );
+            const match = findBestYouBikeMatch(tycgList, st);
             if (match) {
-              const bikes = match.bikes != null ? match.bikes : (match.AvailableRentBikes != null ? match.AvailableRentBikes : parseInt(match.sbi != null ? match.sbi : match.sbi_quantity, 10));
-              const spaces = match.empty != null ? match.empty : (match.AvailableReturnBikes != null ? match.AvailableReturnBikes : parseInt(match.bemp, 10));
-              const ebikes = match.eBikes != null ? match.eBikes : ((match.AvailableRentBikesDetail && match.AvailableRentBikesDetail.ElectricBikes != null)
-                ? match.AvailableRentBikesDetail.ElectricBikes
-                : parseInt((match.sbi_detail && match.sbi_detail.eyb) || match.eyb_quantity || '0', 10));
-              const total = (bikes != null && spaces != null && !isNaN(bikes) && !isNaN(spaces)) ? (bikes + spaces) : parseInt(match.tot || match.tot_quantity, 10);
+              const bikes = parseStrictInt(match.bikes ?? match.AvailableRentBikes ?? match.sbi ?? match.sbi_quantity);
+              const spaces = parseStrictInt(match.empty ?? match.AvailableReturnBikes ?? match.bemp);
+              const ebikes = parseStrictInt(match.eBikes ?? match.AvailableRentBikesDetail?.ElectricBikes ?? match.sbi_detail?.eyb ?? match.eyb_quantity ?? 0);
+              const rawTot = parseStrictInt(match.tot ?? match.tot_quantity);
+              const total = (!isNaN(bikes) && !isNaN(spaces) && (bikes + spaces) > 0) ? (bikes + spaces) : rawTot;
 
               if (isSourceRealtime) {
                 if (!isNaN(bikes)) st.bikes = bikes;
                 if (!isNaN(spaces)) st.spaces = spaces;
                 if (!isNaN(ebikes)) st.ebikes = ebikes;
-                if (!isNaN(total)) st.total = total;
+                if (!isNaN(total) && total > 0) st.total = total;
               } else {
                 st.bikes = null;
                 st.spaces = null;
@@ -19581,17 +19828,24 @@ class WeatherEnvironmentMonitor {
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     };
 
+    const NON_YOUBIKE_CITIES = new Set([
+      'TaitungCounty', 'HualienCounty', 'YilanCounty', 'KeelungCity',
+      'NantouCounty', 'PenghuCounty', 'KinmenCounty', 'LienchiangCounty'
+    ]);
     const fetchSingleCityPool = async (tdxCity) => {
+      if (NON_YOUBIKE_CITIES.has(tdxCity)) return [];
       const ts = Date.now();
       const urls = isLocalNodeServer
-        ? [`/api/youbike/city?city=${encodeURIComponent(tdxCity)}&_t=${ts}`, `https://www.opendata.vip/tdx/youbikeApi/${encodeURIComponent(tdxCity)}?_t=${ts}`]
+        ? [`/api/youbike/city?city=${encodeURIComponent(tdxCity)}&_t=${ts}`]
         : [`https://www.opendata.vip/tdx/youbikeApi/${encodeURIComponent(tdxCity)}?_t=${ts}`];
       for (const u of urls) {
         try {
           const r = await fetch(u, { cache: 'no-store', signal: window.createTimeoutSignal ? window.createTimeoutSignal(3800) : undefined });
           if (r.ok) {
+            if (r.headers && r.headers.get('x-youbike-coverage') === 'unsupported') return [];
             const arr = await r.json();
             if (Array.isArray(arr) && arr.length > 0) return arr.map(it => ({ ...it, _tdxCity: tdxCity }));
+            return [];
           }
         } catch (_) {}
       }
@@ -23490,7 +23744,7 @@ class EarthquakeEmergencyMonitor {
     }
   }
 
-  // 綁定頂部安全膠囊點擊互動
+  // 綁定頂部安全膠囊點擊互動（有地震特報直接開啟避難警報；平時開啟「環境安全 × 系統效能與資料新鮮度中樞」）
   bindBannerInteraction() {
     if (typeof document === 'undefined') return;
     const banner = document.getElementById('disasterAlertBanner');
@@ -23499,25 +23753,14 @@ class EarthquakeEmergencyMonitor {
       banner.addEventListener('click', () => {
         if (this.latestEarthquake) {
           this.showOverlay(this.latestEarthquake);
-        } else {
-          if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
-            const toastMap = {
-              world: '全球主要觀測區安全 ‧ 30 分鐘內無顯著強震通報',
-              japan: '日本列島全域安全 ‧ 30 分鐘內無顯著強震通報',
-              jp_campus: '日本各地大學校園與觀測所安全 ‧ 30 分鐘內無顯著強震通報',
-              korea: '韓國全境安全 ‧ 30 分鐘內無顯著有感地震通報',
-              apac: '亞太重點觀測區安全 ‧ 30 分鐘內無顯著強震通報',
-              europe: '歐洲重點觀測區安全 ‧ 30 分鐘內無顯著強震通報',
-              americas: '美洲重點觀測區安全 ‧ 30 分鐘內無顯著強震通報',
-              polar: '極地火山與極圈板塊安全 ‧ 30 分鐘內無顯著強震通報',
-              rainforest: '中南美雨林與非洲保護區安全 ‧ 30 分鐘內無顯著強震通報',
-              ocean: '全球珊瑚礁與海島觀測海域安全 ‧ 30 分鐘內無顯著強震通報',
-              scenic: '全球絕美風景山岳與峽灣火山區安全 ‧ 30 分鐘內無顯著強震通報',
-              daynight: '全球日夜極景觀測帶安全 ‧ 30 分鐘內無顯著強震通報'
-            };
-            const msg = toastMap[this.regionMode] || '雙埔生活全域安全 ‧ 30分鐘內無顯著有感地震';
-            window.showToast(msg, 'info');
-          }
+        } else if (typeof window !== 'undefined' && typeof window.openSystemTelemetryHud === 'function') {
+          window.openSystemTelemetryHud();
+        }
+      });
+      banner.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          banner.click();
         }
       });
     }
@@ -26491,8 +26734,21 @@ class TwinCityTransitMonitor {
       }
 
       const arrTrainDate = this.addMinutes(depDate, t.duration);
-      const finalDestArr = isToQingpu ? this.addMinutes(arrTrainDate, 15) : this.addMinutes(arrTrainDate, 5);
-      const totalDurationMins = Math.round((finalDestArr.getTime() - leaveDate.getTime()) / 60000);
+      // 精準門到門抵達估算：
+      // 往青埔：抵高鐵桃園站後步行 15 分；往新埔：依實際銜接板南線發車時間 + 搭乘 2.5 分 + 出站步行 5.5 分（若無對應班次則以站內轉乘 5 分 + 8 分計）
+      let finalDestArr;
+      if (isToQingpu) {
+        finalDestArr = this.addMinutes(arrTrainDate, 15);
+      } else if (metroTrainStr) {
+        const metroDepMs = this.getTrainDepartureMs(metroTrainStr, arrTrainDate, false);
+        const safeMetroDepMs = (Number.isFinite(metroDepMs) && metroDepMs >= arrTrainDate.getTime())
+          ? metroDepMs
+          : (arrTrainDate.getTime() + 5 * 60000);
+        finalDestArr = new Date(safeMetroDepMs + 8 * 60000);
+      } else {
+        finalDestArr = this.addMinutes(arrTrainDate, 13);
+      }
+      const totalDurationMins = Math.max(15, Math.round((finalDestArr.getTime() - leaveDate.getTime()) / 60000));
 
       thsrCandidates.push({
         typeKey: 'thsr',
@@ -26531,8 +26787,9 @@ class TwinCityTransitMonitor {
       if (leaveDate.getTime() < now.getTime()) continue;
 
       const arrTrainDate = this.addMinutes(depDate, p.duration);
-      const finalDestArr = isToQingpu ? this.addMinutes(arrTrainDate, 15) : this.addMinutes(arrTrainDate, 10);
-      const totalDurationMins = Math.round((finalDestArr.getTime() - leaveDate.getTime()) / 60000);
+      // 往青埔：抵 A18 後步行 15 分；往新埔：抵 A3 新北產業園區轉乘 5 分 + 環狀線 4 分 + 新埔民生步行 10 分 = 19 分
+      const finalDestArr = isToQingpu ? this.addMinutes(arrTrainDate, 15) : this.addMinutes(arrTrainDate, 19);
+      const totalDurationMins = Math.max(20, Math.round((finalDestArr.getTime() - leaveDate.getTime()) / 60000));
 
       tymetroCandidates.push({
         typeKey: 'tymetro',
@@ -27479,6 +27736,44 @@ class TwinCityTransitMonitor {
         </div>
 
         ${(() => {
+          // 門到門智慧比速決策條（即時對比高鐵、機捷與國道駕車總耗時）
+          const thsrDur = firstThsrPlan && Number.isFinite(firstThsrPlan.durationNum) ? firstThsrPlan.durationNum : null;
+          const tymDur = firstTymetroPlan && Number.isFinite(firstTymetroPlan.durationNum) ? firstTymetroPlan.durationNum : null;
+          // 依國道即時路段車速推算雙埔駕車門到門時間（約 32 km 走廊：新埔 ⇄ 台64 ⇄ 國道一號五股/中壢 ⇄ 青埔）
+          let driveMins = 36;
+          let driveSpeedHint = '';
+          try {
+            const fwCorridors = window.freewaySpeedService?.lastData?.corridors || window.monitorApp?.lastFreewayCorridors || [];
+            const relevant = fwCorridors.filter(c => c && Number.isFinite(Number(c.speed)) && Number(c.speed) > 5 && /國道1|國道3|國1|國3|五股|林口|桃園|中壢|內壢|機場/.test(`${c.roadName || ''}${c.shortLabel || ''}${c.fullSectionName || ''}`));
+            if (relevant.length > 0) {
+              const avgSpd = relevant.reduce((s, c) => s + Number(c.speed), 0) / relevant.length;
+              // 高速公路段約 24km + 兩端市區與交流道銜接 14 分
+              driveMins = Math.max(26, Math.min(85, Math.round((24 / Math.max(18, avgSpd)) * 60 + 14)));
+              driveSpeedHint = `(${Math.round(avgSpd)}km/h)`;
+            }
+          } catch (_) {}
+          const candidates = [];
+          if (thsrDur !== null) candidates.push({ key: 'thsr', label: `🚄 高鐵 ${thsrDur}分`, mins: thsrDur, name: '高鐵方案' });
+          if (tymDur !== null) candidates.push({ key: 'tymetro', label: `🚇 機捷 ${tymDur}分`, mins: tymDur, name: '機捷方案' });
+          candidates.push({ key: 'drive', label: `🚗 國道駕車約 ${driveMins}分${driveSpeedHint}`, mins: driveMins, name: '國道駕車' });
+          candidates.sort((a, b) => a.mins - b.mins);
+          const winner = candidates[0];
+          const runnerUp = candidates[1];
+          const saveDiff = (winner && runnerUp) ? Math.max(0, runnerUp.mins - winner.mins) : 0;
+          const verdictText = winner
+            ? (saveDiff >= 2 ? `此刻最速推薦：${winner.name}（省約 ${saveDiff} 分鐘）` : `此刻推薦：${winner.name}（耗時相當）`)
+            : '雙埔即時比速計算中';
+          return `
+            <div class="commute-speed-compare-bar" aria-label="雙埔門到門智慧通勤比速">
+              <span class="commute-speed-verdict"><i class="fa-solid fa-gauge-high"></i> ${verdictText}</span>
+              <span class="commute-speed-chips">
+                ${candidates.map(c => `<span class="commute-speed-chip${winner && c.key === winner.key ? ' is-winner' : ''}">${c.label}</span>`).join('')}
+              </span>
+            </div>
+          `;
+        })()}
+
+        ${(() => {
           const now = new Date();
           const firstThsrDepMs = firstThsrPlan ? (firstThsrPlan.depTimeMs ?? firstThsrPlan.boardTimeMs) : null;
           const thsrPlanWaitSec = firstThsrDepMs
@@ -27555,7 +27850,7 @@ class TwinCityTransitMonitor {
               <!-- 方案二：機捷直通 (捷運替代 ‧ 月台看板等車風格 + 極簡導引) -->
               <div class="hub-plan-item plan-tymetro-alt" tabindex="0" role="button" onclick="window.transitMonitor && window.transitMonitor.openScheduleTab('tymetro')" title="查看今日全部機捷班次表">
                 <div class="plan-item-badge">
-                  <span class="badge-label"><i class="fa-solid fa-plane"></i> 🚇 機運</span>
+                  <span class="badge-label"><i class="fa-solid fa-plane"></i> 🚇 機捷</span>
                   <span class="badge-total-time"><i class="fa-regular fa-clock"></i> 全程約 <strong>${firstTymetroPlan ? firstTymetroPlan.totalDuration : '64分'}</strong></span>
                 </div>
 
@@ -28207,6 +28502,7 @@ class TwinCityTransitMonitor {
       } else if (document.visibilityState === 'visible') {
         if (!this.timerId) {
           this.timerId = setInterval(() => {
+            if (document.hidden || document.body.classList.contains('mode-tw-foreign') || document.body.classList.contains('mode-tw-radar')) return;
             this.render();
           }, 1000);
         }
@@ -28231,6 +28527,7 @@ class TwinCityTransitMonitor {
     this.fetchParkingData();
     this.render();
     this.timerId = setInterval(() => {
+      if (typeof document !== 'undefined' && (document.hidden || document.body.classList.contains('mode-tw-foreign') || document.body.classList.contains('mode-tw-radar'))) return;
       this.render();
     }, 1000);
 
@@ -49959,6 +50256,7 @@ window.CAMERAS_DATA = {
     if (/肯亞|Nairobi|Kenya/i.test(txt)) return 'Africa/Nairobi';
     if (/南非|開普敦|克留格爾|Kruger|South Africa/i.test(txt)) return 'Africa/Johannesburg';
     if (/剛果|Congo/i.test(txt)) return 'Africa/Kinshasa';
+    if (/冰島|雷克雅內斯|法格拉達爾|哈加費爾|Iceland|Reykjanes|Reykjavik/i.test(txt)) return 'Atlantic/Reykjavik';
     if (/格陵蘭|努克|伊盧利薩特|西西繆特|康克魯斯瓦格|Greenland|Nuuk|Ilulissat/i.test(txt)) return 'America/Nuuk';
     if (!isWestHemisphere) {
       if (/芬蘭|拉普蘭|羅瓦涅米|列維|索丹屈萊|基爾皮斯|皮海|Lapland|Levi|Rovaniemi/i.test(txt)) return 'Europe/Helsinki';
@@ -49974,7 +50272,6 @@ window.CAMERAS_DATA = {
       if (/里斯本|阿爾加維|Lisbon|Algarve/i.test(txt)) return 'Europe/Lisbon';
       if (/葡萄牙|馬德拉|Madeira/i.test(txt)) return 'Atlantic/Madeira';
       if (/大加那利|特內里費|泰德峰|Gran Canaria|Tenerife|Teide/i.test(txt)) return 'Atlantic/Canary';
-      if (/冰島|雷克雅內斯|法格拉達爾|哈加費爾|Iceland|Reykjanes/i.test(txt)) return 'Atlantic/Reykjavik';
       if (/法羅群島|Faroe/i.test(txt)) return 'Atlantic/Faroe';
       if (/瑞士|韋爾比耶|策馬特|少女峰|蘇黎世|聖莫里茨|雪朗峰|Verbier|Zermatt|Zurich|Schilthorn/i.test(txt)) return 'Europe/Zurich';
       if (/義大利|威尼斯|多洛米蒂|埃特納|西西里|羅馬|米蘭|Venice|Etna|Dolomites|Italy/i.test(txt)) return 'Europe/Rome';
@@ -49988,14 +50285,18 @@ window.CAMERAS_DATA = {
     }
     if (/夏威夷|檀香山|威基基|茂宜|歐胡|Hawaii|Waikiki|Maui/i.test(txt)) return 'Pacific/Honolulu';
     if (/阿拉斯加|卡特邁|費爾班克斯|Katmai|Fairbanks|Alaska/i.test(txt)) return 'America/Anchorage';
+    // 先判斷南半球智利聖地牙哥（避免「聖地牙哥」被美國加州 San Diego 攔截）
+    if (/智利|阿塔卡馬|安地斯|Chile|Santiago|Atacama/i.test(txt) || (/聖地牙哥/.test(txt) && Number.isFinite(lat) && lat < 0)) return 'America/Santiago';
     if (/加州|洛杉磯|威尼斯海灘|聖地牙哥|蒙特雷|大熊湖|舊金山|拉斯維加斯|奧勒岡|華盛頓州|雷尼爾山|溫哥華|太平洋水族館|Venice Beach|Las Vegas|San Diego|Monterey|Vancouver|Rainier|Leavenworth/i.test(txt)) return 'America/Los_Angeles';
     if (/科羅拉多|懷俄明|傑克森霍爾|大提頓|特柳賴德|狄龍湖|班夫|洛磯山|亞利桑那|塞多納|Rockies|Banff|Jackson Hole|Telluride|Sedona/i.test(txt)) return 'America/Denver';
     if (/坎昆|Cancun|Cancún/i.test(txt)) return 'America/Cancun';
     if (/卡波聖盧卡斯|Cabo San Lucas/i.test(txt)) return 'America/Mazatlan';
+    if (/哥斯大黎加|Costa Rica/i.test(txt)) return 'America/Costa_Rica';
+    if (/宏都拉斯|Honduras/i.test(txt)) return 'America/Tegucigalpa';
+    if (/墨西哥|瓦亞塔港|Mexico/i.test(txt)) return 'America/Mexico_City';
     if (/多倫多|渥太華|Toronto|Ottawa/i.test(txt)) return 'America/Toronto';
-    if (/智利|聖地牙哥|阿塔卡馬|Chile|Santiago|Atacama/i.test(txt)) return 'America/Santiago';
     if (/布宜諾斯艾利斯|阿根廷|Buenos Aires|Argentina/i.test(txt)) return 'America/Argentina/Buenos_Aires';
-    if (/德州|星際基地|星艦|芝加哥|紐奧良|明尼蘇達|邱吉爾|宏都拉斯|哥斯大黎加|墨西哥|瓦亞塔港|Starbase|Texas|Chicago|New Orleans|Churchill|Costa Rica|Honduras/i.test(txt)) return 'America/Chicago';
+    if (/德州|星際基地|星艦|芝加哥|紐奧良|明尼蘇達|邱吉爾|Starbase|Texas|Chicago|New Orleans|Churchill/i.test(txt)) return 'America/Chicago';
     if (/古拉索|庫拉索|阿魯巴|波奈|聖馬丁|維京群島|巴貝多|Curacao|Aruba|Bonaire|Maarten|BVI|USVI/i.test(txt)) return 'America/Curacao';
     if (/巴拿馬|厄瓜多|秘魯|馬丘比丘|哥倫比亞|Panama|Ecuador|Peru/i.test(txt)) return 'America/Panama';
     if (/巴西|里約|聖保羅|桑托斯|亞馬遜|烏斯懷亞|巴塔哥尼亞|伊瓜蘇|Rio|Brazil|Santos|Ushuaia|Patagonia/i.test(txt)) return 'America/Sao_Paulo';
@@ -54443,7 +54744,7 @@ class ImmersiveLocalPulseService {
     };
   }
 
-  // 即時計算當地太陽仰角（黃金時刻 Golden Hour／藍調時刻 Blue Hour）與月相照明度
+  // 即時計算當地太陽視仰角（Spencer 1971 三階赤緯 ＋ Bennett 大氣折射修正）與月相照明度
   computeSolarAndLunarPulse(lat, lon) {
     const now = new Date();
     const rad = Math.PI / 180;
@@ -54451,25 +54752,33 @@ class ImmersiveLocalPulseService {
     const utcHours = now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600;
     const gamma = ((2 * Math.PI) / 365) * (dayOfYear - 1 + (utcHours - 12) / 24);
     const eqTime = 229.18 * (0.000075 + 0.001868 * Math.cos(gamma) - 0.032077 * Math.sin(gamma) - 0.014615 * Math.cos(2 * gamma) - 0.040849 * Math.sin(2 * gamma));
-    const decl = 0.006918 - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma) - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma);
-    const tst = (utcHours * 60 + eqTime + 4 * lon + 1440) % 1440;
-    const ha = (tst / 4 < 0 ? tst / 4 + 180 : tst / 4 - 180) * rad;
+    const decl = 0.006918
+      - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma)
+      - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma)
+      - 0.002697 * Math.cos(3 * gamma) + 0.00148 * Math.sin(3 * gamma);
+    const tst = ((utcHours * 60 + eqTime + 4 * lon) % 1440 + 1440) % 1440;
+    const ha = (tst / 4 - 180) * rad;
     const sinElev = Math.sin(lat * rad) * Math.sin(decl) + Math.cos(lat * rad) * Math.cos(decl) * Math.cos(ha);
-    const elevDeg = +(Math.asin(Math.max(-1, Math.min(1, sinElev))) / rad).toFixed(1);
+    const geomElevDeg = Math.asin(Math.max(-1, Math.min(1, sinElev))) / rad;
+    // Bennett 大氣折射修正（地平線附近約 +0.57°，加上太陽視半徑 0.266° 構成標準 -0.833° 日出日落界線）
+    const refractionDeg = geomElevDeg > -1.5
+      ? (1.02 / Math.tan((geomElevDeg + 10.3 / (geomElevDeg + 5.11)) * rad)) / 60
+      : 0;
+    const elevDeg = +(geomElevDeg + refractionDeg).toFixed(1);
     const localSolarHour = Math.floor(tst / 60);
 
     let lightTitle = '☀️ 日間明朗';
-    let lightSub = `太陽仰角 ${elevDeg}° ‧ 日間自然光`;
+    let lightSub = `太陽視仰角 ${elevDeg}° ‧ 日間自然光`;
     let lightColor = '#fbbf24';
-    if (elevDeg >= 0 && elevDeg <= 6.5) {
+    if (elevDeg >= -0.3 && elevDeg <= 6.0) {
       lightTitle = '🌇 黃金時刻 Golden Hour';
-      lightSub = `仰角 ${elevDeg}° ‧ 最佳柔和金光攝影時段`;
+      lightSub = `視仰角 ${elevDeg}° ‧ 最佳柔和金光攝影時段`;
       lightColor = '#f59e0b';
-    } else if (elevDeg >= -6.5 && elevDeg < 0) {
+    } else if (elevDeg >= -6.0 && elevDeg < -0.3) {
       lightTitle = '🌌 藍調時刻 Blue Hour';
-      lightSub = `仰角 ${elevDeg}° ‧ 夢幻湛藍天幕與城市華燈`;
+      lightSub = `視仰角 ${elevDeg}° ‧ 夢幻湛藍天幕與城市華燈`;
       lightColor = '#818cf8';
-    } else if (elevDeg < -6.5) {
+    } else if (elevDeg < -6.0) {
       lightTitle = '🌃 璀璨夜色';
       lightSub = `太陽仰角 ${elevDeg}° ‧ 夜間燈火與星空觀測`;
       lightColor = '#a855f7';
@@ -55467,7 +55776,7 @@ class MonitorApp {
     const startOfYear = Date.UTC(now.getUTCFullYear(), 0, 1);
     const dayOfYear = Math.floor((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - startOfYear) / 86400000) + 1;
     const utcHrs = now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600;
-    const gamma = (2 * Math.PI / 365.25) * (dayOfYear - 1 + (utcHrs - 12) / 24);
+    const gamma = (2 * Math.PI / 365) * (dayOfYear - 1 + (utcHrs - 12) / 24);
     const decRad = 0.006918
       - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma)
       - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma)
@@ -55479,19 +55788,24 @@ class MonitorApp {
     const solarTimeHrs = ((utcHrs + lon / 15 + eotHours) % 24 + 24) % 24;
     const haRad = (solarTimeHrs - 12) * 15 * Math.PI / 180;
     const sinAlt = Math.max(-1, Math.min(1, Math.sin(latRad) * Math.sin(decRad) + Math.cos(latRad) * Math.cos(decRad) * Math.cos(haRad)));
-    const altDeg = Math.asin(sinAlt) * 180 / Math.PI;
+    const geomAltDeg = Math.asin(sinAlt) * 180 / Math.PI;
+    // 加入 Bennett 大氣折射修正並對齊民用曙暮光（-6°）與標準日出日落門檻（-0.833°）
+    const refractionDeg = geomAltDeg > -1.5
+      ? (1.02 / Math.tan((geomAltDeg + 10.3 / (geomAltDeg + 5.11)) * Math.PI / 180)) / 60
+      : 0;
+    const altDeg = geomAltDeg + refractionDeg;
 
     let phase = 'night';
     let icon = '🌙';
     let label = '夜色';
-    if (altDeg > 2.5) {
+    if (altDeg > 6.0) {
       phase = 'day';
       icon = '☀️';
       label = '白晝';
-    } else if (altDeg >= -6) {
+    } else if (altDeg >= -6.0) {
       phase = 'twilight';
-      icon = '🌇';
-      label = '晨昏';
+      icon = altDeg >= -0.3 ? '🌅' : '🌇';
+      label = altDeg >= -0.3 ? '黃金晨昏' : '藍調暮光';
     }
 
     let localTime = '';
@@ -55960,6 +56274,8 @@ class MonitorApp {
     if (typeof document !== 'undefined') {
       document.body.classList.add('mode-tw-foreign');
       document.body.dataset.themeCenter = 'tw_foreign';
+      const brandEl = document.getElementById('brandTitle');
+      if (brandEl) brandEl.textContent = '國際旅人脈動';
       document.querySelectorAll('.domain-tab-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.domainTab === 'tw_foreign');
       });
@@ -55997,6 +56313,8 @@ class MonitorApp {
     if (typeof document !== 'undefined') {
       document.body.classList.add('mode-tw-radar');
       document.body.dataset.themeCenter = 'tw_radar';
+      const brandEl = document.getElementById('brandTitle');
+      if (brandEl) brandEl.textContent = '台灣海空雷達';
       document.querySelectorAll('.domain-tab-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.domainTab === 'tw_radar');
       });
@@ -57674,6 +57992,7 @@ class MonitorApp {
     const isIntl = this.isInternationalCenter();
     const isScreenAwake = window.wakeLockManager ? window.wakeLockManager.enabled : true;
     const quickOps = [
+      { title: '📊 開啟「環境安全 × 系統效能與資料新鮮度中樞」', sub: '即時檢測伺服器延遲 RTT、Brotli/Gzip 省下頻寬、快取命中與 7 大資料集快照新鮮度', badge: '系統健康', icon: 'fa-heart-pulse', run: () => window.openSystemTelemetryHud?.() },
       { title: this.isCinemaMode ? '🎬 退出「劇院沉浸視窗」模式 (Esc / Z)' : '🎬 開啟「劇院沉浸視窗」全螢幕無干擾模式 (快捷鍵 Z)', sub: '隱藏所有工具列與側欄，讓 4K 實況視窗與當地廣播／環境音場純粹滿版呈現', badge: '沉浸體驗', icon: 'fa-film', run: () => this.toggleCinemaMode() },
       { title: '🌅 情境漫遊：追尋地球此刻「日出／夕陽魔幻時刻」', sub: '自動計算全球太陽仰角，篩選此刻正值晨曦或黃昏餘暉的高畫質視窗', badge: '情境漫遊', icon: 'fa-sun', run: () => this.startMoodJourney('twilight') },
       { title: '🌃 情境漫遊：探索全球「璀璨城市夜景與星空」', sub: '一鍵切換至地球夜晚半球之百萬夜景、港灣燈火與極光實況', badge: '情境漫遊', icon: 'fa-moon', run: () => this.startMoodJourney('night') },
@@ -58434,7 +58753,22 @@ class MonitorApp {
           }
         }
       }
+      // Alt+1~Alt+7 快速直達 7 大核心領域（完全不干擾輸入框打字）
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !isInputFocused && !isCpActive && /^[1-7]$/.test(e.key)) {
+        const domainOrder = ['taiwan', 'tw_tour', 'tw_foreign', 'tw_radar', 'world', 'nature', 'favorites'];
+        const targetDom = domainOrder[Number(e.key) - 1];
+        if (targetDom) {
+          e.preventDefault();
+          this.switchDomain(targetDom);
+          return;
+        }
+      }
       if (e.key === 'Escape') {
+        const telOverlay = document.getElementById('systemTelemetryHudOverlay');
+        if (telOverlay && telOverlay.classList.contains('active')) {
+          window.closeSystemTelemetryHud?.();
+          return;
+        }
         const gmPop = document.getElementById('gridMorePopover');
         if (gmPop && gmPop.classList.contains('is-open')) {
           gmPop.classList.remove('is-open');
@@ -61171,6 +61505,126 @@ function showToast(message, type = 'info', durationMs = 2500) {
   }, durationMs);
 }
 window.showToast = showToast;
+
+// 環境安全 × 系統效能與資料新鮮度中樞 (System Telemetry & Safety HUD)
+(function initSystemTelemetryHudModule() {
+  const SNAP_LABELS = {
+    'thsr.json': '🚄 高鐵時刻表',
+    'tymetro.json': '🚇 機場捷運',
+    'metro-live.json': '🚈 台北捷運看板',
+    'youbike.json': '🚲 YouBike 2.0',
+    'parking.json': '🅿️ 停車/國道/公車',
+    'foreign-pulse.json': '🌍 國際旅人動態',
+    'sky-pulse.json': '✈️ 海空散場雷達'
+  };
+
+  function ensureOverlay() {
+    let el = document.getElementById('systemTelemetryHudOverlay');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'systemTelemetryHudOverlay';
+    el.className = 'telemetry-hud-overlay';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-hidden', 'true');
+    el.setAttribute('aria-label', '環境安全與系統效能監控中樞');
+    el.addEventListener('click', (e) => {
+      if (e.target === el) closeSystemTelemetryHud();
+    });
+    document.body.appendChild(el);
+    return el;
+  }
+
+  function closeSystemTelemetryHud() {
+    const el = document.getElementById('systemTelemetryHudOverlay');
+    if (!el) return;
+    el.classList.remove('active');
+    el.setAttribute('aria-hidden', 'true');
+  }
+
+  async function openSystemTelemetryHud() {
+    const overlay = ensureOverlay();
+    const esc = typeof window.escHtml === 'function' ? window.escHtml : (s => String(s ?? '').replace(/[&<>"']/g, ''));
+    const eqState = window.earthquakeMonitor?.latestEarthquake
+      ? `⚠️ 近期有感地震：${esc(window.earthquakeMonitor.latestEarthquake.place)} (M${esc(window.earthquakeMonitor.latestEarthquake.mag)})`
+      : '🛡️ 全域板塊與氣象署特報監測正常（30 分鐘內無顯著強震）';
+
+    overlay.innerHTML = `
+      <div class="telemetry-hud-card">
+        <div class="telemetry-hud-head">
+          <div class="telemetry-hud-title">
+            <i class="fa-solid fa-heart-pulse" style="color:#10b981;"></i>
+            <span>環境安全 × 系統效能與資料新鮮度中樞</span>
+          </div>
+          <button type="button" class="modal-close-btn" aria-label="關閉系統效能中樞" onclick="window.closeSystemTelemetryHud?.()">&times;</button>
+        </div>
+        <div style="padding:9px 12px;border-radius:10px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);font-size:0.8rem;margin-bottom:12px;">
+          ${eqState}
+        </div>
+        <div id="telemetryHudBody" style="font-size:0.82rem;opacity:0.88;">
+          <i class="fa-solid fa-spinner fa-spin"></i> 正在即時量測本機伺服器延遲、壓縮率與各模組資料新鮮度...
+        </div>
+        <div class="telemetry-hud-actions" style="margin-top:14px;">
+          <button type="button" class="telemetry-hud-btn" onclick="window.closeSystemTelemetryHud?.(); document.getElementById('btnRefreshAll')?.click();">
+            <i class="fa-solid fa-arrows-rotate"></i> 立即全站重新整理
+          </button>
+          <button type="button" class="telemetry-hud-btn" onclick="window.openSystemTelemetryHud?.()">
+            <i class="fa-solid fa-bolt"></i> 重新量測
+          </button>
+          <button type="button" class="telemetry-hud-btn" onclick="window.closeSystemTelemetryHud?.()">關閉 (Esc)</button>
+        </div>
+      </div>
+    `;
+    overlay.classList.add('active');
+    overlay.setAttribute('aria-hidden', 'false');
+
+    const bodyEl = document.getElementById('telemetryHudBody');
+    const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    try {
+      const resp = await fetch('/api/health?_t=' + Date.now(), { cache: 'no-store' });
+      const t1 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      const rttMs = Math.max(1, Math.round(t1 - t0));
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const data = await resp.json();
+      const comp = data.compression || {};
+      const snaps = data.snapshots || {};
+      const snapHtml = Object.entries(SNAP_LABELS).map(([file, label]) => {
+        const info = snaps[file];
+        if (!info) return `<div class="telemetry-snap-item"><span>${label}</span><span style="opacity:0.55;">無快照</span></div>`;
+        const ageText = info.ageMin < 60
+          ? `${info.ageMin} 分鐘前`
+          : (info.ageMin < 1440 ? `${Math.round(info.ageMin / 60)} 小時前` : `${Math.round(info.ageMin / 1440)} 天前`);
+        const color = info.ageMin <= 90 ? '#10b981' : (info.ageMin <= 720 ? '#f59e0b' : '#94a3b8');
+        return `<div class="telemetry-snap-item"><span>${label} <small style="opacity:0.65;">(${info.sizeKB}KB)</small></span><strong style="color:${color};">${ageText}</strong></div>`;
+      }).join('');
+      if (bodyEl) {
+        bodyEl.innerHTML = `
+          <div class="telemetry-kpi-grid">
+            <div class="telemetry-kpi"><div class="telemetry-kpi-val">${rttMs} ms</div><div class="telemetry-kpi-lbl">本機 API 延遲</div></div>
+            <div class="telemetry-kpi"><div class="telemetry-kpi-val">${comp.savedBandwidthPct ?? 0}%</div><div class="telemetry-kpi-lbl">Brotli/Gzip 省流量</div></div>
+            <div class="telemetry-kpi"><div class="telemetry-kpi-val">${comp.staticCacheHits ?? 0} / ${comp.notModified304 ?? 0}</div><div class="telemetry-kpi-lbl">RAM 快取 / 304</div></div>
+            <div class="telemetry-kpi"><div class="telemetry-kpi-val">${data.heapUsedMB ?? '--'} MB</div><div class="telemetry-kpi-lbl">後端堆積記憶體</div></div>
+          </div>
+          <div style="font-size:0.75rem;font-weight:700;opacity:0.78;margin-bottom:6px;">📦 各核心資料快照新鮮度（本機斷線時自動無縫降級）</div>
+          <div class="telemetry-snap-list">${snapHtml}</div>
+          <div style="font-size:0.72rem;opacity:0.68;">快捷鍵小提示：<code>⌘K / Ctrl+K</code> 全域快搜 ‧ <code>Alt+1~7</code> 秒切七大領域 ‧ <code>Z</code> 劇院沉浸視窗</div>
+        `;
+      }
+    } catch (_) {
+      if (bodyEl) {
+        bodyEl.innerHTML = `
+          <div style="padding:10px 12px;border-radius:10px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.28);font-size:0.8rem;">
+            目前為靜態託管／離線快照模式（或原生 Android 殼層執行中），前端已自動啟用本機快取與多源備援引擎。<br/>
+            快捷鍵：<code>⌘K / Ctrl+K</code> 全域快搜 ‧ <code>Alt+1~7</code> 秒切七大領域 ‧ <code>Z</code> 劇院沉浸視窗。
+          </div>
+        `;
+      }
+    }
+  }
+
+  window.openSystemTelemetryHud = openSystemTelemetryHud;
+  window.closeSystemTelemetryHud = closeSystemTelemetryHud;
+})();
 
 // 網頁載入完成後啟動應用程式
 window.addEventListener('DOMContentLoaded', () => {

@@ -1005,7 +1005,7 @@ html:not([data-theme="light"]) .fp-leaflet-map .leaflet-tile-pane {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .fp-post-card {
@@ -1016,6 +1016,7 @@ html:not([data-theme="light"]) .fp-leaflet-map .leaflet-tile-pane {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  height: 100%;
   box-shadow: var(--fp-shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.05);
   transition: transform 0.18s ease, border-color 0.2s ease, background 0.2s ease;
 }
@@ -6217,17 +6218,16 @@ html[data-theme="light"] .fp-connect-dismiss:hover {
   color: var(--text-muted);
 }
 .fp-detail-bottom-bar {
-  position: sticky;
-  bottom: 0;
-  z-index: 20;
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 6px;
-  padding: 10px 0 calc(2px + env(safe-area-inset-bottom, 0px));
-  background: linear-gradient(180deg, rgba(11, 17, 30, 0) 0%, rgba(11, 17, 30, 0.96) 28%, rgba(11, 17, 30, 0.99) 100%);
-  border-top: 1px solid var(--fp-hairline, rgba(255, 255, 255, 0.08));
+  margin-top: 14px;
+  padding: 12px 0 calc(4px + env(safe-area-inset-bottom, 0px));
+  background: transparent;
+  border-top: 1px solid var(--fp-hairline, rgba(255, 255, 255, 0.12));
 }
 .fp-detail-bottom-bar .fp-btn {
   min-height: 42px;
@@ -6240,6 +6240,7 @@ html[data-theme="light"] .fp-connect-dismiss:hover {
   gap: 12px;
   min-width: 0;
   max-width: 100%;
+  padding-bottom: 8px;
 }
 .fp-detail-badges {
   display: flex;

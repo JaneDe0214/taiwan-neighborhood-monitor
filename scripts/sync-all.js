@@ -122,6 +122,12 @@ function invokeServerApi(urlPath, timeoutMs = 15000) {
       writableEnded: false,
       destroyed: false,
       setHeader: (k, v) => { headers[String(k).toLowerCase()] = v; },
+      getHeader: (k) => headers[String(k).toLowerCase()],
+      removeHeader: (k) => { delete headers[String(k).toLowerCase()]; },
+      write: (chunk) => {
+        if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8'));
+        return true;
+      },
       writeHead: (code, h) => {
         statusCode = code;
         mockRes.headersSent = true;

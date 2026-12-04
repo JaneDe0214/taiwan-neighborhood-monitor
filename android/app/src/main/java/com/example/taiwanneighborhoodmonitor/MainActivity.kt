@@ -60,6 +60,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Cache
 import okhttp3.ConnectionPool
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -133,6 +134,8 @@ class MainActivity : ComponentActivity() {
     @Volatile
     internal var isSystemLight: Boolean = false
     @Volatile
+    private var currentAppliedLightTheme: Boolean = false
+    @Volatile
     internal var trustedMainFrameActive: Boolean = true
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
@@ -149,11 +152,17 @@ class MainActivity : ComponentActivity() {
         // 1. 智慧識別裝置類型 (Google TV / Android TV vs 手機版)
         isTvDevice = detectIsTvDevice(this)
 
-        // 2. Android 15/16+ (targetSdk 36) 標準 Edge-to-Edge 系統列外觀設定（支援自動跟隨系統深淺色與前端手動切換）
+        // 2. Android 15/16+ (targetSdk 37) 標準 Edge-to-Edge 系統列與挖孔螢幕短邊延伸設定
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         val initialSystemLight = !isTvDevice &&
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_NO
         isSystemLight = initialSystemLight
+        currentAppliedLightTheme = initialSystemLight
         val initialBgColor = if (initialSystemLight) "#f1f5f9".toColorInt() else "#05080f".toColorInt()
 
         // 手機版與電視版觀看即時影像時預設全程啟用螢幕常亮，防止觀看途中變暗或休眠關閉
@@ -268,6 +277,15 @@ class MainActivity : ComponentActivity() {
                             gridMenu.classList.remove('is-open');
                             return true;
                         }
+                        const telModal = document.getElementById('systemTelemetryHudOverlay');
+                        if (telModal && telModal.classList.contains('active')) {
+                            if (typeof window.closeSystemTelemetryHud === 'function') {
+                                window.closeSystemTelemetryHud();
+                            } else {
+                                telModal.classList.remove('active');
+                            }
+                            return true;
+                        }
                         const eqModal = document.getElementById('earthquakeModalOverlay');
                         if (eqModal && eqModal.classList.contains('active')) {
                             if (window.earthquakeMonitor && typeof window.earthquakeMonitor.dismissAlert === 'function') {
@@ -322,6 +340,10 @@ class MainActivity : ComponentActivity() {
                                 return true;
                             }
                         }
+                        if (window.monitorApp && window.monitorApp.isCinemaMode && typeof window.monitorApp.toggleCinemaMode === 'function') {
+                            window.monitorApp.toggleCinemaMode(false);
+                            return true;
+                        }
                         return false;
                     })();
                     """.trimIndent()
@@ -349,6 +371,8 @@ class MainActivity : ComponentActivity() {
             customFullscreenCallback?.onCustomViewHidden()
             WindowCompat.getInsetsController(window, window.decorView)
                 .show(WindowInsetsCompat.Type.systemBars())
+            applyNativeSystemBarTheme(currentAppliedLightTheme)
+            rootLayoutRef?.requestApplyInsets()
             if (::webView.isInitialized) {
                 webView.requestFocus()
             }
@@ -882,10 +906,27 @@ class MainActivity : ComponentActivity() {
             .build()
     }
 
+    private val interceptDiskCache: Cache? by lazy {
+        try {
+            Cache(File(cacheDir, "http_intercept_cache"), 32L * 1024L * 1024L)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private val interceptHttpClient: OkHttpClient by lazy {
         nativeBridge.sharedHttpClient().newBuilder()
+            .apply { interceptDiskCache?.let { cache(it) } }
             .connectTimeout(6000, TimeUnit.MILLISECONDS)
             .readTimeout(10000, TimeUnit.MILLISECONDS)
+            .build()
+    }
+
+    // 無限長串流（MJPEG / multipart 監視器影像）專用客戶端，readTimeout=0 防止播放 10 秒遭中斷
+    private val mjpegStreamHttpClient: OkHttpClient by lazy {
+        nativeBridge.sharedHttpClient().newBuilder()
+            .connectTimeout(8000, TimeUnit.MILLISECONDS)
+            .readTimeout(0, TimeUnit.MILLISECONDS)
             .build()
     }
 
@@ -1120,7 +1161,6 @@ class MainActivity : ComponentActivity() {
         return try {
             val host = urlString.toUri().host.orEmpty().lowercase(Locale.US)
             val isOsmTile = host == "tile.openstreetmap.org" || host.endsWith(".tile.openstreetmap.org")
-            val isMapTile = isOsmTile || host == "server.arcgisonline.com"
             val reqBuilder = Request.Builder()
                 .url(urlString)
                 .header("User-Agent", "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36 TaiwanNeighborhoodMonitor/2.0")
@@ -1133,7 +1173,12 @@ class MainActivity : ComponentActivity() {
             }
             if (method == "HEAD") reqBuilder.head() else reqBuilder.get()
 
-            val response = interceptHttpClient.newCall(reqBuilder.build()).execute()
+            val activeClient = if (WebAssetRouting.isInfiniteLiveStreamUrl(urlString)) {
+                mjpegStreamHttpClient
+            } else {
+                interceptHttpClient
+            }
+            val response = activeClient.newCall(reqBuilder.build()).execute()
             var handedOff = false
             try {
                 val rawCode = response.code
@@ -1153,7 +1198,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val headers = corsHeaders().apply {
-                    put("Cache-Control", if (isMapTile) "public, max-age=300" else "no-store")
+                    put("Cache-Control", WebAssetRouting.resolveNativeCacheControl(urlString, mimeType))
                     if (isMultipart) {
                         put("Content-Type", contentType)
                     }
@@ -1258,8 +1303,12 @@ class MainActivity : ComponentActivity() {
                     return;
                 }
                 if (document.body.classList.contains('mode-tw-foreign') && window.ForeignPulseApp) {
-                    if ($force && typeof window.ForeignPulseApp.loadData === 'function') {
-                        window.ForeignPulseApp.loadData(true);
+                    if ($force) {
+                        if (typeof window.ForeignPulseApp.loadData === 'function') {
+                            window.ForeignPulseApp.loadData(true);
+                        } else if (typeof window.ForeignPulseApp.refresh === 'function') {
+                            window.ForeignPulseApp.refresh();
+                        }
                     }
                     return;
                 }
@@ -1273,6 +1322,7 @@ class MainActivity : ComponentActivity() {
     }
 
     internal fun applyNativeSystemBarTheme(isLight: Boolean) {
+        currentAppliedLightTheme = isLight
         try {
             val bg = if (isLight) "#f1f5f9".toColorInt() else "#05080f".toColorInt()
             rootLayoutRef?.setBackgroundColor(bg)
@@ -1281,7 +1331,8 @@ class MainActivity : ComponentActivity() {
             }
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 isAppearanceLightStatusBars = isLight
-                isAppearanceLightNavigationBars = isLight
+                // API 24-25 不支援淺色導覽列深色圖示，保持暗色導覽列避免白底白圖示看不見
+                isAppearanceLightNavigationBars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) isLight else false
             }
         } catch (_: Exception) {}
     }
@@ -3463,6 +3514,44 @@ internal object WebAssetRouting {
     fun extractBoteCamKey(urlString: String): String {
         val m = boteCamKeyRegex.find(urlString)
         return m?.groupValues?.getOrNull(1) ?: "global"
+    }
+
+    /**
+     * 判斷是否為無限長 MJPEG / 監視器即時串流網址（交由 readTimeout=0 專用客戶端防止 10 秒斷流）
+     */
+    fun isInfiniteLiveStreamUrl(urlString: String): Boolean {
+        val lower = urlString.lowercase(Locale.US)
+        return lower.contains("mjpeg") ||
+            lower.contains("mjpg") ||
+            lower.contains("nphmotionjpeg") ||
+            lower.contains("axis-cgi/mjpg") ||
+            lower.contains("video.cgi") ||
+            lower.contains("/stream/live") ||
+            lower.contains("camstream")
+    }
+
+    /**
+     * 依網域與內容型別回傳最佳化原生快取策略（地圖圖磚 10 分鐘、CDN 靜態套件 24 小時、動態 API 維持即時不快取）
+     */
+    fun resolveNativeCacheControl(urlString: String, mimeType: String): String {
+        val host = try {
+            URL(urlString).host.orEmpty().lowercase(Locale.US)
+        } catch (_: Exception) {
+            ""
+        }
+        val mime = mimeType.lowercase(Locale.US)
+        if (mime.startsWith("multipart/")) return "no-store"
+        val isMapTile = host == "tile.openstreetmap.org" ||
+            host.endsWith(".tile.openstreetmap.org") ||
+            host == "server.arcgisonline.com"
+        if (isMapTile) return "public, max-age=600"
+        val isStaticCdn = host == "unpkg.com" ||
+            host == "cdnjs.cloudflare.com" ||
+            host == "cdn.jsdelivr.net" ||
+            host == "fonts.googleapis.com" ||
+            host == "fonts.gstatic.com"
+        if (isStaticCdn) return "public, max-age=86400"
+        return "no-store"
     }
 
     private class DirectByteArrayOutputStream(initialCapacity: Int = 8192) : ByteArrayOutputStream(initialCapacity) {

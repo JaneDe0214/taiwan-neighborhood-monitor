@@ -40,7 +40,15 @@ function decodeCompressedBuffer(buffer, contentEncoding) {
   return buffer;
 }
 
-// 寫入有容量上限的 Map (FIFO/LRU 淘汰最舊鍵值以防止長期記憶體膨脹)
+// 安全有限數值轉型（杜絕 Number(null) === 0 與 Number('') === 0 造成數值污染）
+function toFiniteNum(val) {
+  if (val === null || val === undefined || val === '') return null;
+  if (typeof val === 'boolean') return null;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : null;
+}
+
+// 寫入有容量上限的 Map (真 LRU：命中刷新順序，滿額淘汰最久未使用鍵值以防止記憶體膨脹)
 function setBoundedMap(map, key, value, maxEntries = 200) {
   if (map.has(key)) {
     map.delete(key);
@@ -52,6 +60,161 @@ function setBoundedMap(map, key, value, maxEntries = 200) {
     }
   }
   map.set(key, value);
+}
+
+function getLruMap(map, key) {
+  if (!map || !map.has(key)) return undefined;
+  const val = map.get(key);
+  map.delete(key);
+  map.set(key, val);
+  return val;
+}
+
+// 全站共用 Single-Flight 併發請求去重鎖 (防止 Cache Stampede 同時重打相同上游)
+const singleFlightRegistry = new Map();
+function runSingleFlight(key, factoryFn) {
+  const existing = singleFlightRegistry.get(key);
+  if (existing) return existing;
+  const p = Promise.resolve()
+    .then(factoryFn)
+    .finally(() => {
+      if (singleFlightRegistry.get(key) === p) {
+        singleFlightRegistry.delete(key);
+      }
+    });
+  if (singleFlightRegistry.size > 300) {
+    const oldest = singleFlightRegistry.keys().next().value;
+    if (oldest !== undefined) singleFlightRegistry.delete(oldest);
+  }
+  singleFlightRegistry.set(key, p);
+  return p;
+}
+
+// 靜態資源與磁碟快照記憶體快取（含 Brotli / Gzip 預壓縮與 ETag / 304 協商，總容量上限 48 MB）
+const STATIC_CACHE_MAX_BYTES = 48 * 1024 * 1024;
+const staticAssetCache = new Map();
+let staticAssetCacheBytes = 0;
+const diskSnapshotJsonCache = new Map();
+const serverTelemetry = {
+  startedAt: Date.now(),
+  requestsTotal: 0,
+  compressedResponses: 0,
+  notModified304: 0,
+  staticCacheHits: 0,
+  bytesRawServed: 0,
+  bytesWireServed: 0
+};
+
+function evictStaticCacheIfNeeded(incomingBytes = 0) {
+  while (staticAssetCacheBytes + incomingBytes > STATIC_CACHE_MAX_BYTES && staticAssetCache.size > 0) {
+    const oldestKey = staticAssetCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldEntry = staticAssetCache.get(oldestKey);
+    staticAssetCache.delete(oldestKey);
+    if (oldEntry) staticAssetCacheBytes = Math.max(0, staticAssetCacheBytes - (oldEntry.totalBytes || 0));
+  }
+}
+
+function readDiskSnapshotJson(relFilePath) {
+  try {
+    const absPath = path.join(PUBLIC_DIR, relFilePath);
+    const st = fs.statSync(absPath);
+    const cached = diskSnapshotJsonCache.get(absPath);
+    if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+      return cached.data;
+    }
+    const parsed = JSON.parse(fs.readFileSync(absPath, 'utf8'));
+    setBoundedMap(diskSnapshotJsonCache, absPath, { mtimeMs: st.mtimeMs, size: st.size, data: parsed }, 24);
+    return parsed;
+  } catch (_) {
+    return null;
+  }
+}
+
+function negotiateCompression(acceptEncodingHeader) {
+  const enc = String(acceptEncodingHeader || '').toLowerCase();
+  if (/\bbr\b/.test(enc) && typeof zlib.brotliCompressSync === 'function') return 'br';
+  if (/\bgzip\b/.test(enc)) return 'gzip';
+  return 'identity';
+}
+
+// 透明 API 回應壓縮與 HEAD / 重覆寫入安全護欄（完整相容 sync-all.js mockReq/mockRes）
+function installSmartApiCompression(req, res) {
+  const acceptEnc = String(req.headers?.['accept-encoding'] || '');
+  const chosenEnc = negotiateCompression(acceptEnc);
+  const isHead = req.method === 'HEAD';
+  const origWriteHead = res.writeHead.bind(res);
+  const origEnd = res.end.bind(res);
+  let capturedStatus = null;
+  let capturedReason = null;
+  let capturedHeaders = null;
+
+  res.writeHead = function smartWriteHead(statusCode, statusMessage, headersObj) {
+    if (res.headersSent || res.writableEnded || res.destroyed) return res;
+    capturedStatus = statusCode;
+    if (typeof statusMessage === 'string') {
+      capturedReason = statusMessage;
+      capturedHeaders = headersObj && typeof headersObj === 'object' ? { ...headersObj } : null;
+    } else if (statusMessage && typeof statusMessage === 'object') {
+      capturedReason = null;
+      capturedHeaders = { ...statusMessage };
+    } else {
+      capturedReason = null;
+      capturedHeaders = null;
+    }
+    return res;
+  };
+
+  res.end = function smartEnd(chunk, encoding, cb) {
+    if (res.writableEnded || res.destroyed) return res;
+    if (typeof chunk === 'function') { cb = chunk; chunk = undefined; encoding = undefined; }
+    else if (typeof encoding === 'function') { cb = encoding; encoding = undefined; }
+
+    const status = capturedStatus || res.statusCode || 200;
+    const hdrs = capturedHeaders ? { ...capturedHeaders } : {};
+    const existingCt = String(
+      hdrs['Content-Type'] || hdrs['content-type'] ||
+      (typeof res.getHeader === 'function' ? (res.getHeader('content-type') || '') : '')
+    ).toLowerCase();
+    const hasEncodingAlready = Boolean(
+      hdrs['Content-Encoding'] || hdrs['content-encoding'] ||
+      (typeof res.getHeader === 'function' && res.getHeader('content-encoding'))
+    );
+
+    const isCompressibleType = /json|text\/|javascript|xml|svg/.test(existingCt);
+    const rawBuf = (chunk !== undefined && chunk !== null && chunk !== '')
+      ? (Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), typeof encoding === 'string' ? encoding : 'utf8'))
+      : Buffer.alloc(0);
+
+    let outBuf = rawBuf;
+    if (chosenEnc !== 'identity' && !hasEncodingAlready && isCompressibleType && rawBuf.length >= 1024 && status !== 204 && status !== 304) {
+      try {
+        outBuf = chosenEnc === 'br'
+          ? zlib.brotliCompressSync(rawBuf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } })
+          : zlib.gzipSync(rawBuf, { level: 6 });
+        hdrs['Content-Encoding'] = chosenEnc;
+        hdrs['Vary'] = 'Accept-Encoding';
+        delete hdrs['Content-Length'];
+        delete hdrs['content-length'];
+        if (typeof res.removeHeader === 'function') res.removeHeader('content-length');
+        serverTelemetry.compressedResponses += 1;
+      } catch (_) {
+        outBuf = rawBuf;
+      }
+    }
+
+    if (outBuf.length > 0 && status !== 204 && status !== 304) {
+      hdrs['Content-Length'] = outBuf.length;
+    }
+    serverTelemetry.bytesRawServed += rawBuf.length;
+    serverTelemetry.bytesWireServed += isHead ? 0 : outBuf.length;
+
+    if (!res.headersSent) {
+      if (capturedReason) origWriteHead(status, capturedReason, hdrs);
+      else origWriteHead(status, hdrs);
+    }
+    return origEnd(isHead ? undefined : (outBuf.length > 0 ? outBuf : undefined), undefined, cb);
+  };
 }
 
 const PORT = process.env.PORT || 3000;
@@ -178,8 +341,24 @@ function requestBoteUpstream(targetPath, reqHeaders, onResponse, onError, client
     agent: boteHttpsAgent,
     headers
   }, (upstreamRes) => {
+    // 僅清除握手逾時；若為無 clientRes 的預熱請求則限制總耗時 5 秒，避免停滯連線長期占用 Socket 池
     clearTimeout(totalTimer);
+    let bodyIdleTimer = null;
+    const armBodyTimer = (ms) => {
+      if (bodyIdleTimer) clearTimeout(bodyIdleTimer);
+      bodyIdleTimer = setTimeout(() => {
+        try { upstreamReq.destroy(new Error('臺北市交控上游串流逾時')); } catch (_) {}
+      }, ms);
+    };
+    armBodyTimer(clientRes ? 15000 : 5000);
+    upstreamRes.on('data', () => {
+      if (clientRes) armBodyTimer(15000);
+    });
+    const clearBodyTimer = () => { if (bodyIdleTimer) { clearTimeout(bodyIdleTimer); bodyIdleTimer = null; } };
+    upstreamRes.once('end', clearBodyTimer);
+    upstreamRes.once('close', clearBodyTimer);
     upstreamRes.on('error', (err) => {
+      clearBodyTimer();
       failOnce(502, err);
     });
     saveBoteSetCookies(camKey, upstreamRes.headers['set-cookie']);
@@ -392,8 +571,21 @@ function isDisallowedRedirectHost(hostname) {
   let h = String(hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
   if (!h) return true;
   if (h.includes('%')) h = h.split('%')[0];
-  if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal') || h.endsWith('.localhost') || h === '::1' || h === '::' || h === '0.0.0.0') return true;
-  // 攔截 IPv4-mapped IPv6（含十進位 ::ffff:127.0.0.1 與 Node URL 正規化後之十六進位 ::ffff:7f00:1）
+  // 剝除 DNS 尾端點號 (如 localhost. / metadata.google.internal.) 防止 SSRF 繞過
+  h = h.replace(/\.+$/, '');
+  if (!h) return true;
+  if (
+    h === 'localhost' ||
+    h.endsWith('.local') ||
+    h.endsWith('.internal') ||
+    h.endsWith('.localhost') ||
+    h === '::1' ||
+    h === '::' ||
+    h === '0.0.0.0'
+  ) {
+    return true;
+  }
+  // 攔截 IPv4-mapped IPv6（::ffff:...）、IPv4-compatible IPv6（::7f00:1）、NAT64（64:ff9b::）與 6to4（2002::）
   if (h.startsWith('::ffff:')) {
     const tail = h.slice(7);
     if (tail.includes('.')) return isDisallowedRedirectHost(tail);
@@ -406,10 +598,12 @@ function isDisallowedRedirectHost(hostname) {
     }
     return true;
   }
-  // 攔截 IPv4 私有網段、迴路、鏈路本地與 CGNAT (100.64.0.0/10)
-  if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(h)) return true;
-  // 攔截 IPv6 唯一本地 (fc00::/7)、鏈路本地 (fe80::/10) 與未指定位址 (0:0:...)
-  if (/^(f[cd][0-9a-f]{0,2}:|fe[89ab][0-9a-f]:|0*:0*:0*:0*:0*:0*:0*:[01]$)/i.test(h)) return true;
+  if (/^::[0-9a-f]{1,4}:[0-9a-f]{1,4}$/i.test(h) || /^::\d{1,3}(?:\.\d{1,3}){3}$/.test(h)) return true;
+  if (/^(?:64:ff9b(?::1)?:|2002:|100::|2001:db8:)/i.test(h)) return true;
+  // 攔截 IPv4 私有網段、迴路、鏈路本地、CGNAT (100.64.0.0/10) 與 Multicast/保留網段 (224.0.0.0+)
+  if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|(22[4-9]|23\d|24\d|25[0-5])\.)/.test(h)) return true;
+  // 攔截 IPv6 唯一本地 (fc00::/7)、鏈路本地 (fe80::/10)、Multicast (ff00::/8) 與未指定位址
+  if (/^(f[cd][0-9a-f]{0,2}:|fe[89ab][0-9a-f]:|ff[0-9a-f]{2}:|0*:0*:0*:0*:0*:0*:0*:[01]$)/i.test(h)) return true;
   return false;
 }
 
@@ -651,29 +845,38 @@ async function handleThsrProxy(req, res, direction) {
   }
 
   try {
-    const trains = await fetchOfficialThsrTimetable(startStation, endStation);
-    const serialized = JSON.stringify({
-      success: true,
-      direction,
-      date: getTaiwanDateString(true),
-      count: trains.length,
-      trains
+    const serialized = await runSingleFlight(`thsr:${direction}`, async () => {
+      const trains = await fetchOfficialThsrTimetable(startStation, endStation);
+      const payload = JSON.stringify({
+        success: true,
+        direction,
+        date: getTaiwanDateString(true),
+        count: trains.length,
+        trains
+      });
+      cache[cacheKey] = {
+        data: payload,
+        expireAt: Date.now() + (300 * 1000) // 快取 5 分鐘 (300秒)
+      };
+      return payload;
     });
-    cache[cacheKey] = {
-      data: serialized,
-      expireAt: now + (300 * 1000) // 快取 5 分鐘 (300秒)
-    };
     res.writeHead(200);
     res.end(serialized);
   } catch (err) {
     if (cache[cacheKey].data) {
-      // 官方網路短暫異常時，使用既有快取
       res.writeHead(200);
       res.end(cache[cacheKey].data);
-    } else {
-      res.writeHead(502);
-      res.end(JSON.stringify({ success: false, error: '無法自台灣高鐵取得即時時刻表', detail: err.message }));
+      return;
     }
+    const disk = readDiskSnapshotJson('data/thsr.json');
+    const fallbackObj = disk && disk[direction];
+    if (fallbackObj && Array.isArray(fallbackObj.trains) && fallbackObj.trains.length > 0) {
+      res.writeHead(200);
+      res.end(JSON.stringify({ ...fallbackObj, stale: true, fallbackDisk: true }));
+      return;
+    }
+    res.writeHead(502);
+    res.end(JSON.stringify({ success: false, error: '無法自台灣高鐵取得即時時刻表', detail: err.message }));
   }
 }
 
@@ -805,29 +1008,38 @@ async function handleTymetroProxy(req, res, direction) {
   }
 
   try {
-    const trains = await fetchOfficialTymetroTimetable(direction);
-    const serialized = JSON.stringify({
-      success: true,
-      direction,
-      date: getTaiwanDateString(true),
-      count: trains.length,
-      trains
+    const serialized = await runSingleFlight(`tymetro:${direction}`, async () => {
+      const trains = await fetchOfficialTymetroTimetable(direction);
+      const payload = JSON.stringify({
+        success: true,
+        direction,
+        date: getTaiwanDateString(true),
+        count: trains.length,
+        trains
+      });
+      cache[cacheKey] = {
+        data: payload,
+        expireAt: Date.now() + (300 * 1000) // 快取 5 分鐘 (300秒)
+      };
+      return payload;
     });
-    cache[cacheKey] = {
-      data: serialized,
-      expireAt: now + (300 * 1000) // 快取 5 分鐘 (300秒)
-    };
     res.writeHead(200);
     res.end(serialized);
   } catch (err) {
     if (cache[cacheKey].data) {
-      // 官方網路短暫異常時，使用既有快取
       res.writeHead(200);
       res.end(cache[cacheKey].data);
-    } else {
-      res.writeHead(502);
-      res.end(JSON.stringify({ success: false, error: '無法自桃園捷運取得即時時刻表', detail: err.message }));
+      return;
     }
+    const disk = readDiskSnapshotJson('data/tymetro.json');
+    const fallbackObj = disk && disk[direction];
+    if (fallbackObj && Array.isArray(fallbackObj.trains) && fallbackObj.trains.length > 0) {
+      res.writeHead(200);
+      res.end(JSON.stringify({ ...fallbackObj, stale: true, fallbackDisk: true }));
+      return;
+    }
+    res.writeHead(502);
+    res.end(JSON.stringify({ success: false, error: '無法自桃園捷運取得即時時刻表', detail: err.message }));
   }
 }
 
@@ -905,38 +1117,47 @@ async function handleYouBikeProxy(req, res, cityKey, sourceUrl) {
   }
 
   try {
-    const rawData = await fetchRemoteJson(sourceUrl);
-    let jsonDataStr = rawData;
-    if (cityKey === 'ntpc' || rawData.trim().startsWith('scity') || rawData.trim().startsWith('\uFEFFscity')) {
-      const parsed = parseCsvToJson(rawData);
-      if (!Array.isArray(parsed) || parsed.length === 0) {
-        throw new Error('新北市 YouBike CSV 解析無站點資料');
+    const jsonDataStr = await runSingleFlight(`youbike:${cityKey}`, async () => {
+      const rawData = await fetchRemoteJson(sourceUrl);
+      let outStr = rawData;
+      if (cityKey === 'ntpc' || rawData.trim().startsWith('scity') || rawData.trim().startsWith('\uFEFFscity')) {
+        const parsed = parseCsvToJson(rawData);
+        if (!Array.isArray(parsed) || parsed.length === 0) {
+          throw new Error('新北市 YouBike CSV 解析無站點資料');
+        }
+        outStr = JSON.stringify(parsed);
+      } else {
+        const parsedJson = JSON.parse(rawData);
+        const hasRecords = Array.isArray(parsedJson)
+          ? parsedJson.length > 0
+          : (parsedJson && typeof parsedJson === 'object' && Object.keys(parsedJson).length > 0);
+        if (!hasRecords) {
+          throw new Error('桃園 YouBike JSON 無有效站點資料');
+        }
       }
-      jsonDataStr = JSON.stringify(parsed);
-    } else {
-      const parsedJson = JSON.parse(rawData);
-      const hasRecords = Array.isArray(parsedJson)
-        ? parsedJson.length > 0
-        : (parsedJson && typeof parsedJson === 'object' && Object.keys(parsedJson).length > 0);
-      if (!hasRecords) {
-        throw new Error('桃園 YouBike JSON 無有效站點資料');
-      }
-    }
-    cache[cityKey] = {
-      data: jsonDataStr,
-      expireAt: now + 30000 // 快取 30 秒
-    };
+      cache[cityKey] = {
+        data: outStr,
+        expireAt: Date.now() + 30000 // 快取 30 秒
+      };
+      return outStr;
+    });
     res.writeHead(200);
     res.end(jsonDataStr);
   } catch (err) {
     if (cache[cityKey].data) {
-      // 官方連線失敗時回傳既有舊快取
       res.writeHead(200);
       res.end(cache[cityKey].data);
-    } else {
-      res.writeHead(502);
-      res.end(JSON.stringify({ error: '無法取得官方 YouBike 資料', detail: err.message }));
+      return;
     }
+    const disk = readDiskSnapshotJson('data/youbike.json');
+    const fallbackArr = disk && disk[cityKey];
+    if (Array.isArray(fallbackArr) && fallbackArr.length > 0) {
+      res.writeHead(200);
+      res.end(JSON.stringify(fallbackArr));
+      return;
+    }
+    res.writeHead(502);
+    res.end(JSON.stringify({ error: '無法取得官方 YouBike 資料', detail: err.message }));
   }
 }
 
@@ -1418,9 +1639,15 @@ async function handleGeocodeTaiwanProxy(req, res, parsedUrl) {
   }
 }
 
+// 目前未建置 YouBike 2.0 服務網之縣市清單（避免無效外部查詢與 502 錯誤洗版）
+const NON_YOUBIKE_CITIES = new Set([
+  'TaitungCounty', 'HualienCounty', 'YilanCounty', 'KeelungCity',
+  'NantouCounty', 'PenghuCounty', 'KinmenCounty', 'LienchiangCounty'
+]);
+
 async function handleYouBikeCityProxy(req, res, parsedUrl) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
 
@@ -1430,26 +1657,48 @@ async function handleYouBikeCityProxy(req, res, parsedUrl) {
     res.end(JSON.stringify({ success: false, error: '不支援的縣市參數' }));
     return;
   }
+  if (NON_YOUBIKE_CITIES.has(city)) {
+    res.setHeader('X-YouBike-Coverage', 'unsupported');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.writeHead(200);
+    res.end('[]');
+    return;
+  }
   const now = Date.now();
-  const cached = cache.youbikeCityMap.get(city);
+  const cached = getLruMap(cache.youbikeCityMap, city);
   if (cached && now < cached.expireAt) {
     res.writeHead(200);
     res.end(cached.data);
     return;
   }
   try {
-    const arr = await fetchJsonWithRetry(`https://www.opendata.vip/tdx/youbikeApi/${encodeURIComponent(city)}`, 1, 4500);
-    if (!Array.isArray(arr) || arr.length === 0) {
-      throw new Error('該縣市 YouBike 回傳空清單');
+    const serialized = await runSingleFlight(`youbike-city:${city}`, async () => {
+      const arr = await fetchJsonWithRetry(`https://www.opendata.vip/tdx/youbikeApi/${encodeURIComponent(city)}`, 1, 4500);
+      if (!Array.isArray(arr) || arr.length === 0) {
+        return '[]';
+      }
+      const str = JSON.stringify(arr);
+      setBoundedMap(cache.youbikeCityMap, city, { data: str, expireAt: Date.now() + 25000 }, 30);
+      return str;
+    });
+    if (serialized === '[]') {
+      if (cached && cached.data && cached.data !== '[]') {
+        res.writeHead(200);
+        res.end(cached.data);
+        return;
+      }
+      setBoundedMap(cache.youbikeCityMap, city, { data: '[]', expireAt: Date.now() + 120000 }, 30);
     }
-    const serialized = JSON.stringify(arr);
-    setBoundedMap(cache.youbikeCityMap, city, { data: serialized, expireAt: now + 20000 }, 30);
     res.writeHead(200);
     res.end(serialized);
   } catch (err) {
     if (cached && cached.data) {
       res.writeHead(200);
       res.end(cached.data);
+    } else if (/HTTP Status 404/i.test(String(err?.message || ''))) {
+      setBoundedMap(cache.youbikeCityMap, city, { data: '[]', expireAt: Date.now() + 300000 }, 30);
+      res.writeHead(200);
+      res.end('[]');
     } else {
       res.writeHead(502);
       res.end(JSON.stringify({ success: false, error: '無法取得該縣市 YouBike 即時資料', detail: err.message }));
@@ -2706,23 +2955,62 @@ async function handleGlobalBikesProxy(req, res, parsedUrl) {
   }
 }
 
-// 抓取單一 JSON 並附帶一次重試機制 (優先採用現代內建 fetch / Happy Eyeballs 消除 Open-Meteo TLS 連線重置)
-// 抓取單一 JSON 並附帶重試機制 (支援自訂逾時秒數)
-async function fetchJsonWithRetry(url, retries = 1, timeoutMs = 4500) {
+// 抓取單一 JSON 並附帶重試機制（含 SSRF 跳轉驗證、12MB 安全回應容量上限與重試退避）
+async function fetchJsonWithRetry(url, retries = 1, timeoutMs = 4500, maxBytes = 12 * 1024 * 1024) {
   let lastErr;
   for (let i = 0; i <= retries; i++) {
+    if (i > 0) await new Promise((r) => setTimeout(r, 200 * i));
     try {
       if (typeof fetch === 'function') {
-        const res = await fetch(url, {
-          headers: {
-            'User-Agent': 'TaiwanNeighborhoodMonitor/1.0 (https://github.com/JaneDe0214/taiwan-neighborhood-monitor)',
-            'Accept': 'application/json'
-          },
-          signal: (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function')
-            ? AbortSignal.timeout(timeoutMs)
-            : undefined
-        });
-        if (!res.ok) throw new Error(`HTTP Status ${res.status}`);
+        let curUrl = url;
+        let res = null;
+        for (let hop = 0; hop <= 5; hop++) {
+          const parsedTarget = new URL(curUrl);
+          if ((parsedTarget.protocol !== 'https:' && parsedTarget.protocol !== 'http:') || isDisallowedRedirectHost(parsedTarget.hostname)) {
+            throw new Error(`不允許的遠端網址: ${curUrl}`);
+          }
+          res = await fetch(curUrl, {
+            redirect: 'manual',
+            headers: {
+              'User-Agent': 'TaiwanNeighborhoodMonitor/2.0 (https://github.com/JaneDe0214/taiwan-neighborhood-monitor)',
+              'Accept': 'application/json'
+            },
+            signal: (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function')
+              ? AbortSignal.timeout(timeoutMs)
+              : undefined
+          });
+          if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+            try { await res.body?.cancel(); } catch (_) {}
+            if (hop >= 5) throw new Error('重新導向次數過多');
+            curUrl = new URL(res.headers.get('location'), curUrl).toString();
+            continue;
+          }
+          break;
+        }
+        if (!res || !res.ok) throw new Error(`HTTP Status ${res ? res.status : 0}`);
+        const contentLen = Number(res.headers.get('content-length') || 0);
+        if (contentLen > maxBytes) {
+          try { await res.body?.cancel(); } catch (_) {}
+          throw new Error(`遠端回應超過安全容量上限 (${maxBytes} bytes)`);
+        }
+        if (res.body && typeof res.body.getReader === 'function') {
+          const reader = res.body.getReader();
+          const chunks = [];
+          let total = 0;
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value) {
+              total += value.byteLength;
+              if (total > maxBytes) {
+                try { await reader.cancel(); } catch (_) {}
+                throw new Error(`遠端回應超過安全容量上限 (${maxBytes} bytes)`);
+              }
+              chunks.push(Buffer.from(value));
+            }
+          }
+          return JSON.parse(Buffer.concat(chunks, total).toString('utf8'));
+        }
         return await res.json();
       }
       const raw = await fetchRemoteJson(url);
@@ -2872,10 +3160,10 @@ async function fetchMetNorwayWeatherFallback(lat, lon, tz = 'Asia/Taipei') {
     }
     if (temp > bucket.maxT) bucket.maxT = temp;
     if (temp < bucket.minT) bucket.minT = temp;
-    const n6Max = Number(step?.data?.next_6_hours?.details?.air_temperature_max);
-    const n6Min = Number(step?.data?.next_6_hours?.details?.air_temperature_min);
-    if (Number.isFinite(n6Max) && n6Max > bucket.maxT) bucket.maxT = n6Max;
-    if (Number.isFinite(n6Min) && n6Min < bucket.minT) bucket.minT = n6Min;
+    const n6Max = toFiniteNum(step?.data?.next_6_hours?.details?.air_temperature_max);
+    const n6Min = toFiniteNum(step?.data?.next_6_hours?.details?.air_temperature_min);
+    if (n6Max !== null && n6Max > bucket.maxT) bucket.maxT = n6Max;
+    if (n6Min !== null && n6Min < bucket.minT) bucket.minT = n6Min;
     if (prob > bucket.maxRain) bucket.maxRain = prob;
     if (wmo > bucket.worstCode) bucket.worstCode = wmo;
     if (hrNum >= 9 && hrNum <= 15 && bucket.daytimeCode === null) {
@@ -2939,11 +3227,11 @@ async function fetchMetNorwayWeatherFallback(lat, lon, tz = 'Asia/Taipei') {
     current: {
       time: toLocalIso(Date.parse(curStep.time) || nowMs),
       is_day: inferredIsDay,
-      temperature_2m: Number(inst.air_temperature ?? 20),
-      relative_humidity_2m: Math.round(Number(inst.relative_humidity ?? 70)),
-      apparent_temperature: Number(inst.apparent_air_temperature ?? inst.air_temperature ?? 20),
+      temperature_2m: toFiniteNum(inst.air_temperature) ?? 20,
+      relative_humidity_2m: Math.round(toFiniteNum(inst.relative_humidity) ?? 70),
+      apparent_temperature: toFiniteNum(inst.apparent_air_temperature) ?? toFiniteNum(inst.air_temperature) ?? 20,
       precipitation: precipAmt,
-      rain: precipAmt,
+      rain: ((toFiniteNum(inst.air_temperature) ?? 20) <= 0 || /snow|sleet/i.test(String(next1?.summary?.symbol_code || ''))) ? 0 : precipAmt,
       showers: 0,
       weather_code: symbolToWmo(next1?.summary?.symbol_code),
       wind_speed_10m: +(windKmh.toFixed(1)),
@@ -3000,7 +3288,7 @@ async function handleWeatherProxy(req, res, latRaw, lonRaw, tzRaw) {
 
   const key = `${lat.toFixed(2)},${lon.toFixed(2)},${tz}`;
   const now = Date.now();
-  const cached = cache.weatherMap.get(key);
+  const cached = getLruMap(cache.weatherMap, key);
   if (cached && now < cached.expireAt) {
     res.writeHead(200);
     res.end(cached.payload);
@@ -3011,26 +3299,29 @@ async function handleWeatherProxy(req, res, latRaw, lonRaw, tzRaw) {
   const aqiUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=us_aqi,european_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone&timezone=${encodedTz}`;
 
   try {
-    const [weatherSettled, aqiSettled] = await Promise.allSettled([
-      fetchJsonWithRetry(weatherUrl, 0, 3800).catch(() => fetchMetNorwayWeatherFallback(lat, lon, tz)),
-      fetchJsonWithRetry(aqiUrl, 1, 4500)
-    ]);
-    const weather = weatherSettled.status === 'fulfilled' ? weatherSettled.value : null;
-    let prevAqi = null;
-    if (aqiSettled.status !== 'fulfilled' && cached?.payload) {
-      try { prevAqi = JSON.parse(cached.payload)?.airQuality || null; } catch (_) {}
-    }
-    const airQuality = aqiSettled.status === 'fulfilled' ? aqiSettled.value : prevAqi;
-    if (!weather || !weather.current) {
-      throw weatherSettled.reason || new Error('主要與備援氣象服務均暫無回應');
-    }
-    const payload = JSON.stringify({
-      success: true,
-      weather,
-      airQuality,
-      fetchedAt: new Date().toISOString()
+    const payload = await runSingleFlight(`weather:${key}`, async () => {
+      const [weatherSettled, aqiSettled] = await Promise.allSettled([
+        fetchJsonWithRetry(weatherUrl, 0, 3800).catch(() => fetchMetNorwayWeatherFallback(lat, lon, tz)),
+        fetchJsonWithRetry(aqiUrl, 1, 4500)
+      ]);
+      const weather = weatherSettled.status === 'fulfilled' ? weatherSettled.value : null;
+      let prevAqi = null;
+      if (aqiSettled.status !== 'fulfilled' && cached?.payload) {
+        try { prevAqi = JSON.parse(cached.payload)?.airQuality || null; } catch (_) {}
+      }
+      const airQuality = aqiSettled.status === 'fulfilled' ? aqiSettled.value : prevAqi;
+      if (!weather || !weather.current) {
+        throw weatherSettled.reason || new Error('主要與備援氣象服務均暫無回應');
+      }
+      const out = JSON.stringify({
+        success: true,
+        weather,
+        airQuality,
+        fetchedAt: new Date().toISOString()
+      });
+      setBoundedMap(cache.weatherMap, key, { payload: out, expireAt: Date.now() + 120000 }, 200);
+      return out;
     });
-    setBoundedMap(cache.weatherMap, key, { payload, expireAt: now + 120000 }, 200);
     res.writeHead(200);
     res.end(payload);
   } catch (err) {
@@ -3264,7 +3555,25 @@ async function handleTraNearbyProxy(req, res, parsedUrl) {
         if (diffSec < -43200) diffSec += 86400;
         if (diffSec > 43200) diffSec -= 86400;
         if (diffSec < -60 || diffSec > 21600) continue;
-        const dirNum = (endId && parseInt(endId, 10) < parseInt(sid, 10)) ? 0 : 1;
+        // 台鐵精準方向判斷：
+        // 1) 跨東西部幹線（西站 < 6000 往東站 >= 6000 如板橋→花蓮/宜蘭：在西部段為順行/北上 dir=0；
+        //    東站 >= 6000 往西部北段 < 3000 如花蓮→台北/樹林：在東部段為逆行/北上 dir=1，往南迴 4000~5999 為順行/南下 dir=0）
+        // 2) 同幹線內優先依台鐵官方車次奇偶規則（偶數順行 dir=0、奇數逆行 dir=1），最後才比較站碼
+        const sidNum = parseInt(sid, 10);
+        const endNum = parseInt(endId, 10);
+        const trainNoNum = parseInt(trainNo, 10);
+        let dirNum;
+        if (!isEastTrunk && Number.isFinite(endNum) && endNum >= 6000) {
+          dirNum = 0; // 西部出發往東部幹線（經北迴/宜蘭）：西部段為順行北上
+        } else if (isEastTrunk && Number.isFinite(endNum) && endNum < 3000) {
+          dirNum = 1; // 東部出發往西部北段：東部段為逆行北上
+        } else if (isEastTrunk && Number.isFinite(endNum) && endNum >= 4000 && endNum < 6000) {
+          dirNum = 0; // 東部出發往南迴/屏東高雄：東部段為順行南下
+        } else if (Number.isFinite(trainNoNum) && trainNoNum > 0) {
+          dirNum = (trainNoNum % 2 === 0) ? 0 : 1; // 台鐵標準：偶數順行(0)、奇數逆行(1)
+        } else {
+          dirNum = (Number.isFinite(endNum) && endNum < sidNum) ? 0 : 1;
+        }
         // 東部幹線 (宜蘭/北迴/臺東 6xxx/7xxx) Direction 0(順行)為南下、1(逆行)為北上；西部幹線 0(順行)為北上、1(逆行)為南下
         const directionLabel = isEastTrunk
           ? (dirNum === 0 ? '南下' : '北上')
@@ -3284,21 +3593,28 @@ async function handleTraNearbyProxy(req, res, parsedUrl) {
       }
     }
 
-    // 2. 融合 Transitous 台灣 TDX GTFS 時刻表 (補充跨夜與後續即將發車班次)
+    // 2. 融合 Transitous 台灣 TDX GTFS 時刻表 (補充跨夜與後續即將發車班次，過濾已離站且避免重複疊加誤點)
     if (transitousRes.status === 'fulfilled' && Array.isArray(transitousRes.value?.stopTimes)) {
+      const nowMs = Date.now();
       for (const st of transitousRes.value.stopTimes) {
         const rm = String(st.routeId || '').match(/TRA_(\d+)_([01])_([A-Za-z0-9]+)/);
         const trainNo = rm ? rm[1] : String(st.tripShortName || '').trim();
         if (!trainNo) continue;
         const endName = String(st.headsign || st.tripTo?.name || '').trim().replace(/臺/g, '台');
         if (!endName || endName === sName.replace(/臺/g, '台')) continue;
-        const depIso = st.place?.departure || st.place?.scheduledDeparture || st.place?.arrival;
+        const isRealTimeDep = Boolean(st.realTime && st.place?.departure);
+        const schedIso = st.place?.scheduledDeparture || st.place?.departure || st.place?.arrival;
+        const depIso = isRealTimeDep ? st.place.departure : schedIso;
         const depMs = depIso ? Date.parse(depIso) : NaN;
+        const schedMs = schedIso ? Date.parse(schedIso) : depMs;
         if (!Number.isFinite(depMs)) continue;
-        const delayMin = liveDelayMap.get(trainNo) || 0;
-        const remainSec = Math.max(0, Math.round((depMs + delayMin * 60000 - Date.now()) / 1000));
-        if (remainSec > 32400) continue;
-        const twDep = new Date(depMs + 8 * 3600000).toISOString().slice(11, 16);
+        const delayMin = liveDelayMap.get(trainNo) || (isRealTimeDep && Number.isFinite(schedMs) ? Math.max(0, Math.round((depMs - schedMs) / 60000)) : 0);
+        const effectiveDepMs = isRealTimeDep ? depMs : (depMs + delayMin * 60000);
+        const rawRemainSec = Math.round((effectiveDepMs - nowMs) / 1000);
+        // 過濾已離站超過 60 秒之歷史班次，避免被夾成 0 秒偽裝進站
+        if (rawRemainSec < -60 || rawRemainSec > 32400) continue;
+        const remainSec = Math.max(0, rawRemainSec);
+        const twDep = new Date((Number.isFinite(schedMs) ? schedMs : depMs) + 8 * 3600000).toISOString().slice(11, 16);
         const dirNum = rm ? (parseInt(rm[2], 10) || 0) : (Number(st.directionId) === 1 ? 1 : 0);
         const directionLabel = isEastTrunk
           ? (dirNum === 0 ? '南下' : '北上')
@@ -3323,7 +3639,12 @@ async function handleTraNearbyProxy(req, res, parsedUrl) {
       }
     }
 
+    const bothSourcesFailed = (liveHtmlRes.status !== 'fulfilled' || !liveHtmlRes.value) &&
+      (transitousRes.status !== 'fulfilled' || !Array.isArray(transitousRes.value?.stopTimes));
     const trains = [...trainsMap.values()].sort((a, b) => a.remainSec - b.remainSec);
+    if (bothSourcesFailed && trains.length === 0) {
+      throw new Error('台鐵即時看板與時刻表上游均無回應');
+    }
     const payload = JSON.stringify({
       success: true,
       stations,
@@ -3332,7 +3653,13 @@ async function handleTraNearbyProxy(req, res, parsedUrl) {
       trains: trains.slice(0, 14),
       updateTimeDisplay: twNowStr
     });
-    setBoundedMap(cache.traNearbyMap, cacheKey, { payload, expireAt: now + 20000 }, 150);
+    if (trains.length > 0 || !cached?.payload) {
+      setBoundedMap(cache.traNearbyMap, cacheKey, { payload, expireAt: now + 20000 }, 150);
+    } else {
+      res.writeHead(200);
+      res.end(cached.payload);
+      return;
+    }
     res.writeHead(200);
     res.end(payload);
   } catch (err) {
@@ -3640,16 +3967,26 @@ async function handleParkingNearbyProxy(req, res, parsedUrl) {
     }
 
     pool.sort((a, b) => a.distMeters - b.distMeters);
+    if (inNorthMetroBox && pool.length === 0 && cached && cached.payload) {
+      res.writeHead(200);
+      res.end(cached.payload);
+      return;
+    }
     const payload = JSON.stringify({
       success: true,
       coverageSupported: inNorthMetroBox,
       lots: pool.slice(0, 10),
       updateTimeDisplay: getTaiwanTimeHHMMSS()
     });
-    setBoundedMap(cache.parkingNearbyMap, cacheKey, { payload, expireAt: now + 25000 }, 150);
+    setBoundedMap(cache.parkingNearbyMap, cacheKey, { payload, expireAt: now + (pool.length > 0 ? 25000 : 10000) }, 150);
     res.writeHead(200);
     res.end(payload);
   } catch (err) {
+    if (cached && cached.payload) {
+      res.writeHead(200);
+      res.end(cached.payload);
+      return;
+    }
     res.writeHead(502);
     res.end(JSON.stringify({ success: false, error: '無法取得周邊停車場即時空位', detail: err.message }));
   }
@@ -4350,7 +4687,7 @@ async function handleFlightsNearbyProxy(req, res, parsedUrl) {
 
   const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)}`;
   const now = Date.now();
-  const cached = cache.flightsNearbyMap.get(cacheKey);
+  const cached = getLruMap(cache.flightsNearbyMap, cacheKey);
   if (cached && now < cached.expireAt) {
     res.writeHead(200);
     res.end(cached.payload);
@@ -4358,9 +4695,15 @@ async function handleFlightsNearbyProxy(req, res, parsedUrl) {
   }
 
   try {
-    const data = await fetchNearbyFlightsData(lat, lon);
+    const data = await runSingleFlight(`flights:${cacheKey}`, () => fetchNearbyFlightsData(lat, lon));
+    const hasFlights = Array.isArray(data?.flights) && data.flights.length > 0;
+    if (!hasFlights && cached && cached.payload) {
+      res.writeHead(200);
+      res.end(cached.payload);
+      return;
+    }
     const payload = JSON.stringify(data);
-    setBoundedMap(cache.flightsNearbyMap, cacheKey, { payload, expireAt: now + 15000 }, 160);
+    setBoundedMap(cache.flightsNearbyMap, cacheKey, { payload, expireAt: Date.now() + (hasFlights ? 15000 : 8000) }, 160);
     res.writeHead(200);
     res.end(payload);
   } catch (err) {
@@ -4546,30 +4889,33 @@ async function fetchIssTelemetry() {
   };
 }
 
-function analyzeHourlyTideSeries(times = [], levels = []) {
+function analyzeHourlyTideSeries(times = [], levels = [], utcOffsetSeconds = 0) {
   if (!Array.isArray(times) || !Array.isArray(levels) || levels.length < 6) return null;
+  const offsetMs = Number.isFinite(Number(utcOffsetSeconds)) ? Number(utcOffsetSeconds) * 1000 : 0;
+  // Open-Meteo 若帶 timezone=auto，times[i] 為無尾綴之當地 ISO 時間（YYYY-MM-DDTHH:MM），需扣回 utcOffsetSeconds 轉回 UTC Epoch 才能與 Date.now() 精確比對
   const nowMs = Date.now();
   let curIdx = 0;
   let minDiff = Infinity;
   for (let i = 0; i < times.length; i++) {
-    const tMs = Date.parse(times[i] + 'Z');
+    const rawT = String(times[i] || '');
+    const tMs = (/[zZ]|[+-]\d{2}:\d{2}$/.test(rawT) ? Date.parse(rawT) : (Date.parse(rawT + 'Z') - offsetMs));
     const diff = Math.abs(tMs - nowMs);
     if (Number.isFinite(diff) && diff < minDiff) {
       minDiff = diff;
       curIdx = i;
     }
   }
-  const curVal = Number(levels[curIdx]);
-  const nextVal = Number(levels[Math.min(levels.length - 1, curIdx + 1)]);
-  if (!Number.isFinite(curVal)) return null;
-  const isRising = Number.isFinite(nextVal) ? nextVal >= curVal : true;
+  const curVal = toFiniteNum(levels[curIdx]);
+  const nextVal = toFiniteNum(levels[Math.min(levels.length - 1, curIdx + 1)]);
+  if (curVal === null) return null;
+  const isRising = nextVal !== null ? nextVal >= curVal : true;
   let nextHigh = null;
   let nextLow = null;
   for (let i = Math.max(1, curIdx); i < levels.length - 1; i++) {
-    const prev = Number(levels[i - 1]);
-    const v = Number(levels[i]);
-    const nxt = Number(levels[i + 1]);
-    if (!Number.isFinite(prev) || !Number.isFinite(v) || !Number.isFinite(nxt)) continue;
+    const prev = toFiniteNum(levels[i - 1]);
+    const v = toFiniteNum(levels[i]);
+    const nxt = toFiniteNum(levels[i + 1]);
+    if (prev === null || v === null || nxt === null) continue;
     const hhmm = String(times[i] || '').slice(11, 16);
     if (!nextHigh && v >= prev && v >= nxt && v > curVal - 0.05) {
       nextHigh = { time: hhmm, heightM: +v.toFixed(2) };
@@ -4605,7 +4951,7 @@ async function handleImmersiveLocalProxy(req, res, parsedUrl) {
   const cc = /^[A-Z]{2}$/.test(rawCc) ? rawCc : (nearestAirport.countryCode || 'TW');
   const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)},${cc}`;
   const now = Date.now();
-  const cached = cache.immersiveLocalMap.get(cacheKey);
+  const cached = getLruMap(cache.immersiveLocalMap, cacheKey);
   if (cached && now < cached.expireAt) {
     res.writeHead(200);
     res.end(cached.payload);
@@ -4613,25 +4959,27 @@ async function handleImmersiveLocalProxy(req, res, parsedUrl) {
   }
 
   try {
+    const payload = await runSingleFlight(`immersive:${cacheKey}`, async () => {
     const fetchMarine = async () => {
-      const u = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=wave_height,wave_direction,wave_period,swell_wave_height,sea_surface_temperature,ocean_current_velocity,ocean_current_direction,sea_level_height_msl&hourly=sea_level_height_msl&forecast_days=2`;
+      const u = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=wave_height,wave_direction,wave_period,swell_wave_height,sea_surface_temperature,ocean_current_velocity,ocean_current_direction,sea_level_height_msl&hourly=sea_level_height_msl&forecast_days=2&timezone=auto`;
       const j = await fetchJsonWithRetry(u, 0, 2400);
       const cur = j?.current;
       if (!cur || (cur.wave_height == null && cur.sea_surface_temperature == null && cur.sea_level_height_msl == null)) return null;
-      const tideInfo = analyzeHourlyTideSeries(j?.hourly?.time, j?.hourly?.sea_level_height_msl);
+      const tideInfo = analyzeHourlyTideSeries(j?.hourly?.time, j?.hourly?.sea_level_height_msl, j?.utc_offset_seconds || 0);
       return {
-        waveHeightM: cur.wave_height != null ? +Number(cur.wave_height).toFixed(2) : null,
-        waveDirDeg: cur.wave_direction != null ? Math.round(Number(cur.wave_direction)) : null,
-        wavePeriodSec: cur.wave_period != null ? +Number(cur.wave_period).toFixed(1) : null,
-        swellHeightM: cur.swell_wave_height != null ? +Number(cur.swell_wave_height).toFixed(2) : null,
-        seaTempC: cur.sea_surface_temperature != null ? +Number(cur.sea_surface_temperature).toFixed(1) : null,
-        seaLevelM: cur.sea_level_height_msl != null ? +Number(cur.sea_level_height_msl).toFixed(2) : null,
-        currentVelKmh: cur.ocean_current_velocity != null ? +Number(cur.ocean_current_velocity).toFixed(1) : null,
-        currentDirDeg: cur.ocean_current_direction != null ? Math.round(Number(cur.ocean_current_direction)) : null,
+        waveHeightM: toFiniteNum(cur.wave_height) !== null ? +Number(cur.wave_height).toFixed(2) : null,
+        waveDirDeg: toFiniteNum(cur.wave_direction) !== null ? Math.round(Number(cur.wave_direction)) : null,
+        wavePeriodSec: toFiniteNum(cur.wave_period) !== null ? +Number(cur.wave_period).toFixed(1) : null,
+        swellHeightM: toFiniteNum(cur.swell_wave_height) !== null ? +Number(cur.swell_wave_height).toFixed(2) : null,
+        seaTempC: toFiniteNum(cur.sea_surface_temperature) !== null ? +Number(cur.sea_surface_temperature).toFixed(1) : null,
+        seaLevelM: toFiniteNum(cur.sea_level_height_msl) !== null ? +Number(cur.sea_level_height_msl).toFixed(2) : null,
+        currentVelKmh: toFiniteNum(cur.ocean_current_velocity) !== null ? +Number(cur.ocean_current_velocity).toFixed(1) : null,
+        currentDirDeg: toFiniteNum(cur.ocean_current_direction) !== null ? Math.round(Number(cur.ocean_current_direction)) : null,
         tideState: tideInfo?.tideState || null,
         tideLabelZh: tideInfo?.tideLabelZh || null,
         nextHighTide: tideInfo?.nextHighTide || null,
-        nextLowTide: tideInfo?.nextLowTide || null
+        nextLowTide: tideInfo?.nextLowTide || null,
+        timezone: j?.timezone || null
       };
     };
 
@@ -4639,16 +4987,39 @@ async function handleImmersiveLocalProxy(req, res, parsedUrl) {
       const u = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,snowfall,snow_depth&hourly=freezing_level_height&forecast_days=1`;
       const j = await fetchJsonWithRetry(u, 0, 2400);
       if (!j) return null;
-      const elevM = Number.isFinite(Number(j.elevation)) ? Math.round(Number(j.elevation)) : null;
+      const elevM = toFiniteNum(j.elevation) !== null ? Math.round(Number(j.elevation)) : null;
       const cur = j.current || {};
-      const snowDepthCm = cur.snow_depth != null ? Math.round(Number(cur.snow_depth) * 100) : 0;
-      const snowfallCmHr = cur.snowfall != null ? +Number(cur.snowfall).toFixed(1) : 0;
+      const snowDepthCm = toFiniteNum(cur.snow_depth) !== null ? Math.round(Number(cur.snow_depth) * 100) : 0;
+      const snowfallCmHr = toFiniteNum(cur.snowfall) !== null ? +Number(cur.snowfall).toFixed(1) : 0;
       const freezeArr = j.hourly?.freezing_level_height;
-      const firstFreeze = Array.isArray(freezeArr) ? freezeArr.find(v => v != null && Number.isFinite(Number(v))) : null;
-      const curTemp = Number(cur.temperature_2m);
-      const freezingLevelM = firstFreeze != null
-        ? Math.round(Number(firstFreeze))
-        : (Number.isFinite(curTemp) ? (curTemp <= 0 ? 0 : Math.round((elevM || 0) + (curTemp / 6.5) * 1000)) : null);
+      const freezeTimes = j.hourly?.time;
+      let curFreezeVal = null;
+      if (Array.isArray(freezeArr) && freezeArr.length > 0) {
+        let bestIdx = 0;
+        let bestDiff = Infinity;
+        const nowUtcMs = Date.now();
+        if (Array.isArray(freezeTimes) && freezeTimes.length === freezeArr.length) {
+          for (let i = 0; i < freezeTimes.length; i++) {
+            const vNum = toFiniteNum(freezeArr[i]);
+            if (vNum === null) continue;
+            const tMs = Date.parse(String(freezeTimes[i]) + 'Z');
+            const diff = Math.abs(tMs - nowUtcMs);
+            if (Number.isFinite(diff) && diff < bestDiff) {
+              bestDiff = diff;
+              bestIdx = i;
+              curFreezeVal = vNum;
+            }
+          }
+        }
+        if (curFreezeVal === null) {
+          const fallbackVal = freezeArr.find(v => toFiniteNum(v) !== null);
+          curFreezeVal = toFiniteNum(fallbackVal);
+        }
+      }
+      const curTemp = toFiniteNum(cur.temperature_2m);
+      const freezingLevelM = curFreezeVal !== null
+        ? Math.round(curFreezeVal)
+        : (curTemp !== null ? (curTemp <= 0 ? 0 : Math.round((elevM || 0) + (curTemp / 6.5) * 1000)) : null);
       return {
         elevationM: elevM,
         snowDepthCm,
@@ -4747,23 +5118,44 @@ async function handleImmersiveLocalProxy(req, res, parsedUrl) {
       issData.distKm = Math.round(calcDistanceMeters(lat, lon, issData.lat, issData.lon) / 1000);
     }
 
-    const payload = JSON.stringify({
+    const marineVal = marineRes.status === 'fulfilled' ? marineRes.value : null;
+    const alpineVal = alpineRes.status === 'fulfilled' ? alpineRes.value : null;
+    const newsVal = newsRes.status === 'fulfilled' ? newsRes.value : [];
+    const radiosVal = radiosRes.status === 'fulfilled' ? radiosRes.value : [];
+    const landmarksVal = landmarksRes.status === 'fulfilled' ? landmarksRes.value : [];
+    const holidaysVal = holidaysRes.status === 'fulfilled' ? holidaysRes.value : [];
+    const hasAnyRealData = Boolean(marineVal || alpineVal || issData || newsVal.length || landmarksVal.length || holidaysVal.length);
+
+    const outPayload = JSON.stringify({
       success: true,
       countryCode: cc,
       countryName: nearestAirport.country || cc,
-      marine: marineRes.status === 'fulfilled' ? marineRes.value : null,
-      alpine: alpineRes.status === 'fulfilled' ? alpineRes.value : null,
+      marine: marineVal,
+      alpine: alpineVal,
       iss: issData,
-      news: newsRes.status === 'fulfilled' ? newsRes.value : [],
-      radios: radiosRes.status === 'fulfilled' ? radiosRes.value : [],
-      landmarks: landmarksRes.status === 'fulfilled' ? landmarksRes.value : [],
-      holidays: holidaysRes.status === 'fulfilled' ? holidaysRes.value : [],
+      news: newsVal,
+      radios: radiosVal,
+      landmarks: landmarksVal,
+      holidays: holidaysVal,
       fetchedAt: new Date().toISOString()
     });
-    setBoundedMap(cache.immersiveLocalMap, cacheKey, { payload, expireAt: now + 180000 }, 160);
+    if (hasAnyRealData) {
+      setBoundedMap(cache.immersiveLocalMap, cacheKey, { payload: outPayload, expireAt: Date.now() + 180000 }, 160);
+    } else if (!cached?.payload) {
+      setBoundedMap(cache.immersiveLocalMap, cacheKey, { payload: outPayload, expireAt: Date.now() + 20000 }, 160);
+    } else {
+      return cached.payload;
+    }
+    return outPayload;
+    });
     res.writeHead(200);
     res.end(payload);
   } catch (err) {
+    if (cached && cached.payload) {
+      res.writeHead(200);
+      res.end(cached.payload);
+      return;
+    }
     res.writeHead(502);
     res.end(JSON.stringify({ success: false, error: '無法取得身歷其境在地脈動資訊', detail: err.message }));
   }
@@ -4819,15 +5211,19 @@ function handleWallSyncApi(req, res, parsedUrl) {
     const chunks = [];
     let totalBytes = 0;
     let aborted = false;
-    req.setTimeout(6000, () => {
+    // 使用獨立 setTimeout 而非 req.setTimeout，避免 Keep-Alive 共享 socket 殘留逾時干擾後續請求
+    const bodyReadTimer = setTimeout(() => {
       aborted = true;
       if (!res.headersSent && !res.writableEnded && !res.destroyed) {
         res.writeHead(408);
         res.end(JSON.stringify({ success: false, error: '讀取同步內容逾時' }));
       }
-      req.destroy();
-    });
+      try { req.destroy(); } catch (_) {}
+    }, 6000);
+    const clearReadTimer = () => clearTimeout(bodyReadTimer);
+    req.on('close', clearReadTimer);
     req.on('error', () => {
+      clearReadTimer();
       aborted = true;
       if (!res.headersSent && !res.writableEnded && !res.destroyed) {
         res.writeHead(400);
@@ -4838,6 +5234,7 @@ function handleWallSyncApi(req, res, parsedUrl) {
       if (aborted) return;
       totalBytes += chunk.length;
       if (totalBytes > 49152) {
+        clearReadTimer();
         aborted = true;
         if (!res.headersSent && !res.writableEnded && !res.destroyed) {
           res.writeHead(413);
@@ -4849,6 +5246,7 @@ function handleWallSyncApi(req, res, parsedUrl) {
       chunks.push(chunk);
     });
     req.on('end', () => {
+      clearReadTimer();
       if (aborted || res.headersSent || res.writableEnded || res.destroyed) return;
       try {
         const rawBody = Buffer.concat(chunks).toString('utf8');
@@ -5067,11 +5465,21 @@ async function handleSizenkenLiveProxy(req, res, parsedUrl) {
           throw new Error(`找不到編號 ${no} 之最新影像路徑`);
         }
         const jpegBuf = await fetchSizenkenJpegBuffer(imgUrl, 9000);
+        // 限制日本環境省圖片快取總記憶體上限 32MB，防止長期膨脹至數百 MB
+        const SIZENKEN_MAX_TOTAL_BYTES = 32 * 1024 * 1024;
         setBoundedMap(cache.sizenkenMap, no, {
           buffer: jpegBuf,
           imageUrl: imgUrl,
           expireAt: Date.now() + 90000
-        }, 80);
+        }, 48);
+        let totalSizenBytes = 0;
+        for (const item of cache.sizenkenMap.values()) totalSizenBytes += (item?.buffer?.length || 0);
+        while (totalSizenBytes > SIZENKEN_MAX_TOTAL_BYTES && cache.sizenkenMap.size > 1) {
+          const oldestNo = cache.sizenkenMap.keys().next().value;
+          const oldVal = cache.sizenkenMap.get(oldestNo);
+          cache.sizenkenMap.delete(oldestNo);
+          totalSizenBytes -= (oldVal?.buffer?.length || 0);
+        }
         return jpegBuf;
       })().finally(() => {
         cache.sizenkenInFlight.delete(no);
@@ -5158,23 +5566,56 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // 1. 統一 API CORS 標頭與 OPTIONS 預檢處理
+  // 1. 統一 API CORS 標頭、OPTIONS 預檢與透明 Brotli/Gzip 壓縮
+  serverTelemetry.requestsTotal += 1;
   if (pathname.startsWith('/api/')) {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, HEAD, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Cache-Control, Range, Authorization, X-Requested-With, X-Google-Places-Key, X-YouTube-Api-Key, X-DeepL-Key');
-    res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Content-Type');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Content-Type, X-YouBike-Coverage');
     if (req.method === 'OPTIONS') {
       res.writeHead(204);
       res.end();
       return;
     }
+    const isBinaryOrStreamRoute = pathname.startsWith('/api/bote/') || pathname === '/api/sizenken/live' || pathname === '/api/foreign-pulse/image';
+    if (!isBinaryOrStreamRoute) {
+      installSmartApiCompression(req, res);
+    }
   }
 
   if (pathname === '/api/health') {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    const mem = process.memoryUsage();
+    const snapNames = ['thsr.json', 'tymetro.json', 'metro-live.json', 'youbike.json', 'parking.json', 'foreign-pulse.json', 'sky-pulse.json'];
+    const snapshots = {};
+    for (const f of snapNames) {
+      try {
+        const st = fs.statSync(path.join(PUBLIC_DIR, 'data', f));
+        snapshots[f] = { sizeKB: Math.round(st.size / 1024), updatedAt: st.mtime.toISOString(), ageMin: Math.max(0, Math.round((Date.now() - st.mtimeMs) / 60000)) };
+      } catch (_) {}
+    }
+    const savedPct = serverTelemetry.bytesRawServed > 0
+      ? Math.max(0, Math.round((1 - serverTelemetry.bytesWireServed / serverTelemetry.bytesRawServed) * 100))
+      : 0;
     res.writeHead(200);
-    res.end(req.method === 'HEAD' ? '' : JSON.stringify({ ok: true, uptimeSec: Math.round(process.uptime()) }));
+    res.end(req.method === 'HEAD' ? '' : JSON.stringify({
+      ok: true,
+      uptimeSec: Math.round(process.uptime()),
+      memoryRssMB: Math.round((mem.rss || 0) / 1048576),
+      heapUsedMB: Math.round((mem.heapUsed || 0) / 1048576),
+      compression: {
+        enabled: true,
+        compressedResponses: serverTelemetry.compressedResponses,
+        notModified304: serverTelemetry.notModified304,
+        staticCacheHits: serverTelemetry.staticCacheHits,
+        staticCacheMB: +(staticAssetCacheBytes / 1048576).toFixed(2),
+        savedBandwidthPct: savedPct
+      },
+      snapshots,
+      serverTime: new Date().toISOString()
+    }));
     return;
   }
   if (pathname === '/api/weather') {
@@ -5399,16 +5840,92 @@ const server = http.createServer((req, res) => {
     };
 
     const contentType = mimeTypes[ext] || 'application/octet-stream';
-    const cacheCtrl = normLower.startsWith('data/') ? 'no-cache' : 'public, max-age=30';
+    const isImageAsset = ext === '.png' || ext === '.jpg' || ext === '.jpeg' || ext === '.webp' || ext === '.ico';
+    const isCompressibleStatic = !isImageAsset && (ext === '.html' || ext === '.js' || ext === '.css' || ext === '.json' || ext === '.webmanifest' || ext === '.svg');
+    const cacheCtrl = normLower.startsWith('data/')
+      ? 'no-cache'
+      : (isImageAsset ? 'public, max-age=86400' : 'public, max-age=30, must-revalidate');
     const extraSecurityHeaders = ext === '.html' ? { 'X-Frame-Options': 'SAMEORIGIN' } : {};
-    if (req.method === 'HEAD') {
-      res.writeHead(200, {
-        'Content-Type': contentType,
-        'Content-Length': stats.size,
+    const etag = `W/"${stats.size}-${Math.trunc(stats.mtimeMs)}"`;
+    const lastModified = stats.mtime.toUTCString();
+
+    const inm = String(req.headers['if-none-match'] || '').trim();
+    const ims = String(req.headers['if-modified-since'] || '').trim();
+    if (inm === etag || (ims && Date.parse(ims) >= Math.floor(stats.mtimeMs / 1000) * 1000)) {
+      serverTelemetry.notModified304 += 1;
+      res.writeHead(304, {
+        'ETag': etag,
+        'Last-Modified': lastModified,
         'Cache-Control': cacheCtrl,
+        ...(isCompressibleStatic ? { 'Vary': 'Accept-Encoding' } : {}),
         ...extraSecurityHeaders
       });
       res.end();
+      return;
+    }
+
+    const sendStaticEntry = (entry) => {
+      if (res.headersSent || res.writableEnded || res.destroyed) return;
+      const chosenEnc = (isCompressibleStatic && entry.rawBuf.length >= 1024)
+        ? negotiateCompression(req.headers['accept-encoding'])
+        : 'identity';
+      let bodyBuf = entry.rawBuf;
+      let contentEncoding = '';
+      if (chosenEnc === 'br') {
+        if (!entry.brBuf) {
+          try {
+            entry.brBuf = zlib.brotliCompressSync(entry.rawBuf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } });
+            entry.totalBytes += entry.brBuf.length;
+            staticAssetCacheBytes += entry.brBuf.length;
+            evictStaticCacheIfNeeded(0);
+          } catch (_) {
+            entry.brBuf = null;
+          }
+        }
+        if (entry.brBuf) {
+          bodyBuf = entry.brBuf;
+          contentEncoding = 'br';
+        }
+      } else if (chosenEnc === 'gzip') {
+        if (!entry.gzipBuf) {
+          try {
+            entry.gzipBuf = zlib.gzipSync(entry.rawBuf, { level: 6 });
+            entry.totalBytes += entry.gzipBuf.length;
+            staticAssetCacheBytes += entry.gzipBuf.length;
+            evictStaticCacheIfNeeded(0);
+          } catch (_) {
+            entry.gzipBuf = null;
+          }
+        }
+        if (entry.gzipBuf) {
+          bodyBuf = entry.gzipBuf;
+          contentEncoding = 'gzip';
+        }
+      }
+
+      const headers = {
+        'Content-Type': contentType,
+        'Content-Length': bodyBuf.length,
+        'Cache-Control': cacheCtrl,
+        'ETag': etag,
+        'Last-Modified': lastModified,
+        ...extraSecurityHeaders
+      };
+      if (isCompressibleStatic) headers['Vary'] = 'Accept-Encoding';
+      if (contentEncoding) {
+        headers['Content-Encoding'] = contentEncoding;
+        serverTelemetry.compressedResponses += 1;
+      }
+      serverTelemetry.bytesRawServed += entry.rawBuf.length;
+      serverTelemetry.bytesWireServed += req.method === 'HEAD' ? 0 : bodyBuf.length;
+      res.writeHead(200, headers);
+      res.end(req.method === 'HEAD' ? undefined : bodyBuf);
+    };
+
+    const cachedEntry = getLruMap(staticAssetCache, filePath);
+    if (cachedEntry && cachedEntry.mtimeMs === stats.mtimeMs && cachedEntry.size === stats.size) {
+      serverTelemetry.staticCacheHits += 1;
+      sendStaticEntry(cachedEntry);
       return;
     }
 
@@ -5419,22 +5936,72 @@ const server = http.createServer((req, res) => {
         res.end('伺服器讀取檔案失敗');
         return;
       }
-      res.writeHead(200, {
-        'Content-Type': contentType,
-        'Content-Length': content.length,
-        'Cache-Control': cacheCtrl,
-        ...extraSecurityHeaders
-      });
-      res.end(content);
+      const entry = {
+        mtimeMs: stats.mtimeMs,
+        size: stats.size,
+        rawBuf: content,
+        gzipBuf: null,
+        brBuf: null,
+        totalBytes: content.length
+      };
+      if (content.length <= 12 * 1024 * 1024) {
+        const old = staticAssetCache.get(filePath);
+        if (old) {
+          staticAssetCache.delete(filePath);
+          staticAssetCacheBytes = Math.max(0, staticAssetCacheBytes - (old.totalBytes || 0));
+        }
+        evictStaticCacheIfNeeded(entry.totalBytes);
+        staticAssetCache.set(filePath, entry);
+        staticAssetCacheBytes += entry.totalBytes;
+      }
+      sendStaticEntry(entry);
     });
   });
 });
+
+// 定期清除過期記憶體快取項目（每 5 分鐘執行一次，unref 不阻擋行程正常退出）
+const cacheSweeperTimer = setInterval(() => {
+  const now = Date.now();
+  const mapEntries = [
+    cache.metroCarWeightMap, cache.weatherMap, cache.geocodeMap, cache.busStationMap,
+    cache.busEtaMap, cache.busRouteMetaMap, cache.busRouteStopsMap, cache.youbikeCityMap,
+    cache.intlGeocodeMap, cache.intlTransitMap, cache.intlTripMap, cache.cityBikesNetMap,
+    cache.traNearbyMap, cache.parkingNearbyMap, cache.flightsNearbyMap,
+    cache.immersiveLocalMap, cache.wallSyncMap, cache.wallSyncRateMap, cache.sizenkenMap
+  ];
+  for (const m of mapEntries) {
+    if (!m || typeof m.entries !== 'function') continue;
+    for (const [k, v] of m.entries()) {
+      const exp = v && (v.expireAt || v.resetAt || 0);
+      if (exp > 0 && now >= exp + 300000) {
+        m.delete(k);
+      }
+    }
+  }
+}, 5 * 60 * 1000);
+if (typeof cacheSweeperTimer.unref === 'function') cacheSweeperTimer.unref();
 
 server.requestTimeout = 30000;
 server.headersTimeout = 15000;
 server.keepAliveTimeout = 5000;
 
 if (require.main === module) {
+  process.on('unhandledRejection', (reason) => {
+    console.error('[雙埔監控系統] 未攔截之非同步異常:', reason instanceof Error ? reason.message : reason);
+  });
+  process.on('uncaughtException', (err) => {
+    console.error('[雙埔監控系統] 未攔截之例外錯誤:', err && err.stack ? err.stack : err);
+  });
+  const gracefulShutdown = (sig) => {
+    console.log(`[雙埔監控系統] 收到 ${sig} 訊號，正在優雅關閉伺服器...`);
+    try { clearInterval(cacheSweeperTimer); } catch (_) {}
+    try { boteHttpsAgent.destroy(); } catch (_) {}
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 4000).unref();
+  };
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+
   server.on('error', (err) => {
     console.error(`[雙埔監控系統] 伺服器啟動或運行異常 (${err.code || 'ERROR'}):`, err.message);
   });

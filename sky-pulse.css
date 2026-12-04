@@ -572,9 +572,9 @@ input[type="search"].sp-search-input::-webkit-search-cancel-button {
 
 .sp-search-clear {
   position: absolute;
-  right: 6px;
-  width: 26px;
-  height: 26px;
+  right: 4px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   border: none;
   background: rgba(148, 163, 184, 0.22);
@@ -583,7 +583,7 @@ input[type="search"].sp-search-input::-webkit-search-cancel-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.85rem;
+  font-size: 0.9rem;
 }
 
 .sp-search-clear[hidden] {
@@ -618,20 +618,57 @@ html[data-theme="light"] .sp-map-box .leaflet-tile-pane {
   filter: none;
 }
 
+.sp-map-box.is-touch-locked,
+.sp-map-box.is-touch-locked .leaflet-pane,
+.sp-map-box.is-touch-locked .leaflet-container {
+  touch-action: pan-y !important;
+}
+
+/* 深色主題 Leaflet 縮放鈕與版權列高對比適配（消除刺眼白塊） */
+.sp-map-box .leaflet-control-zoom a {
+  background: rgba(15, 23, 42, 0.9) !important;
+  color: #e2e8f0 !important;
+  border-color: rgba(148, 163, 184, 0.32) !important;
+}
+.sp-map-box .leaflet-control-zoom a:hover {
+  background: rgba(30, 41, 59, 0.96) !important;
+  color: #38bdf8 !important;
+}
+.sp-map-box .leaflet-control-attribution {
+  background: rgba(15, 23, 42, 0.82) !important;
+  color: #94a3b8 !important;
+}
+.sp-map-box .leaflet-control-attribution a {
+  color: #7dd3fc !important;
+}
+html[data-theme="light"] .sp-map-box .leaflet-control-zoom a {
+  background: rgba(255, 255, 255, 0.94) !important;
+  color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
+}
+html[data-theme="light"] .sp-map-box .leaflet-control-attribution {
+  background: rgba(255, 255, 255, 0.86) !important;
+  color: #475569 !important;
+}
+html[data-theme="light"] .sp-map-box .leaflet-control-attribution a {
+  color: #0284c7 !important;
+}
+
 .sp-map-lock-hint {
   position: absolute;
   right: 10px;
-  bottom: 24px;
+  bottom: 34px;
   z-index: 400;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 10px;
+  min-height: 38px;
+  padding: 6px 12px;
   border-radius: 999px;
-  background: rgba(2, 6, 23, 0.84);
-  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: rgba(2, 6, 23, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.55);
   color: #e0f2fe;
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   font-weight: 800;
   cursor: pointer;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
@@ -1322,4 +1359,20 @@ html[data-theme="light"] .sp-modal-bottom-bar {
   .sp-modal-overlay { padding: 8px; }
   .sp-modal-dialog { max-height: 94dvh; border-radius: 14px; }
   .sp-modal-body { padding: 12px 12px calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .sp-panel-head .sp-pill-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    max-width: 100%;
+  }
+  .sp-panel-head .sp-pill-strip::-webkit-scrollbar { display: none; }
+  .sp-panel-head .sp-pill-strip .sp-pill,
+  .sp-panel-head .sp-pill-strip .sp-btn { flex: 0 0 auto; }
+}
+
+@media (max-width: 480px) {
+  .sp-metrics-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

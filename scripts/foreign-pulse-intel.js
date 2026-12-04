@@ -1576,13 +1576,23 @@ function parseHmToMins(hm) {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 }
 
+function toFiniteNumOrNull(val) {
+  if (val === null || val === undefined || val === '' || typeof val === 'boolean') return null;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : null;
+}
+
 function mapWmoWeatherIcon(code, taiwanHour = null, sunriseHm = '', sunsetHm = '', nowMins = null) {
-  const c = Number(code);
-  let isNight = Number.isFinite(Number(taiwanHour)) && (Number(taiwanHour) >= 18 || Number(taiwanHour) < 6);
+  const c = toFiniteNumOrNull(code);
+  if (c === null) return '🌤️';
+  // 僅當有明確傳入當前小時或分鐘（即時天氣）才判斷夜間月亮；多日預報省略 taiwanHour 時固定顯示白天圖示
+  const hrNum = toFiniteNumOrNull(taiwanHour);
+  let isNight = hrNum !== null && (hrNum >= 18 || hrNum < 6);
   const srM = parseHmToMins(sunriseHm);
   const ssM = parseHmToMins(sunsetHm);
-  if (srM !== null && ssM !== null && Number.isFinite(Number(nowMins))) {
-    isNight = Number(nowMins) < srM || Number(nowMins) >= ssM;
+  const nowM = toFiniteNumOrNull(nowMins);
+  if (srM !== null && ssM !== null && nowM !== null) {
+    isNight = nowM < srM || nowM >= ssM;
   }
   if (c === 0) return isNight ? '🌙' : '☀️';
   if (c === 1 || c === 2) return isNight ? '🌙' : '⛅';
@@ -1594,12 +1604,14 @@ function mapWmoWeatherIcon(code, taiwanHour = null, sunriseHm = '', sunsetHm = '
 }
 
 function classifyUsAqi(aqi) {
-  const n = Number(aqi);
-  if (!Number.isFinite(n)) return { level: 'unknown', label: '待測' };
+  const n = toFiniteNumOrNull(aqi);
+  if (n === null) return { level: 'unknown', label: '待測' };
   if (n <= 50) return { level: 'good', label: '良好' };
   if (n <= 100) return { level: 'moderate', label: '普通' };
   if (n <= 150) return { level: 'sensitive', label: '敏感族群注意' };
-  return { level: 'unhealthy', label: '偏差' };
+  if (n <= 200) return { level: 'unhealthy', label: '對所有族群不健康' };
+  if (n <= 300) return { level: 'very-unhealthy', label: '非常不健康' };
+  return { level: 'hazardous', label: '危害等級' };
 }
 
 function formatHmFromIsoLocal(raw) {
@@ -1657,22 +1669,22 @@ async function fetchTaipeiWeather(opts = {}) {
       const { taiwanHour, isoDateHour } = getTaiwanClock();
       const dayLabels = ['今日', '明日', '後日'];
       const parseCity = (json, aqiJson, meta) => {
-        const tempRaw = Number(json?.current?.temperature_2m);
-        const appRaw = Number(json?.current?.apparent_temperature);
-        const humRaw = Number(json?.current?.relative_humidity_2m);
-        const codeRaw = Number(json?.current?.weather_code);
-        const tempC = Number.isFinite(tempRaw) ? Math.round(tempRaw * 10) / 10 : null;
-        const apparentTempC = Number.isFinite(appRaw) ? Math.round(appRaw * 10) / 10 : tempC;
-        const humidity = Number.isFinite(humRaw) ? Math.round(humRaw) : null;
-        const weatherCode = Number.isFinite(codeRaw) ? codeRaw : null;
+        const tempRaw = toFiniteNumOrNull(json?.current?.temperature_2m);
+        const appRaw = toFiniteNumOrNull(json?.current?.apparent_temperature);
+        const humRaw = toFiniteNumOrNull(json?.current?.relative_humidity_2m);
+        const codeRaw = toFiniteNumOrNull(json?.current?.weather_code);
+        const tempC = tempRaw !== null ? Math.round(tempRaw * 10) / 10 : null;
+        const apparentTempC = appRaw !== null ? Math.round(appRaw * 10) / 10 : tempC;
+        const humidity = humRaw !== null ? Math.round(humRaw) : null;
+        const weatherCode = codeRaw !== null ? codeRaw : null;
 
         let rainProb = null;
         const times = Array.isArray(json?.hourly?.time) ? json.hourly.time : [];
         const probs = Array.isArray(json?.hourly?.precipitation_probability) ? json.hourly.precipitation_probability : [];
         const exactIdx = times.indexOf(isoDateHour);
-        const chosenProb = exactIdx >= 0 ? probs[exactIdx] : probs[taiwanHour];
-        if (Number.isFinite(Number(chosenProb))) {
-          rainProb = clamp(Math.round(Number(chosenProb)), 0, 100);
+        const chosenProb = toFiniteNumOrNull(exactIdx >= 0 ? probs[exactIdx] : probs[taiwanHour]);
+        if (chosenProb !== null) {
+          rainProb = clamp(Math.round(chosenProb), 0, 100);
         }
         const dailySunrise = Array.isArray(json?.daily?.sunrise) ? json.daily.sunrise : [];
         const dailySunset = Array.isArray(json?.daily?.sunset) ? json.daily.sunset : [];
@@ -1692,24 +1704,27 @@ async function fetchTaipeiWeather(opts = {}) {
         const dailyRain = Array.isArray(json?.daily?.precipitation_probability_max) ? json.daily.precipitation_probability_max : [];
 
         const forecast3d = dailyTimes.slice(0, 3).map((d, di) => {
-          const dc = Number(dailyCodes[di]);
+          const dc = toFiniteNumOrNull(dailyCodes[di]);
+          const dMax = toFiniteNumOrNull(dailyMax[di]);
+          const dMin = toFiniteNumOrNull(dailyMin[di]);
+          const dRain = toFiniteNumOrNull(dailyRain[di]);
           return {
             date: String(d || '').slice(5),
             label: dayLabels[di] || String(d || '').slice(5),
-            icon: Number.isFinite(dc) ? mapWmoWeatherIcon(dc) : '🌤️',
-            conditionLabel: Number.isFinite(dc) ? mapWmoWeatherCode(dc) : '多雲',
-            maxC: Number.isFinite(Number(dailyMax[di])) ? Math.round(Number(dailyMax[di])) : null,
-            minC: Number.isFinite(Number(dailyMin[di])) ? Math.round(Number(dailyMin[di])) : null,
-            rainProbMax: Number.isFinite(Number(dailyRain[di])) ? clamp(Math.round(Number(dailyRain[di])), 0, 100) : null
+            icon: dc !== null ? mapWmoWeatherIcon(dc) : '🌤️',
+            conditionLabel: dc !== null ? mapWmoWeatherCode(dc) : '多雲',
+            maxC: dMax !== null ? Math.round(dMax) : null,
+            minC: dMin !== null ? Math.round(dMin) : null,
+            rainProbMax: dRain !== null ? clamp(Math.round(dRain), 0, 100) : null
           };
         });
 
-        const usAqiRaw = Number(aqiJson?.current?.us_aqi);
-        const pm25Raw = Number(aqiJson?.current?.pm2_5);
-        const pm10Raw = Number(aqiJson?.current?.pm10);
-        const uvCurRaw = Number(aqiJson?.current?.uv_index);
-        const uvMaxRaw = Number(dailyUvMax[0]);
-        const usAqi = Number.isFinite(usAqiRaw) ? Math.round(usAqiRaw) : null;
+        const usAqiRaw = toFiniteNumOrNull(aqiJson?.current?.us_aqi);
+        const pm25Raw = toFiniteNumOrNull(aqiJson?.current?.pm2_5);
+        const pm10Raw = toFiniteNumOrNull(aqiJson?.current?.pm10);
+        const uvCurRaw = toFiniteNumOrNull(aqiJson?.current?.uv_index);
+        const uvMaxRaw = toFiniteNumOrNull(dailyUvMax[0]);
+        const usAqi = usAqiRaw !== null ? Math.round(usAqiRaw) : null;
         const aqiMeta = classifyUsAqi(usAqi);
 
         return {
@@ -1728,10 +1743,10 @@ async function fetchTaipeiWeather(opts = {}) {
           usAqi,
           aqiLevel: aqiMeta.level,
           aqiLabel: aqiMeta.label,
-          pm25: Number.isFinite(pm25Raw) ? Math.round(pm25Raw * 10) / 10 : null,
-          pm10: Number.isFinite(pm10Raw) ? Math.round(pm10Raw * 10) / 10 : null,
-          uvIndex: Number.isFinite(uvCurRaw) ? Math.round(uvCurRaw * 10) / 10 : null,
-          uvMax: Number.isFinite(uvMaxRaw) ? Math.round(uvMaxRaw * 10) / 10 : null,
+          pm25: pm25Raw !== null ? Math.round(pm25Raw * 10) / 10 : null,
+          pm10: pm10Raw !== null ? Math.round(pm10Raw * 10) / 10 : null,
+          uvIndex: uvCurRaw !== null ? Math.round(uvCurRaw * 10) / 10 : null,
+          uvMax: uvMaxRaw !== null ? Math.round(uvMaxRaw * 10) / 10 : null,
           sunrise: formatHmFromIsoLocal(dailySunrise[0]),
           sunset: formatHmFromIsoLocal(dailySunset[0]),
           forecast3d
@@ -2258,13 +2273,18 @@ async function fetchOfficialTaiwanAirportSchedules(opts = {}) {
       if (isLikelyCargoFlight(flightNo, flightNo, String(item.airLineCode || ''), String(item.airPlaneType || ''))) continue;
 
       const schedMs = parseTwDateTimeMs(todayStr, item.expectTime);
-      const actMs = item.realTime ? parseTwDateTimeMs(todayStr, item.realTime) : null;
+      let actMs = item.realTime ? parseTwDateTimeMs(todayStr, item.realTime) : null;
+      // 跨午夜延誤或提前班次補正（例：預定 23:45 延誤至隔日 00:15，避免 delayMin 誤算為 -1410 分）
+      if (Number.isFinite(schedMs) && Number.isFinite(actMs)) {
+        if (actMs - schedMs < -12 * 3600000) actMs += 86400000;
+        else if (actMs - schedMs > 12 * 3600000) actMs -= 86400000;
+      }
       const effMs = Number.isFinite(actMs) ? actMs : schedMs;
       if (!Number.isFinite(effMs)) continue;
 
       const delayMin = Number.isFinite(schedMs) && Number.isFinite(actMs)
         ? Math.round((actMs - schedMs) / 60000)
-        : 0;
+        : null;
       const rec = {
         twAirport: 'KHH',
         dir,
@@ -6300,6 +6320,24 @@ function loadFallbackPostsAndSpotsFromDisk() {
   }
 }
 
+const intelApiCacheState = {
+  payloadStr: '',
+  expireAt: 0,
+  lastForceMs: 0,
+  inFlight: null
+};
+
+function loadFallbackIntelFromDisk() {
+  try {
+    const filePath = intelConfig.snapshotFilePath;
+    if (!filePath || !fs.existsSync(filePath)) return null;
+    const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    return raw && raw.intel && typeof raw.intel === 'object' ? raw.intel : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 async function handleIntelApi(req, res, parsedUrl) {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     if (!res.headersSent && !res.writableEnded) {
@@ -6310,44 +6348,79 @@ async function handleIntelApi(req, res, parsedUrl) {
   }
 
   const headOnly = req.method === 'HEAD';
-  const force = Boolean(parsedUrl && parsedUrl.searchParams && parsedUrl.searchParams.get('refresh') === '1');
+  const now = Date.now();
+  const wantForce = Boolean(parsedUrl && parsedUrl.searchParams && parsedUrl.searchParams.get('refresh') === '1');
+  const allowForce = wantForce && (now - intelApiCacheState.lastForceMs >= 60000);
 
-  try {
-    let ctx = { posts: [], spots: [] };
-    if (typeof intelConfig.getFeedContext === 'function') {
-      try {
-        const fetched = await intelConfig.getFeedContext();
-        if (fetched && typeof fetched === 'object') {
-          ctx = {
-            posts: Array.isArray(fetched.posts) ? fetched.posts : [],
-            spots: Array.isArray(fetched.spots) ? fetched.spots : []
-          };
-        }
-      } catch (_) {
-        ctx = loadFallbackPostsAndSpotsFromDisk();
-      }
-    } else {
-      ctx = loadFallbackPostsAndSpotsFromDisk();
-    }
-
-    const intel = await buildForeignPulseIntel({
-      posts: ctx.posts,
-      spots: ctx.spots,
-      translateTexts: intelConfig.translateTexts,
-      isDisallowedRedirectHost: intelConfig.isDisallowedRedirectHost,
-      setBoundedMap: intelConfig.setBoundedMap,
-      force
-    });
-
+  if (!allowForce && intelApiCacheState.payloadStr && now < intelApiCacheState.expireAt) {
     if (res.headersSent || res.writableEnded || res.destroyed) return;
-    const body = JSON.stringify({ success: true, intel });
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'public, max-age=120'
     });
+    res.end(headOnly ? '' : intelApiCacheState.payloadStr);
+    return;
+  }
+
+  try {
+    if (allowForce) intelApiCacheState.lastForceMs = now;
+    if (!intelApiCacheState.inFlight) {
+      intelApiCacheState.inFlight = (async () => {
+        let ctx = { posts: [], spots: [] };
+        if (typeof intelConfig.getFeedContext === 'function') {
+          try {
+            const fetched = await intelConfig.getFeedContext();
+            if (fetched && typeof fetched === 'object') {
+              ctx = {
+                posts: Array.isArray(fetched.posts) ? fetched.posts : [],
+                spots: Array.isArray(fetched.spots) ? fetched.spots : []
+              };
+            }
+          } catch (_) {
+            ctx = loadFallbackPostsAndSpotsFromDisk();
+          }
+        } else {
+          ctx = loadFallbackPostsAndSpotsFromDisk();
+        }
+
+        const intel = await buildForeignPulseIntel({
+          posts: ctx.posts,
+          spots: ctx.spots,
+          translateTexts: intelConfig.translateTexts,
+          isDisallowedRedirectHost: intelConfig.isDisallowedRedirectHost,
+          setBoundedMap: intelConfig.setBoundedMap,
+          force: allowForce
+        });
+
+        const body = JSON.stringify({ success: true, intel });
+        intelApiCacheState.payloadStr = body;
+        intelApiCacheState.expireAt = Date.now() + 90000;
+        return body;
+      })().finally(() => {
+        intelApiCacheState.inFlight = null;
+      });
+    }
+
+    const body = await intelApiCacheState.inFlight;
+    if (res.headersSent || res.writableEnded || res.destroyed) return;
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': allowForce ? 'no-store' : 'public, max-age=120'
+    });
     res.end(headOnly ? '' : body);
   } catch (err) {
     if (res.headersSent || res.writableEnded || res.destroyed) return;
+    if (intelApiCacheState.payloadStr) {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(headOnly ? '' : intelApiCacheState.payloadStr);
+      return;
+    }
+    const diskIntel = loadFallbackIntelFromDisk();
+    if (diskIntel) {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(headOnly ? '' : JSON.stringify({ success: true, stale: true, fallbackDisk: true, intel: diskIntel }));
+      return;
+    }
     res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(headOnly ? '' : JSON.stringify({
       success: false,

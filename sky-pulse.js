@@ -126,8 +126,9 @@
     const rawTag = String(a.iataFlightNo || a.callsign || '');
     const tag = escapeHtml(rawTag);
     const isCruise = a.phase === 'cruise' && !a.isNearQingpu && !a.isOverTaipei;
+    // 加入深色外描邊，確保淺色地圖底圖與海面上藍/青色航機依然高對比清晰可見
     return `<div class="sp-plane-wrap ${isCruise ? 'is-cruise' : ''}" title="${escapeHtml(`${a.flag || '✈️'} ${rawTag} ${a.airline || ''} · ${a.phaseLabel || ''}`)}">
-      <svg class="sp-plane-svg" viewBox="0 0 24 24" style="transform:rotate(${rot}deg);" fill="${color}">
+      <svg class="sp-plane-svg" viewBox="0 0 24 24" style="transform:rotate(${rot}deg);" fill="${color}" stroke="#0f172a" stroke-width="1.15" stroke-linejoin="round">
         <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/>
       </svg>
       <span class="sp-plane-tag">${tag}</span>
@@ -403,12 +404,17 @@
           let statusLabel = c.statusLabel;
           let priority = c.priority || 40;
           if (arrMs && nowMs >= arrMs && nowMs <= depMs) {
-            status = 'docked'; statusLabel = '⚓ 現正靠泊在港中！'; priority = 100;
+            const remMin = Math.max(0, Math.round((depMs - nowMs) / 60000));
+            const depHint = remMin < 60 ? `約 ${remMin} 分鐘後離港` : `約 ${Math.round(remMin / 60)} 小時後離港`;
+            status = 'docked'; statusLabel = `⚓ 現正靠泊在港中（${depHint}）`; priority = 100;
           } else if (arrMs) {
             const diffDays = twDayDiff(c.arrivalDate, nowMs);
             if (diffDays <= 0) {
-              const hrs = Math.max(1, Math.round((arrMs - nowMs) / 3600000));
-              status = 'today'; statusLabel = `🚨 今日 ${c.arrivalTime || ''} 靠港（約 ${hrs} 小時後）`; priority = 90;
+              const remMin = Math.max(1, Math.round((arrMs - nowMs) / 60000));
+              const etaStr = remMin < 60
+                ? `約 ${remMin} 分鐘後`
+                : `約 ${(remMin / 60).toFixed(remMin < 180 ? 1 : 0).replace(/\.0$/, '')} 小時後`;
+              status = 'today'; statusLabel = `🚨 今日 ${c.arrivalTime || ''} 靠港（${etaStr}）`; priority = 90;
             } else if (diffDays === 1) {
               status = 'tomorrow'; statusLabel = `🔥 明日 ${c.arrivalTime || ''} 靠港`; priority = 80;
             } else if (diffDays <= 7) {
@@ -625,6 +631,11 @@
         this._rehydrateLiveTimings(loaded);
         this.data = loaded;
         this.render();
+      } else if (this.data) {
+        // 手動重整失敗時絕不摧毀既有畫面，保留現有資料並以非破壞性 Toast 提示
+        if (typeof window.showToast === 'function') {
+          window.showToast('即時雷達連線暫時忙碌，已保留目前畫面資料', 'warning');
+        }
       } else {
         const sec = document.getElementById('skyPulseSection');
         if (sec && this.mounted) {
@@ -854,10 +865,10 @@
           </div>
 
           <div class="sp-map-wrap">
-            <div id="spRadarMap" class="sp-map-box sp-zoom-low"></div>
+            <div id="spRadarMap" class="sp-map-box sp-zoom-low${isTouch && !this.mapDragUnlocked ? ' is-touch-locked' : ''}"></div>
             ${isTouch ? `
               <button id="spMapDragToggle" type="button" class="sp-map-lock-hint sp-focusable" data-sp-action="toggle-map-drag">
-                ${this.mapDragUnlocked ? '🔒 鎖定滑頁（避免誤拖地圖）' : '🔓 解鎖地圖拖曳縮放'}
+                ${this.mapDragUnlocked ? '🔓 地圖互動中 · 點此恢復滑頁' : '🔒 已鎖定滑頁 · 點此拖曳地圖'}
               </button>
             ` : ''}
           </div>
@@ -904,7 +915,13 @@
       });
 
       if (this.skySort === 'lowest') {
-        return [...filtered].sort((a, b) => safeNum(a.altFt, 999999) - safeNum(b.altFt, 999999));
+        // 空中低空航機優先於地面靜止滑行機（避免 0 ft 地面機蓋掉低空進場機）
+        return [...filtered].sort((a, b) => {
+          const ag = a.phase === 'ground' ? 1 : 0;
+          const bg = b.phase === 'ground' ? 1 : 0;
+          if (ag !== bg) return ag - bg;
+          return safeNum(a.altFt, 999999) - safeNum(b.altFt, 999999);
+        });
       }
       if (this.skySort === 'nearest') {
         return [...filtered].sort((a, b) => safeNum(a.distToAirportKm, 9999) - safeNum(b.distToAirportKm, 9999));
@@ -946,7 +963,7 @@
             const altStr = a.altFt !== null && a.altFt !== undefined ? `${fmtNum(a.altFt)} ft` : '—';
             const spdStr = a.speedKmh !== null && a.speedKmh !== undefined ? `${fmtNum(a.speedKmh)} km/h` : '—';
             const vr = safeNum(a.vRateFpm, 0);
-            const vrStr = vr > 150 ? `↗ +${vr}` : (vr < -150 ? `↘ ${vr}` : '→ 平飛');
+            const vrStr = a.phase === 'ground' ? '🛑 地面滑行' : (vr > 150 ? `↗ +${vr}` : (vr < -150 ? `↘ ${vr}` : '→ 平飛'));
             const rt = a.routeMatched;
             const lat = safeNum(a.lat, 23.85);
             const lon = safeNum(a.lon, 121.05);
@@ -1406,9 +1423,11 @@
           zoomControl: true,
           attributionControl: true,
           scrollWheelZoom: false,
+          touchZoom: !isTouchCoarse || this.mapDragUnlocked,
           dragging: !isTouchCoarse || this.mapDragUnlocked
         });
         this._map = map;
+        freshEl.classList.toggle('is-touch-locked', Boolean(isTouchCoarse && !this.mapDragUnlocked));
 
         // 桌機點擊地圖才啟用滾輪縮放，移開即鎖定防止攔截整頁捲動
         if (!isTouchCoarse) {
@@ -1979,12 +1998,20 @@
       }
       if (act === 'toggle-map-drag') {
         this.mapDragUnlocked = !this.mapDragUnlocked;
-        if (this._map && this._map.dragging) {
-          if (this.mapDragUnlocked) this._map.dragging.enable();
-          else this._map.dragging.disable();
+        const mapEl = document.getElementById('spRadarMap');
+        if (mapEl) mapEl.classList.toggle('is-touch-locked', !this.mapDragUnlocked);
+        if (this._map) {
+          if (this._map.dragging) {
+            if (this.mapDragUnlocked) this._map.dragging.enable();
+            else this._map.dragging.disable();
+          }
+          if (this._map.touchZoom) {
+            if (this.mapDragUnlocked) this._map.touchZoom.enable();
+            else this._map.touchZoom.disable();
+          }
         }
         const btn = document.getElementById('spMapDragToggle');
-        if (btn) btn.textContent = this.mapDragUnlocked ? '🔒 鎖定滑頁（避免誤拖地圖）' : '🔓 解鎖地圖拖曳縮放';
+        if (btn) btn.textContent = this.mapDragUnlocked ? '🔓 地圖互動中 · 點此恢復滑頁' : '🔒 已鎖定滑頁 · 點此拖曳地圖';
         return;
       }
       if (act === 'jump-foreign') {

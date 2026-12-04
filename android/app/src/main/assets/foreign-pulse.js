@@ -184,7 +184,9 @@
 
   function formatRelativeTime(tsMs) {
     if (!tsMs || !Number.isFinite(tsMs)) return '近期';
-    const diffSec = Math.floor((Date.now() - tsMs) / 1000);
+    const rawDiffSec = Math.floor((Date.now() - tsMs) / 1000);
+    if (rawDiffSec < -300) return formatTaiwanDateTime(tsMs, false);
+    const diffSec = Math.max(0, rawDiffSec);
     if (diffSec < 60) return '剛剛';
     if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分鐘前`;
     if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} 小時前`;
@@ -893,15 +895,20 @@
   const translateCacheMap = loadTranslateCacheMap();
   const translateInFlight = new Map();
 
+  let _persistTranslateTimer = null;
   function persistTranslateCache() {
-    try {
-      while (translateCacheMap.size > MAX_TRANSLATE_CACHE) {
-        const oldest = translateCacheMap.keys().next().value;
-        if (oldest === undefined) break;
-        translateCacheMap.delete(oldest);
-      }
-      localStorage.setItem(STORAGE_KEYS.translateCache, JSON.stringify(Array.from(translateCacheMap.entries())));
-    } catch (_) {}
+    if (_persistTranslateTimer) clearTimeout(_persistTranslateTimer);
+    _persistTranslateTimer = setTimeout(() => {
+      _persistTranslateTimer = null;
+      try {
+        while (translateCacheMap.size > MAX_TRANSLATE_CACHE) {
+          const oldest = translateCacheMap.keys().next().value;
+          if (oldest === undefined) break;
+          translateCacheMap.delete(oldest);
+        }
+        localStorage.setItem(STORAGE_KEYS.translateCache, JSON.stringify(Array.from(translateCacheMap.entries())));
+      } catch (_) {}
+    }, 600);
   }
 
   function makeTranslateKey(text, srcLang) {
@@ -3602,6 +3609,9 @@
     unmount() {
       this.active = false;
       this._stopAutoRefresh();
+      if (this._searchDebounce) { clearTimeout(this._searchDebounce); this._searchDebounce = null; }
+      if (this._shopSearchDebounce) { clearTimeout(this._shopSearchDebounce); this._shopSearchDebounce = null; }
+      if (this._hotelSearchDebounce) { clearTimeout(this._hotelSearchDebounce); this._hotelSearchDebounce = null; }
       // 離開外國人分頁時自動關閉所有殘留彈窗並解除 body 捲動鎖定
       while (this.closeActiveModal()) {}
       document.body.classList.remove('fp-modal-open');
@@ -3992,9 +4002,17 @@
           this._renderFilterBars();
           this._renderFeed();
         };
+        let fpComposing = false;
+        searchInput.addEventListener('compositionstart', () => { fpComposing = true; });
+        searchInput.addEventListener('compositionend', () => {
+          fpComposing = false;
+          clearTimeout(this._searchDebounce);
+          applySearch();
+        });
         searchInput.addEventListener('input', () => {
           const clr = document.getElementById('fpSearchClear');
           if (clr) clr.hidden = !searchInput.value;
+          if (fpComposing) return;
           clearTimeout(this._searchDebounce);
           this._searchDebounce = setTimeout(applySearch, 180);
         });
@@ -4008,7 +4026,7 @@
         });
       }
 
-      // 匯率雙向試算器輸入事件委派（局部更新 DOM，絕不整頁重繪導致焦點遺失）
+      // 匯率雙向試算器與名店/飯店搜尋輸入事件委派（局部更新＋防抖，絕不卡頓或遺失焦點）
       root.addEventListener('input', (ev) => {
         const t = ev.target;
         if (!t) return;
@@ -4026,10 +4044,12 @@
           }
         } else if (t.id === 'fpShopSearchInput') {
           this.shopQuery = String(t.value || '');
-          this._updateFavoriteShopsInPlace();
+          clearTimeout(this._shopSearchDebounce);
+          this._shopSearchDebounce = setTimeout(() => this._updateFavoriteShopsInPlace(), 160);
         } else if (t.id === 'fpHotelSearchInput') {
           this.hotelQuery = String(t.value || '');
-          this._updateHotelShowcaseInPlace();
+          clearTimeout(this._hotelSearchDebounce);
+          this._hotelSearchDebounce = setTimeout(() => this._updateHotelShowcaseInPlace(), 160);
         }
       });
       root.addEventListener('change', (ev) => {
@@ -7967,13 +7987,14 @@
     }
 
     _formatFlightDelayPill(delayMin, statusText) {
-      if (Number.isFinite(Number(delayMin))) {
+      if (delayMin !== null && delayMin !== undefined && delayMin !== '' && Number.isFinite(Number(delayMin))) {
         const d = Number(delayMin);
         if (d >= 10) return `<span class="fp-flt-delay is-late">延誤 +${d}分</span>`;
         if (d <= -5) return `<span class="fp-flt-delay is-early">提前 ${Math.abs(d)}分</span>`;
         return `<span class="fp-flt-delay is-ontime">準點</span>`;
       }
       if (/延誤|時間更改/.test(statusText || '')) return `<span class="fp-flt-delay is-late">${escapeHtml(statusText)}</span>`;
+      if (/準時|準點|已到|抵達|離站|起飛|登機/.test(statusText || '')) return `<span class="fp-flt-delay is-ontime">${escapeHtml(statusText)}</span>`;
       return '';
     }
 
@@ -10423,6 +10444,7 @@
     getActiveSubView: () => controller.activeSubView || 'overview',
     switchSubView: (viewId, opts) => controller.switchSubView(viewId, opts),
     refresh: () => controller.loadFeed(true),
+    loadData: (force = false) => controller.loadFeed(Boolean(force)),
     openSpotModal: (spotId) => controller.openSpotModal(spotId),
     openByokModal: () => controller.openByokModal(),
     translateText,

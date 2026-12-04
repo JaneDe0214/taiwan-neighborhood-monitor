@@ -867,18 +867,24 @@ function estimateHallCapacity(venue, locName) {
 // 三、1. 台灣天空即時飛機雷達（正確雙向機場班表配對、排除福建內陸、支援直升機／軍機／金馬機場）
 // ============================================================================
 
+const foreignAirportFlightsCache = { mtimeMs: -1, size: -1, index: new Map() };
+
 function loadForeignAirportFlightsIndex() {
-  const index = new Map();
-  const pushItem = (code, norm) => {
-    if (!code || !norm.twAirport || !norm.remoteIata || norm.twAirport === norm.remoteIata) return;
-    const arr = index.get(code) || [];
-    if (!arr.some((x) => x.dir === norm.dir && x.twAirport === norm.twAirport && x.remoteIata === norm.remoteIata)) {
-      arr.push(norm);
-      index.set(code, arr);
-    }
-  };
   try {
-    if (!fs.existsSync(FOREIGN_SNAPSHOT_FILE)) return index;
+    if (!fs.existsSync(FOREIGN_SNAPSHOT_FILE)) return new Map();
+    const st = fs.statSync(FOREIGN_SNAPSHOT_FILE);
+    if (foreignAirportFlightsCache.mtimeMs === st.mtimeMs && foreignAirportFlightsCache.size === st.size) {
+      return foreignAirportFlightsCache.index;
+    }
+    const index = new Map();
+    const pushItem = (code, norm) => {
+      if (!code || !norm.twAirport || !norm.remoteIata || norm.twAirport === norm.remoteIata) return;
+      const arr = index.get(code) || [];
+      if (!arr.some((x) => x.dir === norm.dir && x.twAirport === norm.twAirport && x.remoteIata === norm.remoteIata)) {
+        arr.push(norm);
+        index.set(code, arr);
+      }
+    };
     const raw = JSON.parse(fs.readFileSync(FOREIGN_SNAPSHOT_FILE, 'utf8'));
     const flt = raw?.intel?.flights || {};
 
@@ -943,8 +949,13 @@ function loadForeignAirportFlightsIndex() {
         statusText: f.statusText || ''
       });
     }
-  } catch (_) {}
-  return index;
+    foreignAirportFlightsCache.mtimeMs = st.mtimeMs;
+    foreignAirportFlightsCache.size = st.size;
+    foreignAirportFlightsCache.index = index;
+    return index;
+  } catch (_) {
+    return foreignAirportFlightsCache.index || new Map();
+  }
 }
 
 function isWithinTaiwanFirDisplayBox(lat, lon) {
@@ -990,13 +1001,18 @@ function enrichAircraftItem(raw, airportFlightsIdx) {
   const airlineMeta = ICAO_AIRLINE_MAP[icaoPrefix] || (twoLetterPrefix ? ICAO_AIRLINE_MAP[twoLetterPrefix] : null) || resolveTaiwanHexCarrier(raw.hex, registration);
   const computedIata = airlineMeta && airlineMeta.iata && numPart ? `${airlineMeta.iata}${numPart}` : displayCallsign;
 
+  const toFiniteStrict = (v) => (v !== null && v !== undefined && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v))) ? Number(v) : null;
   const isGround = Boolean(raw.onGround) || raw.altFt === 'ground';
-  const altFt = isGround ? 0 : (Number.isFinite(Number(raw.altFt)) ? Math.max(0, Math.round(Number(raw.altFt))) : null);
+  const rawAltNum = toFiniteStrict(raw.altFt);
+  const altFt = isGround ? 0 : (rawAltNum !== null ? Math.max(0, Math.round(rawAltNum)) : null);
   const altM = altFt !== null ? Math.round(altFt * 0.3048) : null;
-  const speedKt = Number.isFinite(Number(raw.speedKt)) ? Math.round(Number(raw.speedKt)) : null;
+  const rawSpeedNum = toFiniteStrict(raw.speedKt);
+  const speedKt = rawSpeedNum !== null ? Math.round(rawSpeedNum) : null;
   const speedKmh = speedKt !== null ? Math.round(speedKt * 1.852) : null;
-  const track = Number.isFinite(Number(raw.track)) ? Math.round(Number(raw.track)) : 0;
-  const vRateFpm = Number.isFinite(Number(raw.vRateFpm)) ? Math.round(Number(raw.vRateFpm)) : 0;
+  const rawTrackNum = toFiniteStrict(raw.track);
+  const track = rawTrackNum !== null ? ((Math.round(rawTrackNum) % 360) + 360) % 360 : null;
+  const rawVRateNum = toFiniteStrict(raw.vRateFpm);
+  const vRateFpm = (!isGround && rawVRateNum !== null) ? Math.round(rawVRateNum) : 0;
 
   // 計算最近台灣機場與距離
   let nearestAirport = TAIWAN_AIRPORTS[0];
@@ -1082,6 +1098,7 @@ function enrichAircraftItem(raw, airportFlightsIdx) {
       phase = 'approach';
       phaseLabel = `🛬 進場降落 ${apCode}`;
     } else {
+      phase = 'cruise';
       phaseLabel = '✈️ 區域下降航行';
     }
   } else if (rawIntent === 'climb') {
@@ -1090,6 +1107,7 @@ function enrichAircraftItem(raw, airportFlightsIdx) {
       phase = 'climb';
       phaseLabel = `🛫 起飛爬升 ${apCode}`;
     } else {
+      phase = 'cruise';
       phaseLabel = '✈️ 區域爬升航行';
     }
   } else if (rawIntent === 'low') {
@@ -1445,15 +1463,22 @@ function computeCruiseLiveStatus(c, nowMs) {
   const arrMs = c.arrivalMs || 0;
   const depMs = c.departureMs || (arrMs + 10 * 3600000);
   if (nowMs >= arrMs && nowMs <= depMs) {
-    return { status: 'docked', statusLabel: '⚓ 現正靠泊在港中！', priority: 100 };
+    const remainMin = Math.max(0, Math.round((depMs - nowMs) / 60000));
+    const depHint = remainMin < 60
+      ? `約 ${remainMin} 分鐘後離港`
+      : `約 ${Math.round(remainMin / 60)} 小時後離港`;
+    return { status: 'docked', statusLabel: `⚓ 現正靠泊在港中（${depHint}）`, priority: 100 };
   }
   if (nowMs > depMs) {
     return { status: 'departed', statusLabel: '已離港', priority: 0 };
   }
   const diffDays = taiwanCalendarDayDiff(c.arrivalDate, nowMs);
   if (diffDays <= 0) {
-    const hrs = Math.max(1, Math.round((arrMs - nowMs) / 3600000));
-    return { status: 'today', statusLabel: `🚨 今日 ${c.arrivalTime} 靠港（約 ${hrs} 小時後）`, priority: 90 };
+    const remainMin = Math.max(1, Math.round((arrMs - nowMs) / 60000));
+    const etaText = remainMin < 60
+      ? `約 ${remainMin} 分鐘後`
+      : `約 ${(remainMin / 60).toFixed(remainMin < 180 ? 1 : 0).replace(/\.0$/, '')} 小時後`;
+    return { status: 'today', statusLabel: `🚨 今日 ${c.arrivalTime} 靠港（${etaText}）`, priority: 90 };
   }
   if (diffDays === 1) {
     return { status: 'tomorrow', statusLabel: `🔥 明日 ${c.arrivalTime} 靠港`, priority: 80 };
@@ -2197,10 +2222,20 @@ function rehydrateSnapshotTimings(snap, nowMs = Date.now()) {
   };
 }
 
+const skySnapshotDiskCache = { mtimeMs: -1, size: -1, data: null };
+
 function readSnapshotSafe() {
   try {
     if (!fs.existsSync(SNAPSHOT_FILE)) return null;
-    return JSON.parse(fs.readFileSync(SNAPSHOT_FILE, 'utf8'));
+    const st = fs.statSync(SNAPSHOT_FILE);
+    if (skySnapshotDiskCache.mtimeMs === st.mtimeMs && skySnapshotDiskCache.size === st.size && skySnapshotDiskCache.data) {
+      return skySnapshotDiskCache.data;
+    }
+    const parsed = JSON.parse(fs.readFileSync(SNAPSHOT_FILE, 'utf8'));
+    skySnapshotDiskCache.mtimeMs = st.mtimeMs;
+    skySnapshotDiskCache.size = st.size;
+    skySnapshotDiskCache.data = parsed;
+    return parsed;
   } catch (_) {
     return null;
   }
@@ -2331,7 +2366,8 @@ async function handleOverviewApi(req, res, parsedUrl) {
   try {
     if (canForce) memCache.lastForceMs = now;
     if (!memCache.overviewInFlight) {
-      memCache.overviewInFlight = buildSkyPulseSnapshot({ saveSnapshot: true })
+      // HTTP API 查詢不主動覆寫磁碟快照，僅由排程同步腳本落盤，避免事件迴圈同步 I/O 阻塞與汙染工作區
+      memCache.overviewInFlight = buildSkyPulseSnapshot({ saveSnapshot: false })
         .then((snap) => {
           const anyOk = Boolean(snap.sky?.ok || snap.cruise?.ok || snap.events?.ok);
           memCache.overview = { data: snap, expireAt: Date.now() + (anyOk ? 90000 : 15000) };

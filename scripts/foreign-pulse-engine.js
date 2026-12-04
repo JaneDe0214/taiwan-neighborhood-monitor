@@ -28,6 +28,8 @@ function defaultIsDisallowedRedirectHost(hostname) {
   let h = String(hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
   if (!h) return true;
   if (h.includes('%')) h = h.split('%')[0];
+  h = h.replace(/\.+$/, '');
+  if (!h) return true;
   if (
     h === 'localhost' ||
     h.endsWith('.local') ||
@@ -39,7 +41,7 @@ function defaultIsDisallowedRedirectHost(hostname) {
   ) {
     return true;
   }
-  // 攔截 IPv4-mapped IPv6（含十進位 ::ffff:127.0.0.1 與 Node URL 正規化後之十六進位 ::ffff:7f00:1）
+  // 攔截 IPv4-mapped IPv6（::ffff:...）、IPv4-compatible IPv6（::7f00:1）、NAT64 與 6to4
   if (h.startsWith('::ffff:')) {
     const tail = h.slice(7);
     if (tail.includes('.')) return defaultIsDisallowedRedirectHost(tail);
@@ -56,12 +58,14 @@ function defaultIsDisallowedRedirectHost(hostname) {
     }
     return true;
   }
-  // 攔截 IPv4 私有網段、迴路、鏈路本地與 CGNAT (100.64.0.0/10)
-  if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(h)) {
+  if (/^::[0-9a-f]{1,4}:[0-9a-f]{1,4}$/i.test(h) || /^::\d{1,3}(?:\.\d{1,3}){3}$/.test(h)) return true;
+  if (/^(?:64:ff9b(?::1)?:|2002:|100::|2001:db8:)/i.test(h)) return true;
+  // 攔截 IPv4 私有網段、迴路、鏈路本地、CGNAT (100.64.0.0/10) 與 Multicast/保留網段
+  if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|(22[4-9]|23\d|24\d|25[0-5])\.)/.test(h)) {
     return true;
   }
-  // 攔截 IPv6 唯一本地 (fc00::/7)、鏈路本地 (fe80::/10) 與未指定位址
-  if (/^(f[cd][0-9a-f]{0,2}:|fe[89ab][0-9a-f]:|0*:0*:0*:0*:0*:0*:0*:[01]$)/i.test(h)) {
+  // 攔截 IPv6 唯一本地 (fc00::/7)、鏈路本地 (fe80::/10)、Multicast (ff00::/8) 與未指定位址
+  if (/^(f[cd][0-9a-f]{0,2}:|fe[89ab][0-9a-f]:|ff[0-9a-f]{2}:|0*:0*:0*:0*:0*:0*:0*:[01]$)/i.test(h)) {
     return true;
   }
   return false;
@@ -1587,8 +1591,8 @@ const COMPILED_L3 = compileAliasMatchers(WORLD_GAZETTEER.layer3);
 
 const TRAVEL_CONTEXT_RE = /(travel|trip|visit|visiting|visited|arrived|landing|flight|fly|flying|airport|hotel|hostel|train|mrt|hsr|shinkansen|night market|street food|sightseeing|vacation|holiday|wanderlust|itinerary|backpack|layover|transit|boarding|passport|stroll|exploring|explore|foodie|ramen|boba|bubble tea|sunset|beach|temple|hiking|cafe|coffee|旅行|観光|旅|空港|ホテル|新幹線|グルメ|夜市|美食|景點|自由行|旅行記|여행|맛집|공항|호텔|관광|เที่ยว|สนามบิน|du lịch|wisata|voyage|urlaub|reise|viaje|✈️|🛫|🛬|🚆|🚄|🧳|🗺️|📍|📸)/i;
 
-const NOISE_SPAM_RE = /(crypto\s*airdrop|buy\s+followers|onlyfans\.com|casino\s+bonus|forex\s+signal|t\.me\/.*invest|whatsapp\s*\+\d{8,}|porn|nsfw|xxx|escort)/i;
-const POLITICS_HEAVY_RE = /(senate|congress|pentagon|missile|warship|pla\s+navy|invasion|sanctions|tariffs|geopolitic|diplomatic\s+cable|election\s+poll|parliament\s+vote|weapon\s+sales|arms\s+sale|中共|軍演|飛彈|制裁|大選民調|立法院衝突|關稅戰)/i;
+const NOISE_SPAM_RE = /(crypto\s*airdrop|buy\s+followers|onlyfans\.com|fansly\.com|casino\s+bonus|forex\s+signal|t\.me\/.*invest|whatsapp\s*\+\d{8,}|porn|nsfw|xxx|escort|hentai|erotic|\bnudes?\b|\bcamgirl\b|\bstripchat\b|\bchaturbate\b|エロ動画|無修正|アダルト|裏垢|援交|色情|成人影片|約炮|外送茶|喝茶吃魚)/i;
+const POLITICS_HEAVY_RE = /(senate|congress|pentagon|missile|warship|pla\s+navy|invasion|sanctions|tariffs|geopolitic|diplomatic\s+cable|election\s+poll|parliament\s+vote|weapon\s+sales|arms\s+sale|armed\s+conflict|military\s+conflict|military\s+operation|airstrike|artillery|ceasefire|\bwarfare\b|\bnato\b|fighter\s+jet|aircraft\s+carrier|中共|軍演|飛彈|制裁|大選民調|立法院衝突|關稅戰|軍事衝突|空襲|戰機擾台|武統)/i;
 
 // 強效非旅遊噪音黑名單（100% 攔截政治、選舉、政黨、軍事、財經晶片股匯、地震機器人、體育賽事比分、業配合作、純氣象紀錄、疫情與社會案件）
 const NON_TRAVEL_NOISE_RE = /(\belection\b|\belections\b|\bpolling\s+station\b|cec\.gov\.tw|\bpremier\s+cho\b|\bsubmarine\b|\bmayor\b|\bmayoral\b|\breferendum\b|\bkmt\b|\bdpp\b|\btpp\b|\bkuomintang\b|\blegislature\b|\blegislative\s+yuan\b|\bipac\b|\bccp\b|\bpla\b|\bprc\b|\btariff\b|\btariffs\b|\bsemiconductor\b|\bsemiconductors\b|\btsmc\b|\bchipmaker\b|\bwafer\b|\bstock\s+market\b|\bstocks\b|\bnasdaq\b|\bcrypto\b|\bbitcoin\b|\bethereum\b|\bcambot\b|\bearthquake\b|\bearthquakes\b|\bquake\b|\bseismic\b|\baftershock\b|\bmagnitude\s+\d|\bmissile\b|\bwarship\b|\binvasion\b|\bblockade\b|\bsanction\b|\bsanctions\b|\bgeopolitic|\bdiplomat|\bembassy\b|\bsenate\b|\bcongress\b|\bparliament\b|\bcross-strait\b|\breunification\b|\bmilitary\s+drill|\bairspace\s+incursion|\bdefense\s+budget|\barms\s+sale|\bweapons?\b|\btrade\s+war\b|\bpresident\s+lai\b|\bpresident\s+trump\b|\bxi\s+jinping\b|\bcentral\s+bank\b|\bafc\s+u\d+\b|\bworld\s+cup\s+qualif|\basian\s+cup\s+qualif|\bhalf\s*time\b|\bfull\s*time\b|\bpremier\s+league\b|\bdavinci\s+resolve\b|\bopen\s+for\s+collaboration\b|\bplease\s+dm\b|\bnew\s+orleans\b|\bissuewire\b|\brecords\s+\d+(?:\.\d+)?\s*°?\s*c\b|\bdengue\b|\bfood\s+poisoning\b|\bcourt\s+sentences\b|\bindependence\s+statement\b|\bmainland\s+chinese\s+tourist\b|\bhotel\s+jobs\b|\bdirect\s+hiring\b|\bwork\s+permit\b|\braj\s+travel\b|\bplan\s+your\s+perfect\s+getaway\b|\bworld\s+tour\s*[-–—]\s*taiwan\b|\breality\s+show\b.*\bcastilla\b|\btayata\s+om\s+bekandze\b|\bmedicine\s+buddha\b|\bextradition\b|\bchina\s+does\s+not\s+want\s+the\s+world\b|v\.daum\.net|女神配對|尖沙咀|美麗華酒店\s*yamm|掛燙機|蒸熱剩菜|中伏.*拆床單|藥師佛咒|野生復帰.*死亡|방한\s*수요|올마이투어|대만\s*관광객.*(방한|돌파)|거제시.*대만|khách\s+sạn.*lưu\s+diễn|kpop@wakoka|wacoca\.com|magmoe\.com|alojapan\.com|ol2ol\.com\/@magmoe|\brunning\s+man\b|sex\s+virgin\s+killer|#taiwanhistory|dl\.lib\.ntu\.edu\.tw|國立台灣大學圖書館藏書|【PR】|見本市出展|プロモーションを含|選舉|大選|投開票所|縣市長|市長參選|市長選|公投|國民黨|民進黨|民眾黨|時代力量|立法院|立委|國會改革|行政院|總統府|軍演|共機|共艦|飛彈|導彈|軍售|國防預算|外交|邦交|斷交|政治|政壇|政黨|罷免|民調|中共|國台辦|兩岸統一|台獨|關稅|貿易戰|制裁|半導體|台積電|台股|股市|股價|漲停|跌停|法說會|財報|升息|地震速報|地震報告|有感地震|震央|餘震|震度\d|亞青賽|資格賽|命案|車禍身亡|詐欺案|遭判刑|執屍|登革熱|韓國樂團|男團來台|女團來台|見面會門票|選挙|総統選|県長選|統一地方選|投開票|再集計|当選者|得票数|軍事演習|半導体|地震速報|テロップ素材|素材集|선거|총통|반도체|지진|독립국가|자필\s*서약|방한\s*대만|한국\s*찾는\s*대만|제주\s*오는\s*대만|공급망\s*협력|업무협약|mou\s*체결|tử\s+vong|án\s+mạng|sát\s+hại|chết\s+người|bị\s+bắt|khởi\s+tố|truy\s+nã|công\s+an\s+điều\s+tra)/i;
@@ -5023,6 +5027,9 @@ async function fetchSpotMedia(params = {}) {
   return payload;
 }
 
+const googlePlaceIdCache = new Map();
+const googleReviewsInFlight = new Map();
+
 async function fetchGooglePlaceReviews(params = {}) {
   const apiKey = String(params.apiKey || '').trim();
   if (!apiKey || apiKey.length < 16 || apiKey.length > 160) {
@@ -5038,41 +5045,67 @@ async function fetchGooglePlaceReviews(params = {}) {
     throw new Error('請提供景點編號 (spotId) 或查詢名稱 (query)');
   }
 
-  // 步驟 1：Text Search 僅取 placeId，節省費用
-  const searchRes = await safeFetch('https://places.googleapis.com/v1/places:searchText', {
-    method: 'POST',
-    timeoutMs: 8000,
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      'X-Goog-Api-Key': apiKey,
-      'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress'
-    },
-    body: JSON.stringify({
-      textQuery,
-      languageCode,
-      regionCode: 'TW',
-      maxResultCount: 1
-    })
-  });
-
-  if (!searchRes.ok) {
-    throw new Error(`Google Places 景點查詢失敗 (HTTP ${searchRes.status})，請確認金鑰權限與 Places API (New) 是否啟用`);
+  const queryCacheKey = `${textQuery.toLowerCase()}:${languageCode}`;
+  const cachedPlaceRec = googlePlaceIdCache.get(queryCacheKey);
+  if (cachedPlaceRec && Date.now() < cachedPlaceRec.expireAt && cachedPlaceRec.placeId) {
+    const earlyCached = googleReviewsCache.get(`${cachedPlaceRec.placeId}:${languageCode}`);
+    if (earlyCached && Date.now() < earlyCached.expireAt) {
+      return { ...earlyCached.data, cached: true };
+    }
   }
 
-  const searchJson = searchRes.json();
-  const matchedPlace = Array.isArray(searchJson.places) ? searchJson.places[0] : null;
-  if (!matchedPlace || !matchedPlace.id) {
-    throw new Error('在 Google Places 中找不到相符的景點資料');
-  }
+  const pending = googleReviewsInFlight.get(queryCacheKey);
+  if (pending) return pending;
 
-  const placeId = String(matchedPlace.id);
-  // 快取鍵僅用 placeId 與語系，絕不夾帶 API Key 明文
-  const cacheKey = `${placeId}:${languageCode}`;
-  const cached = googleReviewsCache.get(cacheKey);
-  if (cached && Date.now() < cached.expireAt) {
-    return { ...cached.data, cached: true };
-  }
+  const task = (async () => {
+    let placeId = (cachedPlaceRec && Date.now() < cachedPlaceRec.expireAt && cachedPlaceRec.placeId)
+      ? cachedPlaceRec.placeId
+      : '';
+    let matchedPlace = null;
+
+    if (!placeId) {
+      // 步驟 1：Text Search 僅取 placeId，結果快取 24 小時避免重複計費
+      const searchRes = await safeFetch('https://places.googleapis.com/v1/places:searchText', {
+        method: 'POST',
+        timeoutMs: 8000,
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-Goog-Api-Key': apiKey,
+          'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress'
+        },
+        body: JSON.stringify({
+          textQuery,
+          languageCode,
+          regionCode: 'TW',
+          maxResultCount: 1
+        })
+      });
+
+      if (!searchRes.ok) {
+        throw new Error(`Google Places 景點查詢失敗 (HTTP ${searchRes.status})，請確認金鑰權限與 Places API (New) 是否啟用`);
+      }
+
+      const searchJson = searchRes.json();
+      matchedPlace = Array.isArray(searchJson.places) ? searchJson.places[0] : null;
+      if (!matchedPlace || !matchedPlace.id) {
+        throw new Error('在 Google Places 中找不到相符的景點資料');
+      }
+      placeId = String(matchedPlace.id);
+      runtimeConfig.setBoundedMap(
+        googlePlaceIdCache,
+        queryCacheKey,
+        { placeId, expireAt: Date.now() + 24 * 3600 * 1000 },
+        200
+      );
+    }
+
+    // 快取鍵僅用 placeId 與語系，絕不夾帶 API Key 明文
+    const cacheKey = `${placeId}:${languageCode}`;
+    const cached = googleReviewsCache.get(cacheKey);
+    if (cached && Date.now() < cached.expireAt) {
+      return { ...cached.data, cached: true };
+    }
 
   // 步驟 2：取得景點詳情、評分、評論與照片參照
   const detailUrl = `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?languageCode=${encodeURIComponent(languageCode)}`;
@@ -5138,8 +5171,8 @@ async function fetchGooglePlaceReviews(params = {}) {
     cached: false,
     placeId,
     spotId: spotId || null,
-    name: String(detail.displayName?.text || matchedPlace.displayName?.text || textQuery),
-    address: String(detail.formattedAddress || matchedPlace.formattedAddress || ''),
+    name: String(detail.displayName?.text || matchedPlace?.displayName?.text || textQuery),
+    address: String(detail.formattedAddress || matchedPlace?.formattedAddress || ''),
     rating: Number(detail.rating || 0),
     userRatingCount: Number(detail.userRatingCount || 0),
     googleMapsUri: String(detail.googleMapsUri || ''),
@@ -5157,6 +5190,13 @@ async function fetchGooglePlaceReviews(params = {}) {
   );
 
   return payload;
+  })().finally(() => {
+    if (googleReviewsInFlight.get(queryCacheKey) === task) {
+      googleReviewsInFlight.delete(queryCacheKey);
+    }
+  });
+  runtimeConfig.setBoundedMap(googleReviewsInFlight, queryCacheKey, task, 40);
+  return task;
 }
 
 const OEMBED_ALLOWED_HOSTS = new Set([
@@ -5339,6 +5379,8 @@ const IMAGE_PROXY_EXACT_HOSTS = new Set([
   'www.taiwanobsessed.com',
   'taiwaneverything.cc',
   'taiwan-scene.com',
+  'taiwantrailsandtales.com',
+  'imgs.gotrip.hk',
   'flyagain.la',
   'sethlui.com',
   'forumosauploads-12829.kxcdn.com'
@@ -5357,7 +5399,15 @@ const IMAGE_PROXY_SUFFIX_HOSTS = [
   '.ytimg.com',
   '.st-note.com',
   '.vnecdn.net',
-  '.kxcdn.com'
+  '.kxcdn.com',
+  '.wordpress.com',
+  '.wp.com',
+  '.gotrip.hk',
+  '.redd.it',
+  '.redditmedia.com',
+  '.imgur.com',
+  '.blogimg.jp',
+  '.pixnet.net'
 ];
 
 function isAllowedImageProxyUrl(parsedUrl) {
@@ -5412,7 +5462,7 @@ function sendJson(res, statusCode, data, headOnly = false, cacheControl = 'no-ca
   res.end(headOnly ? '' : body);
 }
 
-function readJsonBody(req, maxBytes = 128 * 1024) {
+function readJsonBody(req, maxBytes = 128 * 1024, timeoutMs = 6000) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let total = 0;
@@ -5420,10 +5470,16 @@ function readJsonBody(req, maxBytes = 128 * 1024) {
     const finish = (err, val) => {
       if (done) return;
       done = true;
+      clearTimeout(timer);
       if (err) reject(err);
       else resolve(val);
     };
+    const timer = setTimeout(() => {
+      finish(new Error('讀取請求內容逾時'));
+      try { req.destroy(); } catch (_) {}
+    }, timeoutMs);
     req.on('data', (chunk) => {
+      if (done) return;
       total += chunk.length;
       if (total > maxBytes) {
         finish(new Error('請求內容超過安全大小上限'));
@@ -5546,9 +5602,22 @@ async function handleAuthorApi(req, res, parsedUrl) {
   }
 }
 
+const translateRateLimitMap = new Map();
+
 async function handleTranslateApi(req, res, parsedUrl) {
   if (req.method !== 'POST' && req.method !== 'GET') {
     return sendJson(res, 405, { success: false, error: '僅支援 POST / GET 請求' });
+  }
+  const clientIp = String(req.socket?.remoteAddress || 'unknown');
+  const now = Date.now();
+  let rateRec = translateRateLimitMap.get(clientIp);
+  if (!rateRec || now >= rateRec.resetAt) {
+    rateRec = { count: 0, resetAt: now + 60000 };
+    runtimeConfig.setBoundedMap(translateRateLimitMap, clientIp, rateRec, 300);
+  }
+  rateRec.count += 1;
+  if (rateRec.count > 30) {
+    return sendJson(res, 429, { success: false, error: '翻譯請求過於頻繁，請稍候再試' });
   }
   try {
     let texts = [];

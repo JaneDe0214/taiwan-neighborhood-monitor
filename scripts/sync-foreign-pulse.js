@@ -250,8 +250,14 @@ function writeSnapshotAtomically(jsonStr) {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
-  fs.writeFileSync(TMP_PATH, jsonStr, { encoding: 'utf8' });
-  fs.renameSync(TMP_PATH, OUTPUT_PATH);
+  const uniqueTmp = `${OUTPUT_PATH}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(uniqueTmp, jsonStr, { encoding: 'utf8' });
+    fs.renameSync(uniqueTmp, OUTPUT_PATH);
+  } catch (err) {
+    try { if (fs.existsSync(uniqueTmp)) fs.unlinkSync(uniqueTmp); } catch (_) {}
+    throw err;
+  }
 }
 
 async function main() {
