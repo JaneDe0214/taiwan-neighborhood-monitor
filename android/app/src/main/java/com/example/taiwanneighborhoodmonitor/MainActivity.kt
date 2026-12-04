@@ -224,8 +224,9 @@ class MainActivity : ComponentActivity() {
         lastTriggerRefreshMs = System.currentTimeMillis()
         nativeBridge.prewarmAllData()
 
-        // 5. 透過官方建議的 HTTPS 虛擬網域載入本機資產應用程式（確保 YouTube/外部嵌入接收合法 HTTPS Referer，徹底消除錯誤 153，並支援深層連結參數）
-        webView.loadUrl(WebAssetRouting.buildDeepLinkAppUrl(intent?.data?.encodedQuery))
+        // 5. 透過官方建議的 HTTPS 虛擬網域載入本機資產應用程式（確保 YouTube/外部嵌入接收合法 HTTPS Referer，徹底消除錯誤 153，並支援深層連結與桌面長按捷徑參數）
+        val initialDeepQuery = intent?.data?.encodedQuery ?: intent?.getStringExtra("shortcut_query")
+        webView.loadUrl(WebAssetRouting.buildDeepLinkAppUrl(initialDeepQuery))
     }
 
     /**
@@ -298,6 +299,15 @@ class MainActivity : ComponentActivity() {
                                 window.closeWorldClockFxDeck();
                             } else {
                                 wcDeck.classList.remove('active');
+                            }
+                            return true;
+                        }
+                        const sgOverlay = document.getElementById('shortcutGuideOverlay');
+                        if (sgOverlay && sgOverlay.classList.contains('active')) {
+                            if (typeof window.closeShortcutGuide === 'function') {
+                                window.closeShortcutGuide();
+                            } else {
+                                sgOverlay.classList.remove('active');
                             }
                             return true;
                         }
@@ -1291,7 +1301,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val rawQuery = intent.data?.encodedQuery
+        val rawQuery = intent.data?.encodedQuery ?: intent.getStringExtra("shortcut_query")
         if (!rawQuery.isNullOrBlank() && ::webView.isInitialized) {
             webView.loadUrl(WebAssetRouting.buildDeepLinkAppUrl(rawQuery))
         }
@@ -1976,6 +1986,59 @@ class AndroidNativeBridge(
             }
         }
         return true
+    }
+
+    /**
+     * 原生安全文字檔儲存橋接：將 Markdown 口袋行程 (.md)、行事曆 (.ics) 或設定備份 (.json) 寫入系統「下載」資料夾
+     */
+    @JavascriptInterface
+    fun saveTextFile(content: String, fileName: String, mimeType: String): Boolean {
+        if (!isTrustedOrigin()) return false
+        val bytes = content.toByteArray(Charsets.UTF_8)
+        if (bytes.isEmpty() || bytes.size > 2 * 1024 * 1024) return false
+        val safeMime = WebAssetRouting.resolveSafeTextMimeType(mimeType)
+        val defaultExt = when (safeMime) {
+            "text/calendar" -> ".ics"
+            "application/json" -> ".json"
+            "text/markdown" -> ".md"
+            else -> ".txt"
+        }
+        val safeName = WebAssetRouting.sanitizeDownloadFileName(fileName, defaultExt)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                    put(MediaStore.Downloads.MIME_TYPE, safeMime)
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ShuangpuMonitor")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val resolver = activity.contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+                try {
+                    resolver.openOutputStream(uri)?.use { out ->
+                        out.write(bytes)
+                        out.flush()
+                    } ?: run {
+                        resolver.delete(uri, null, null)
+                        return false
+                    }
+                    values.clear()
+                    values.put(MediaStore.Downloads.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                    true
+                } catch (_: Exception) {
+                    try { resolver.delete(uri, null, null) } catch (_: Exception) {}
+                    false
+                }
+            } else {
+                val baseDir = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: activity.filesDir
+                val outDir = File(baseDir, "ShuangpuMonitor").apply { if (!exists()) mkdirs() }
+                File(outDir, safeName).writeBytes(bytes)
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /**
@@ -3369,6 +3432,29 @@ internal object WebAssetRouting {
         if (!parsed.protocol.equals("https", ignoreCase = true)) return "https_required"
         if (!isNativeInterceptHost(parsed.host)) return "host_not_allowed"
         return null
+    }
+
+    fun resolveSafeTextMimeType(rawMime: String?): String {
+        return when (rawMime?.trim()?.lowercase(Locale.US)?.substringBefore(';')) {
+            "text/markdown" -> "text/markdown"
+            "text/calendar" -> "text/calendar"
+            "application/json" -> "application/json"
+            else -> "text/plain"
+        }
+    }
+
+    fun sanitizeDownloadFileName(rawName: String?, defaultExt: String = ".txt"): String {
+        val ext = if (defaultExt.startsWith(".")) defaultExt.lowercase(Locale.US) else ".${defaultExt.lowercase(Locale.US)}"
+        val baseOnly = (rawName ?: "")
+            .replace('\\', '/')
+            .substringAfterLast('/')
+            .replace(Regex("[\\u0000-\\u001F<>:\"|?*]+"), "_")
+            .replace("..", "_")
+            .trim()
+            .trimStart('.')
+            .take(88)
+        if (baseOnly.isEmpty()) return "shuangpu_export$ext"
+        return if (baseOnly.contains('.')) baseOnly else "$baseOnly$ext"
     }
 
     fun isSafePublicImageHost(rawHost: String?): Boolean {

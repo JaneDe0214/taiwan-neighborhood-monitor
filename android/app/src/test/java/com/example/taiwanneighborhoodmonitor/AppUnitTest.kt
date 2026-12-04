@@ -585,4 +585,38 @@ class AppUnitTest {
         val oversized = "a".repeat(128 * 1024 + 16)
         assertEquals("body_too_large", WebAssetRouting.validatePostJsonRequest("https://api.open-meteo.com/v1/forecast", oversized))
     }
+
+    @Test
+    fun sanitizeDownloadFileNameAndMime_preventsTraversalAndRestrictsMime() {
+        assertEquals("text/markdown", WebAssetRouting.resolveSafeTextMimeType("text/markdown; charset=utf-8"))
+        assertEquals("text/calendar", WebAssetRouting.resolveSafeTextMimeType("TEXT/CALENDAR"))
+        assertEquals("application/json", WebAssetRouting.resolveSafeTextMimeType("application/json"))
+        assertEquals("text/plain", WebAssetRouting.resolveSafeTextMimeType("application/x-msdownload"))
+        assertEquals("text/plain", WebAssetRouting.resolveSafeTextMimeType(null))
+
+        assertEquals("itinerary.md", WebAssetRouting.sanitizeDownloadFileName("../../etc/itinerary.md", ".md"))
+        assertEquals("shuangpu-backup.json", WebAssetRouting.sanitizeDownloadFileName("shuangpu-backup", ".json"))
+        assertEquals("shuangpu_export.ics", WebAssetRouting.sanitizeDownloadFileName("   ", ".ics"))
+        assertFalse(WebAssetRouting.sanitizeDownloadFileName("..\\..\\evil:file?.ics", ".ics").contains(".."))
+    }
+
+    @Test
+    fun appShortcutsDeepLinks_buildValidTrustedHttpsUrls() {
+        assertEquals(
+            "https://appassets.androidplatform.net/index.html?center=dual",
+            WebAssetRouting.buildDeepLinkAppUrl("center=dual")
+        )
+        assertEquals(
+            "https://appassets.androidplatform.net/index.html?view=tw_foreign",
+            WebAssetRouting.buildDeepLinkAppUrl("view=tw_foreign")
+        )
+        assertEquals(
+            "https://appassets.androidplatform.net/index.html?view=tw_radar",
+            WebAssetRouting.buildDeepLinkAppUrl("view=tw_radar")
+        )
+        assertEquals(
+            "https://appassets.androidplatform.net/index.html?center=world",
+            WebAssetRouting.buildDeepLinkAppUrl("center=world")
+        )
+    }
 }

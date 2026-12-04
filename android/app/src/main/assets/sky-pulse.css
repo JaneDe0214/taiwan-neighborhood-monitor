@@ -1049,6 +1049,111 @@ html[data-theme="light"] .sp-map-box .leaflet-control-attribution a {
   font-weight: 600;
 }
 
+.sp-fleet-stats-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.25fr);
+  gap: 12px;
+  padding: 11px 13px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: rgba(6, 10, 19, 0.50);
+  border: 1px solid var(--sp-hairline-strong);
+}
+
+.sp-fleet-col {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sp-fleet-title {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+}
+
+.sp-hub-bars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sp-hub-bar-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--sp-hairline);
+  background: rgba(15, 23, 42, 0.65);
+  color: var(--text-main);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.sp-hub-bar-btn:hover,
+.sp-hub-bar-btn.is-active {
+  border-color: var(--sp-cyan);
+  background: rgba(14, 165, 233, 0.20);
+}
+
+.sp-hub-code { white-space: nowrap; flex-shrink: 0; }
+.sp-hub-track {
+  flex: 1 1 auto;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+.sp-hub-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #22d3ee);
+}
+.sp-hub-cnt {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--sp-cyan);
+  white-space: nowrap;
+}
+
+.sp-airline-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sp-airline-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.30);
+  background: rgba(15, 23, 42, 0.68);
+  color: var(--text-main);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.sp-airline-chip strong {
+  font-family: var(--font-mono);
+  color: #7dd3fc;
+}
+
+.sp-airline-chip:hover,
+.sp-airline-chip.is-active {
+  border-color: #22d3ee;
+  background: rgba(14, 165, 233, 0.26);
+  color: #ffffff;
+}
+
 .sp-card-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1459,6 +1564,24 @@ html[data-theme="light"] .sp-bypass-decision-card.is-urgent {
 html[data-theme="light"] .sp-bypass-col.is-bottleneck .sp-bypass-k { color: #be123c; }
 html[data-theme="light"] .sp-bypass-col.is-alt .sp-bypass-k        { color: #047857; }
 html[data-theme="light"] .sp-bypass-v { color: #0f172a; }
+html[data-theme="light"] .sp-fleet-stats-panel {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+html[data-theme="light"] .sp-hub-bar-btn,
+html[data-theme="light"] .sp-airline-chip {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+html[data-theme="light"] .sp-hub-bar-btn.is-active,
+html[data-theme="light"] .sp-airline-chip.is-active {
+  background: #e0f2fe;
+  border-color: #0284c7;
+  color: #0c4a6e;
+}
+html[data-theme="light"] .sp-hub-cnt,
+html[data-theme="light"] .sp-airline-chip strong { color: #0369a1; }
 
 /* ============================================================================
  * 七、響應式最佳化（平板 <= 1120px 與 手機 <= 768px）
@@ -1475,7 +1598,8 @@ html[data-theme="light"] .sp-bypass-v { color: #0f172a; }
   .sp-card-grid,
   .sp-card-grid.is-two,
   .sp-news-list,
-  .sp-alert-grid { grid-template-columns: 1fr; }
+  .sp-alert-grid,
+  .sp-fleet-stats-panel { grid-template-columns: 1fr; }
   .sp-map-box { height: 360px; }
   .sp-btn,
   .sp-btn-sm,

@@ -1,4 +1,12 @@
 <resources>
     <string name="app_name">雙埔生活</string>
     <string name="app_desc">雙埔生活 × 世界即時之窗 — 雙城大眾運輸、路況與全球 4K 實況即時監控系統</string>
+    <string name="shortcut_commute_short">雙埔通勤</string>
+    <string name="shortcut_commute_long">開啟雙埔高鐵機捷與路況看板</string>
+    <string name="shortcut_foreign_short">國際旅人</string>
+    <string name="shortcut_foreign_long">開啟台灣國際旅人即時動態牆</string>
+    <string name="shortcut_radar_short">海空雷達</string>
+    <string name="shortcut_radar_long">開啟台灣海空與演唱會散場雷達</string>
+    <string name="shortcut_world_short">世界之窗</string>
+    <string name="shortcut_world_long">開啟全球 4K 城市與奇景即時之窗</string>
 </resources>

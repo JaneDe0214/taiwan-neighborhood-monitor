@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="commute_dual"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_commute_short"
+        android:shortcutLongLabel="@string/shortcut_commute_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.example.taiwanneighborhoodmonitor"
+            android:targetClass="com.example.taiwanneighborhoodmonitor.MainActivity"
+            android:data="shuangpu://open?center=dual" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="tw_foreign_pulse"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_foreign_short"
+        android:shortcutLongLabel="@string/shortcut_foreign_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.example.taiwanneighborhoodmonitor"
+            android:targetClass="com.example.taiwanneighborhoodmonitor.MainActivity"
+            android:data="shuangpu://open?view=tw_foreign" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="tw_sky_radar"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_radar_short"
+        android:shortcutLongLabel="@string/shortcut_radar_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.example.taiwanneighborhoodmonitor"
+            android:targetClass="com.example.taiwanneighborhoodmonitor.MainActivity"
+            android:data="shuangpu://open?view=tw_radar" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="world_window"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_world_short"
+        android:shortcutLongLabel="@string/shortcut_world_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.example.taiwanneighborhoodmonitor"
+            android:targetClass="com.example.taiwanneighborhoodmonitor.MainActivity"
+            android:data="shuangpu://open?center=world" />
+    </shortcut>
+</shortcuts>

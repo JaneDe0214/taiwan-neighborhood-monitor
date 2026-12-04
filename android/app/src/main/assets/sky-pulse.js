@@ -190,6 +190,83 @@
     };
   }
 
+  function formatIcsUtcStamp(ms) {
+    const d = new Date(Number.isFinite(Number(ms)) ? Number(ms) : Date.now());
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
+  }
+
+  function escapeIcsText(raw) {
+    return String(raw || '')
+      .replace(/\\/g, '\\\\')
+      .replace(/\r?\n/g, '\\n')
+      .replace(/,/g, '\\,')
+      .replace(/;/g, '\\;');
+  }
+
+  function buildIcsCalendarEvent({ uid, title, startMs, endMs, location, description, alarmMinBefore = 60 }) {
+    const nowStamp = formatIcsUtcStamp(Date.now());
+    const safeStart = Number.isFinite(Number(startMs)) && Number(startMs) > 0 ? Number(startMs) : Date.now() + 3600000;
+    const safeEnd = (Number.isFinite(Number(endMs)) && Number(endMs) > safeStart) ? Number(endMs) : (safeStart + 2 * 3600000);
+    const lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Shuangpu Monitor//Taiwan Sky & Event Surge Radar//ZH-TW',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      'BEGIN:VEVENT',
+      `UID:${String(uid || 'sp-' + Date.now()).replace(/[^A-Za-z0-9_.-]/g, '_')}@shuangpu.local`,
+      `DTSTAMP:${nowStamp}`,
+      `DTSTART:${formatIcsUtcStamp(safeStart)}`,
+      `DTEND:${formatIcsUtcStamp(safeEnd)}`,
+      `SUMMARY:${escapeIcsText(title)}`,
+      `LOCATION:${escapeIcsText(location)}`,
+      `DESCRIPTION:${escapeIcsText(description)}`,
+      'BEGIN:VALARM',
+      `TRIGGER:-PT${Math.max(10, Number(alarmMinBefore) || 60)}M`,
+      'ACTION:DISPLAY',
+      `DESCRIPTION:${escapeIcsText('雙埔海空散場預警：' + title)}`,
+      'END:VALARM',
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ];
+    return lines.join('\r\n') + '\r\n';
+  }
+
+  function saveIcsCalendarFile(icsContent, fileName, toastLabel) {
+    const safeFile = String(fileName || 'taiwan-radar-event.ics').replace(/[^A-Za-z0-9_.-]/g, '_');
+    if (window.AndroidBridge && typeof window.AndroidBridge.saveTextFile === 'function') {
+      try {
+        if (window.AndroidBridge.saveTextFile(icsContent, safeFile, 'text/calendar')) {
+          if (typeof window.showToast === 'function') {
+            window.showToast(`📅 已儲存行事曆提醒至「下載」資料夾：${toastLabel || safeFile}`, 'success', 4200);
+          }
+          return true;
+        }
+      } catch (_) {}
+    }
+    try {
+      const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = safeFile;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      if (typeof window.showToast === 'function') {
+        window.showToast(`📅 已下載行事曆檔案（含提前 60 分鐘提醒）：${toastLabel || safeFile}`, 'success', 4200);
+      }
+      return true;
+    } catch (_) {
+      if (typeof window.showToast === 'function') {
+        window.showToast('瀏覽器不支援下載行事曆檔案', 'warning');
+      }
+      return false;
+    }
+  }
+
   function planeColorFor(a) {
     if (a.isHeli) return '#10b981';
     if (a.isMilitary) return '#f59e0b';
@@ -1147,6 +1224,62 @@
       `;
     },
 
+    _renderSkyFleetStatsHtml() {
+      const list = Array.isArray(this.data?.sky?.aircraft) ? this.data.sky.aircraft : [];
+      if (!list.length) return '';
+      const hubs = [
+        { code: 'TPE', label: '桃機 TPE' },
+        { code: 'TSA', label: '松山 TSA' },
+        { code: 'KHH', label: '小港 KHH' },
+        { code: 'RMQ', label: '台中 RMQ' }
+      ].map((h) => ({
+        ...h,
+        count: list.filter((a) => a.nearestAirport === h.code && safeNum(a.distToAirportKm, 999) <= AIRPORT_RADIUS_KM).length
+      }));
+      const maxHub = Math.max(1, ...hubs.map((h) => h.count));
+
+      const airlineCounts = new Map();
+      for (const a of list) {
+        const name = String(a.airline || '').trim();
+        if (!name || name === '民間／通用航空' || name === '未知航空') continue;
+        airlineCounts.set(name, (airlineCounts.get(name) || 0) + 1);
+      }
+      const topAirlines = Array.from(airlineCounts.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6);
+
+      return `
+        <div class="sp-fleet-stats-panel" aria-label="台灣空域機場繁忙度與活躍航空公司統計">
+          <div class="sp-fleet-col">
+            <div class="sp-fleet-title">🛫 四大機場 60 km 即時繁忙度（點擊快篩）</div>
+            <div class="sp-hub-bars">
+              ${hubs.map((h) => `
+                <button type="button" class="sp-hub-bar-btn sp-focusable ${this.skyFilter === h.code ? 'is-active' : ''}" data-sp-action="sky-filter" data-val="${h.code}">
+                  <span class="sp-hub-code">${h.label}</span>
+                  <span class="sp-hub-track"><span class="sp-hub-fill" style="width:${Math.max(8, Math.round((h.count / maxHub) * 100))}%;"></span></span>
+                  <span class="sp-hub-cnt">${h.count} 架</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="sp-fleet-col">
+            <div class="sp-fleet-title">🏢 此刻空中主力機隊 Top 6（點擊即時鎖定該航空）</div>
+            <div class="sp-airline-chips">
+              ${topAirlines.length ? topAirlines.map(([name, cnt]) => {
+                const active = this.skyQuery.trim().toLowerCase() === name.toLowerCase();
+                return `
+                  <button type="button" class="sp-airline-chip sp-focusable ${active ? 'is-active' : ''}" data-sp-action="sky-airline-filter" data-airline="${escapeHtml(name)}">
+                    <span>${escapeHtml(name)}</span>
+                    <strong>${cnt}</strong>
+                  </button>
+                `;
+              }).join('') : '<span style="font-size:0.74rem;opacity:0.7;">載入航空機隊資料中...</span>'}
+            </div>
+          </div>
+        </div>
+      `;
+    },
+
     _renderSkyViewHtml() {
       const sky = this.data.sky || {};
       return `
@@ -1158,6 +1291,8 @@
             </div>
             <button type="button" class="sp-btn sp-btn-sm sp-btn-radar-lock sp-focusable" data-sp-action="focus-lowest-approach" title="立即鎖定目前台灣空域最低空進場班機">🎯 鎖定最低空進場班機</button>
           </div>
+
+          ${this._renderSkyFleetStatsHtml()}
 
           <div class="sp-toolbar">
             <div id="spSkyPillsWrap" class="sp-pill-strip">
@@ -1266,6 +1401,7 @@
 
                     <div class="sp-card-actions">
                       <button type="button" class="sp-btn sp-btn-sm sp-btn-primary sp-focusable" data-sp-action="open-cruise" data-id="${escapeHtml(c.id)}">🔎 靠港疏運全詳情</button>
+                      <button type="button" class="sp-btn sp-btn-sm sp-focusable" data-sp-action="export-cruise-ics" data-id="${escapeHtml(c.id)}" title="匯出標準 .ics 行事曆提醒（含提前 60 分鐘靠港人潮警報）">📅 加入行事曆</button>
                       <button type="button" class="sp-btn sp-btn-sm sp-focusable" data-sp-action="open-cam" data-keywords="${escapeHtml((c.camKeywords || []).join(','))}" data-lat="${safeNum(c.lat, 25.1345)}" data-lon="${safeNum(c.lon, 121.7418)}">📹 看${escapeHtml(c.portName)}／${escapeHtml(spotHint.split('／')[0])}鏡頭</button>
                       <button type="button" class="sp-btn sp-btn-sm sp-focusable" data-sp-action="jump-foreign">🌍 國際旅人</button>
                     </div>
@@ -1517,6 +1653,7 @@
 
                 <div class="sp-card-actions">
                   <button type="button" class="sp-btn sp-btn-sm sp-btn-primary sp-focusable" data-sp-action="open-event" data-id="${escapeHtml(ev.id)}">🔎 散場疏運全攻略</button>
+                  <button type="button" class="sp-btn sp-btn-sm sp-focusable" data-sp-action="export-event-ics" data-id="${escapeHtml(ev.id)}" title="匯出標準 .ics 行事曆提醒（含開演與散場避塞攻略）">📅 加入行事曆</button>
                   <button type="button" class="sp-btn sp-btn-sm sp-focusable" data-sp-action="open-cam" data-keywords="${escapeHtml((ev.camKeywords || []).join(','))}" data-lat="${safeNum(ev.lat, 25.04)}" data-lon="${safeNum(ev.lon, 121.56)}">📹 周邊即時鏡頭</button>
                   ${extUrl ? `<a class="sp-btn sp-btn-sm sp-focusable" href="${escapeHtml(extUrl)}" target="_blank" rel="noopener noreferrer">🔗 官方原頁 ↗</a>` : ''}
                 </div>
@@ -1875,6 +2012,7 @@
           </div>
           <div class="sp-card-actions">
             <button type="button" class="sp-btn sp-btn-primary sp-focusable" data-sp-action="open-cam" data-keywords="${escapeHtml((c.camKeywords || []).join(','))}" data-lat="${safeNum(c.lat, 25.1345)}" data-lon="${safeNum(c.lon, 121.7418)}">📹 開啟${escapeHtml(c.portName)}周邊即時影像</button>
+            <button type="button" class="sp-btn sp-focusable" data-sp-action="export-cruise-ics" data-id="${escapeHtml(c.id)}">📅 加入行事曆 (.ics)</button>
             <button type="button" class="sp-btn sp-btn-emerald sp-focusable" data-sp-action="jump-foreign">🌍 切至「國際旅人」看外客動態</button>
             ${offUrl ? `<a class="sp-btn sp-focusable" href="${escapeHtml(offUrl)}" target="_blank" rel="noopener noreferrer">🔗 港務公司官方頁面 ↗</a>` : ''}
           </div>
@@ -1953,6 +2091,7 @@
           </div>
           <div class="sp-card-actions">
             <button type="button" class="sp-btn sp-btn-primary sp-focusable" data-sp-action="map-focus" data-lat="${safeNum(ev.lat, 25.04)}" data-lon="${safeNum(ev.lon, 121.56)}" data-zoom="13" data-jump-map="1">🗺️ 在雷達地圖檢視</button>
+            <button type="button" class="sp-btn sp-focusable" data-sp-action="export-event-ics" data-id="${escapeHtml(ev.id)}">📅 加入行事曆 (.ics)</button>
             <button type="button" class="sp-btn sp-focusable" data-sp-action="open-cam" data-keywords="${escapeHtml((ev.camKeywords || []).join(','))}" data-lat="${safeNum(ev.lat, 25.04)}" data-lon="${safeNum(ev.lon, 121.56)}">📹 開啟場館周邊鏡頭</button>
             ${extUrl ? `<a class="sp-btn sp-focusable" href="${escapeHtml(extUrl)}" target="_blank" rel="noopener noreferrer">🔗 前往官方節目頁面 ↗</a>` : ''}
           </div>
@@ -2164,6 +2303,53 @@
       }
       if (act === 'focus-lowest-approach') {
         this.focusLowestApproachingAircraft();
+        return;
+      }
+      if (act === 'sky-airline-filter') {
+        const airline = String(el.getAttribute('data-airline') || '').trim();
+        this.skyQuery = this.skyQuery.trim().toLowerCase() === airline.toLowerCase() ? '' : airline;
+        const inp = document.getElementById('spSkySearchInput');
+        if (inp) inp.value = this.skyQuery;
+        const clr = document.querySelector('[data-sp-action="clear-sky-search"]');
+        if (clr) clr.hidden = !this.skyQuery;
+        document.querySelectorAll('[data-sp-action="sky-airline-filter"]').forEach((b) => {
+          const nm = String(b.getAttribute('data-airline') || '').trim().toLowerCase();
+          b.classList.toggle('is-active', Boolean(this.skyQuery) && nm === this.skyQuery.trim().toLowerCase());
+        });
+        const listEl = document.getElementById('spSkyListWrap');
+        if (listEl) listEl.innerHTML = this._renderSkyCardsHtml();
+        return;
+      }
+      if (act === 'export-cruise-ics') {
+        const cid = el.getAttribute('data-id');
+        const c = (this.data?.cruise?.arrivals || []).find((x) => x.id === cid);
+        if (!c) return;
+        const ics = buildIcsCalendarEvent({
+          uid: `cruise-${c.id}`,
+          title: `🚢 郵輪靠港預警：${c.shipName}（${c.portName}）`,
+          startMs: safeNum(c.arrivalMs, Date.now() + 3600000),
+          endMs: safeNum(c.departureMs, safeNum(c.arrivalMs, Date.now()) + 8 * 3600000),
+          location: `${c.portName || ''} ${formatBerthLabel(c.berth)}`,
+          description: `${c.cruiseLine || ''} ‧ ${c.mode || ''} ‧ 預估約 ${fmtNum(c.estPassengers)} 人登岸。\n外溢熱區：${(c.spilloverSpots || []).join('、')}\n聯外交通提醒：${c.transitNote || ''}`,
+          alarmMinBefore: 60
+        });
+        saveIcsCalendarFile(ics, `cruise-${c.arrivalDate || 'schedule'}-${c.portId || 'tw'}.ics`, `${c.shipName}（${c.portName}）`);
+        return;
+      }
+      if (act === 'export-event-ics') {
+        const eid = el.getAttribute('data-id');
+        const ev = (this.data?.events?.events || []).find((x) => x.id === eid);
+        if (!ev) return;
+        const ics = buildIcsCalendarEvent({
+          uid: `event-${ev.id}`,
+          title: `🎤 散場人潮預警：${ev.title}（${ev.venueName}）`,
+          startMs: safeNum(ev.startMs, Date.now() + 3600000),
+          endMs: safeNum(ev.endMs, safeNum(ev.startMs, Date.now()) + 150 * 60000),
+          location: `${ev.venueName || ''}（${ev.city || ''}）`,
+          description: `預估人潮：${fmtNum(ev.estCrowd)} 人 ‧ 散場尖峰：${ev.dispersalWindow || ''}\n主要瓶頸站：${ev.primaryStation || ''}\n避雷轉乘決策：${ev.bypassTip || ''}`,
+          alarmMinBefore: 60
+        });
+        saveIcsCalendarFile(ics, `event-${ev.dateStr || 'surge'}-${ev.venueId || 'tw'}.ics`, `${ev.venueName} ${ev.title}`);
         return;
       }
       if (act === 'toggle-autotrack') {

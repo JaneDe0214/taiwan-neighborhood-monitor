@@ -102,8 +102,103 @@ const serverTelemetry = {
   notModified304: 0,
   staticCacheHits: 0,
   bytesRawServed: 0,
-  bytesWireServed: 0
+  bytesWireServed: 0,
+  apiLatencySamples: [],
+  apiSlowCount: 0
 };
+
+function recordApiLatency(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return;
+  const rounded = Math.round(ms);
+  serverTelemetry.apiLatencySamples.push(rounded);
+  if (serverTelemetry.apiLatencySamples.length > 64) {
+    serverTelemetry.apiLatencySamples.shift();
+  }
+  if (rounded >= 1500) serverTelemetry.apiSlowCount += 1;
+}
+
+function summarizeApiLatency() {
+  const samples = serverTelemetry.apiLatencySamples;
+  if (!samples.length) {
+    return { sampleCount: 0, avgMs: 0, p95Ms: 0, maxMs: 0, slowCount: serverTelemetry.apiSlowCount };
+  }
+  const sorted = [...samples].sort((a, b) => a - b);
+  const sum = sorted.reduce((acc, v) => acc + v, 0);
+  const p95Idx = Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95));
+  return {
+    sampleCount: sorted.length,
+    avgMs: Math.round(sum / sorted.length),
+    p95Ms: sorted[p95Idx],
+    maxMs: sorted[sorted.length - 1],
+    slowCount: serverTelemetry.apiSlowCount
+  };
+}
+
+let commuteBriefingCache = { ts: 0, data: null };
+
+function buildCommuteBriefingPayload() {
+  const nowMs = Date.now();
+  if (commuteBriefingCache.data && (nowMs - commuteBriefingCache.ts) < 15000) {
+    return commuteBriefingCache.data;
+  }
+  const tw = new Date(nowMs + 8 * 3600000);
+  const hh = tw.getUTCHours();
+  const mm = tw.getUTCMinutes();
+  const opMinutes = (hh < 4 ? hh + 24 : hh) * 60 + mm;
+  const clockStr = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+
+  const thsrSnap = readDiskSnapshotJson(path.join('data', 'thsr.json')) || {};
+  const tySnap = readDiskSnapshotJson(path.join('data', 'tymetro.json')) || {};
+  const pkSnap = readDiskSnapshotJson(path.join('data', 'parking.json')) || {};
+
+  const pickUpcoming = (list, limit = 3) => {
+    const arr = Array.isArray(list) ? list : [];
+    return arr
+      .filter((t) => Number.isFinite(Number(t?.depMinutes)) && Number(t.depMinutes) >= opMinutes)
+      .slice(0, limit)
+      .map((t) => ({
+        trainNo: t.trainNo || '',
+        depTime: t.depTime || '',
+        arrTime: t.arrTime || '',
+        duration: Number(t.duration) || 0,
+        type: t.type || '',
+        isExpress: Boolean(t.isExpress),
+        waitMin: Math.max(0, Number(t.depMinutes) - opMinutes)
+      }));
+  };
+
+  const thsrSouthList = cache.thsrSouth?.trains || thsrSnap?.south?.trains || [];
+  const thsrNorthList = cache.thsrNorth?.trains || thsrSnap?.north?.trains || [];
+  const tySouthList = cache.tymetroSouth?.trains || tySnap?.south?.trains || [];
+  const tyNorthList = cache.tymetroNorth?.trains || tySnap?.north?.trains || [];
+
+  const thsrSouth = pickUpcoming(thsrSouthList, 3);
+  const thsrNorth = pickUpcoming(thsrNorthList, 3);
+  const tySouth = pickUpcoming(tySouthList, 3);
+  const tyNorth = pickUpcoming(tyNorthList, 3);
+
+  const lots = Array.isArray(pkSnap?.lots) ? pkSnap.lots : [];
+  const parkingAvailable = lots.reduce((s, l) => s + (Number(l?.available) > 0 ? Number(l.available) : 0), 0);
+  const parkingTotal = lots.reduce((s, l) => s + (Number(l?.total) > 0 ? Number(l.total) : 0), 0);
+
+  const parts = [`台灣時間 ${clockStr}`];
+  if (thsrSouth[0]) parts.push(`南下高鐵下一班 ${thsrSouth[0].trainNo}次（${thsrSouth[0].depTime}，約 ${thsrSouth[0].waitMin} 分後）`);
+  if (thsrNorth[0]) parts.push(`北上高鐵下一班 ${thsrNorth[0].trainNo}次（${thsrNorth[0].depTime}，約 ${thsrNorth[0].waitMin} 分後）`);
+  if (tySouth[0]) parts.push(`南下機捷 ${tySouth[0].depTime}（${tySouth[0].type}）`);
+  if (parkingTotal > 0) parts.push(`高鐵桃園站周邊剩餘 ${parkingAvailable}/${parkingTotal} 車位`);
+
+  const payload = {
+    ok: true,
+    taiwanClock: clockStr,
+    generatedAt: new Date(nowMs).toISOString(),
+    thsr: { south: thsrSouth, north: thsrNorth },
+    tymetro: { south: tySouth, north: tyNorth },
+    parking: { available: parkingAvailable, total: parkingTotal, lotCount: lots.length },
+    summaryZh: parts.join('；') + '。'
+  };
+  commuteBriefingCache = { ts: nowMs, data: payload };
+  return payload;
+}
 
 function evictStaticCacheIfNeeded(incomingBytes = 0) {
   while (staticAssetCacheBytes + incomingBytes > STATIC_CACHE_MAX_BYTES && staticAssetCache.size > 0) {
@@ -5619,6 +5714,8 @@ const server = http.createServer((req, res) => {
     }
     const isBinaryOrStreamRoute = pathname.startsWith('/api/bote/') || pathname === '/api/sizenken/live' || pathname === '/api/foreign-pulse/image';
     if (!isBinaryOrStreamRoute) {
+      const apiStartMs = Date.now();
+      res.once('finish', () => recordApiLatency(Date.now() - apiStartMs));
       installSmartApiCompression(req, res);
     }
   }
@@ -5644,6 +5741,8 @@ const server = http.createServer((req, res) => {
       uptimeSec: Math.round(process.uptime()),
       memoryRssMB: Math.round((mem.rss || 0) / 1048576),
       heapUsedMB: Math.round((mem.heapUsed || 0) / 1048576),
+      requestsTotal: serverTelemetry.requestsTotal,
+      latency: summarizeApiLatency(),
       compression: {
         enabled: true,
         compressedResponses: serverTelemetry.compressedResponses,
@@ -5655,6 +5754,14 @@ const server = http.createServer((req, res) => {
       snapshots,
       serverTime: new Date().toISOString()
     }));
+    return;
+  }
+  if (pathname === '/api/briefing/commute') {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=15');
+    const briefing = buildCommuteBriefingPayload();
+    res.writeHead(200);
+    res.end(req.method === 'HEAD' ? '' : JSON.stringify(briefing));
     return;
   }
   if (pathname === '/api/weather') {

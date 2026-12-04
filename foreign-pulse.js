@@ -3486,6 +3486,7 @@
         onlyWithSpots: false,
         onlyTrackable: false,
         onlyBookmarked: false,
+        translationState: 'all', // 'all' | 'untranslated' | 'translated'
         sort: 'latest', // 預設嚴格依最新時間排序
         query: ''
       };
@@ -4691,6 +4692,35 @@
           this._exportPocketItineraryMarkdown();
           break;
         }
+        case 'toggle-translation-state': {
+          const val = el.getAttribute('data-val') || 'all';
+          this.filters.translationState = this.filters.translationState === val ? 'all' : val;
+          this.activeScenario = '';
+          this.visibleLimit = PAGE_SIZE;
+          this._renderScenarioBar();
+          this._renderFilterBars();
+          this._renderFeed();
+          break;
+        }
+        case 'filter-lang-spot': {
+          const langVal = el.getAttribute('data-lang') || 'all';
+          const spotIdVal = el.getAttribute('data-spot-id') || '';
+          this.filters.lang = langVal;
+          this.filters.spotId = spotIdVal;
+          this.activeScenario = '';
+          this.visibleLimit = PAGE_SIZE;
+          if (this.activeSubView !== 'overview') this.switchSubView('overview', { skipScroll: true });
+          this._renderScenarioBar();
+          this._renderFilterBars();
+          this._renderMapOverlays();
+          this._renderSidePanel();
+          this._renderFeed();
+          setTimeout(() => {
+            const feedSec = document.getElementById('fpFeedSection') || document.getElementById('fpFeedGrid');
+            if (feedSec) feedSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 90);
+          break;
+        }
         case 'clear-single-filter': {
           const fk = el.getAttribute('data-filter-key') || '';
           this._clearSingleFilter(fk);
@@ -4840,7 +4870,7 @@
           break;
         }
         case 'reset-filters':
-          this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', neighborhoodId: '', onlyPhotos: false, onlyWithSpots: false, onlyTrackable: false, onlyBookmarked: false, sort: 'latest', query: '' };
+          this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', neighborhoodId: '', onlyPhotos: false, onlyWithSpots: false, onlyTrackable: false, onlyBookmarked: false, translationState: 'all', sort: 'latest', query: '' };
           this.activeScenario = '';
           const inp2 = document.getElementById('fpSearchInput');
           if (inp2) inp2.value = '';
@@ -5551,10 +5581,10 @@
       if (this.activeScenario === sid) {
         // 再點一次相同情境則恢復全部
         this.activeScenario = '';
-        this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', neighborhoodId: '', onlyPhotos: false, onlyWithSpots: false, onlyTrackable: false, onlyBookmarked: false, sort: 'latest', query: '' };
+        this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', neighborhoodId: '', onlyPhotos: false, onlyWithSpots: false, onlyTrackable: false, onlyBookmarked: false, translationState: 'all', sort: 'latest', query: '' };
       } else {
         this.activeScenario = sid;
-        this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', neighborhoodId: '', onlyPhotos: false, onlyWithSpots: false, onlyTrackable: false, onlyBookmarked: false, sort: 'latest', query: '' };
+        this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', neighborhoodId: '', onlyPhotos: false, onlyWithSpots: false, onlyTrackable: false, onlyBookmarked: false, translationState: 'all', sort: 'latest', query: '' };
         if (sid === 'hot-photos') {
           this.filters.onlyPhotos = true;
           this.filters.sort = 'hot';
@@ -5622,7 +5652,7 @@
     _smartJumpFromSearchTerm(rawTerm, zhTerm, catHint) {
       const combined = `${rawTerm || ''} ${zhTerm || ''}`.trim();
       const matchedSpots = detectSpotsInText(combined);
-      this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', neighborhoodId: '', onlyPhotos: false, onlyWithSpots: false, onlyTrackable: false, onlyBookmarked: false, sort: 'latest', query: '' };
+      this.filters = { region: 'all', category: 'all', lang: 'all', platform: 'all', forumCountry: 'all', spotId: '', neighborhoodId: '', onlyPhotos: false, onlyWithSpots: false, onlyTrackable: false, onlyBookmarked: false, translationState: 'all', sort: 'latest', query: '' };
       this.activeScenario = '';
       let displayQuery = '';
 
@@ -5770,6 +5800,7 @@
       if (f.onlyWithSpots) n += 1;
       if (f.onlyTrackable) n += 1;
       if (f.onlyBookmarked) n += 1;
+      if (f.translationState && f.translationState !== 'all') n += 1;
       if (f.query) n += 1;
       return n;
     }
@@ -5786,6 +5817,7 @@
       else if (key === 'onlyWithSpots') this.filters.onlyWithSpots = false;
       else if (key === 'onlyTrackable') this.filters.onlyTrackable = false;
       else if (key === 'onlyBookmarked') this.filters.onlyBookmarked = false;
+      else if (key === 'translationState') this.filters.translationState = 'all';
       else if (key === 'query') {
         this.filters.query = '';
         const inp = document.getElementById('fpSearchInput');
@@ -5984,6 +6016,28 @@
       });
 
       const mdContent = lines.join('\n');
+      const dateTag = new Date().toISOString().slice(0, 10);
+      const mdFilename = `taiwan-pocket-itinerary-${dateTag}.md`;
+      const expBtn = document.getElementById('fpBtnExportBookmarks');
+      const flashBtn = (label) => {
+        if (!expBtn) return;
+        const prev = expBtn.textContent;
+        expBtn.textContent = label;
+        setTimeout(() => {
+          if (expBtn.textContent === label) expBtn.textContent = prev;
+        }, 2200);
+      };
+
+      if (global.AndroidBridge && typeof global.AndroidBridge.saveTextFile === 'function') {
+        try {
+          if (global.AndroidBridge.saveTextFile(mdContent, mdFilename, 'text/markdown')) {
+            flashBtn('📥 已存至下載！');
+            showToastMsg(`已將 ${sourcePosts.length} 則口袋行程 Markdown 存入系統「下載」資料夾：${mdFilename}`, 'success', 4500);
+            return;
+          }
+        } catch (_) {}
+      }
+
       let copied = false;
       try {
         if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -6009,16 +6063,6 @@
         } catch (_) {}
       }
 
-      const expBtn = document.getElementById('fpBtnExportBookmarks');
-      const flashBtn = (label) => {
-        if (!expBtn) return;
-        const prev = expBtn.textContent;
-        expBtn.textContent = label;
-        setTimeout(() => {
-          if (expBtn.textContent === label) expBtn.textContent = prev;
-        }, 2200);
-      };
-
       if (copied) {
         flashBtn('✅ 已複製 Markdown！');
         showToastMsg(`已複製 ${sourcePosts.length} 則口袋行程 Markdown（含 ${spotMap.size} 個地圖連結），可直接貼入 Notion／LINE！`, 'success', 4500);
@@ -6030,9 +6074,8 @@
         const blob = new Blob([mdContent], { type: 'text/markdown;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        const dateTag = new Date().toISOString().slice(0, 10);
         a.href = url;
-        a.download = `taiwan-pocket-itinerary-${dateTag}.md`;
+        a.download = mdFilename;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -6161,11 +6204,15 @@
         const forumChip = activeForumEntry
           ? `<span class="fp-active-spot-chip">💬 論壇區：${escapeHtml(activeForumEntry.flag)} ${escapeHtml(activeForumEntry.countryName)} <button type="button" class="fp-focusable" tabindex="0" data-fp-action="clear-forum-country" aria-label="清除論壇國家篩選">&times;</button></span>`
           : '';
+        const untransCnt = this.posts.filter((p) => p && !p.textZh && p.text && p.text.trim().length > 0).length;
+        const transCnt = this.posts.length - untransCnt;
         quickWrap.innerHTML = `
           <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyPhotos ? 'active' : ''}" tabindex="0" data-fp-action="toggle-photos">📷 僅看有實拍照片</button>
           <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyWithSpots ? 'active' : ''}" tabindex="0" data-fp-action="toggle-with-spots">📍 僅看有景點標記</button>
           <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyTrackable ? 'active' : ''}" tabindex="0" data-fp-action="toggle-trackable">🌍 僅看可追蹤世界動向</button>
           <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.onlyBookmarked ? 'active' : ''}" tabindex="0" data-fp-action="toggle-only-bookmarked">⭐ 我的收藏 (${activeBmCnt})</button>
+          <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.translationState === 'untranslated' ? 'active' : ''}" tabindex="0" data-fp-action="toggle-translation-state" data-val="untranslated">✨ 待翻譯外語 (${untransCnt})</button>
+          <button type="button" class="fp-pill is-toggle fp-focusable ${this.filters.translationState === 'translated' ? 'active' : ''}" tabindex="0" data-fp-action="toggle-translation-state" data-val="translated">🇹🇼 已翻繁中 (${transCnt})</button>
           <button type="button" class="fp-pill fp-focusable ${this.filters.sort === 'latest' ? 'active' : ''}" tabindex="0" data-fp-action="set-sort" data-val="latest">🕒 依最新排序</button>
           <button type="button" class="fp-pill fp-focusable ${this.filters.sort === 'hot' ? 'active' : ''}" tabindex="0" data-fp-action="set-sort" data-val="hot">🔥 依熱度排序</button>
           ${spotChip}
@@ -6411,8 +6458,52 @@
           </div>
         `;
       } else {
-        // 分頁 B: 即時社群語系聲量 + 官方來台客源國基準
+        // 分頁 B: 即時社群語系聲量 + 各國客群即時最愛景點 Top 3 + 官方來台客源國基準
         const maxLangCount = Math.max(1, ...this.langDistribution.map((d) => d.count));
+        const liveCohortGroups = [
+          { group: 'ja', flag: '🇯🇵', label: '日語客群即時熱點' },
+          { group: 'ko', flag: '🇰🇷', label: '韓語客群即時熱點' },
+          { group: 'en', flag: '🇺🇸', label: '英語客群即時熱點' },
+          { group: 'th', flag: '🇹🇭', label: '泰語客群即時熱點' }
+        ].map((cg) => {
+          const spotMap = new Map();
+          this.posts.forEach((p) => {
+            if (!p || p.langGroup !== cg.group || !Array.isArray(p.spots)) return;
+            p.spots.forEach((sp) => {
+              if (!sp || !sp.id) return;
+              const cur = spotMap.get(sp.id) || { id: sp.id, name: sp.name, count: 0 };
+              cur.count += 1;
+              spotMap.set(sp.id, cur);
+            });
+          });
+          const top3 = Array.from(spotMap.values()).sort((a, b) => b.count - a.count).slice(0, 3);
+          return { ...cg, top3 };
+        }).filter((cg) => cg.top3.length > 0);
+
+        const liveCohortHtml = liveCohortGroups.length > 0 ? `
+          <div class="fp-analytics-block">
+            <div class="fp-analytics-title">
+              <span>🔥 各語系旅人此刻最愛打卡 Top 3（點擊直篩雙條件）</span>
+            </div>
+            ${liveCohortGroups.map((cg) => `
+              <div class="fp-official-card">
+                <div class="fp-bar-head">
+                  <span>${cg.flag} ${escapeHtml(cg.label)}</span>
+                  <span style="font-size:0.7rem;opacity:0.72;">即時貼文交叉統計</span>
+                </div>
+                <div class="fp-official-tags">
+                  ${cg.top3.map((sp) => `
+                    <button type="button" class="fp-mini-tag fp-focusable" tabindex="0"
+                      data-fp-action="filter-lang-spot" data-lang="${escapeHtml(cg.group)}" data-spot-id="${escapeHtml(sp.id)}">
+                      📍 ${escapeHtml(sp.name)} (${sp.count})
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        ` : '';
+
         body.innerHTML = `
           <div class="fp-analytics-block">
             <div class="fp-analytics-title">
@@ -6434,6 +6525,8 @@
               `).join('') : '<div class="fp-honest-note">尚未取得即時語系資料，請按重新整理。</div>'}
             </div>
           </div>
+
+          ${liveCohortHtml}
 
           <div class="fp-analytics-block">
             <div class="fp-analytics-title">
@@ -6498,6 +6591,8 @@
         if (f.onlyWithSpots && p.spots.length === 0) return false;
         if (f.onlyTrackable && !p.author.trackable) return false;
         if (f.onlyBookmarked && !this.bookmarks.has(p.id)) return false;
+        if (f.translationState === 'untranslated' && (p.textZh || !p.text || !p.text.trim())) return false;
+        if (f.translationState === 'translated' && !p.textZh) return false;
         if (q) {
           const hay = `${p.title || ''} ${p.text} ${p.textZh} ${p.author.name} ${p.author.handle} ${p.spots.map((s) => `${s.name} ${s.en} ${s.city}`).join(' ')} ${p.tags.join(' ')}`.toLowerCase();
           if (!hay.includes(q)) return false;
@@ -6548,6 +6643,8 @@
       if (f.onlyWithSpots) chips.push({ key: 'onlyWithSpots', label: '📍 僅看有景點標記' });
       if (f.onlyTrackable) chips.push({ key: 'onlyTrackable', label: '🌍 可追蹤世界動向' });
       if (f.onlyBookmarked) chips.push({ key: 'onlyBookmarked', label: '⭐ 我的收藏' });
+      if (f.translationState === 'untranslated') chips.push({ key: 'translationState', label: '✨ 僅看待翻譯外語' });
+      if (f.translationState === 'translated') chips.push({ key: 'translationState', label: '🇹🇼 僅看已翻繁中' });
       if (f.query) chips.push({ key: 'query', label: `🔍「${f.query}」` });
 
       if (chips.length === 0) {
